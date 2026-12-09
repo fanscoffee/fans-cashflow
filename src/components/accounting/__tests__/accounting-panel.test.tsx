@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next-auth/react", () => ({ useSession: vi.fn() }))
@@ -41,7 +41,15 @@ const suggestions = {
   supplier: { id: "supplier-1", legalName: "Proveedor Uno", taxId: "B12345678", billingAddress: "Calle Mayor 1" },
   supplierCandidates: [{ id: "supplier-1", legalName: "Proveedor Uno", taxId: "B12345678", billingAddress: "Calle Mayor 1", score: 160, reasons: ["NIF coincidente"] }],
   linkedInvoice: null,
-  deliveryNotes: [{ id: "receipt-1", deliveryNoteCode: "ALB-1", receivedAt: "2026-08-01T00:00:00.000Z", lineCount: 1, productIds: ["product-1"], baseTotal: 10, transportCost: 0, totalWithTransport: 10, score: 80, reasons: ["base coincidente"], lines: [] }],
+  deliveryNotes: [{
+    id: "receipt-1",
+    deliveryNoteCode: "ALB-1",
+    receivedAt: "2026-08-01T00:00:00.000Z",
+    lineCount: 1,
+    amounts: { base: 10, vat: 2.1, transport: 0, total: 12.1 },
+    score: 80,
+    reasons: ["base coincidente"],
+  }],
   suggestedReceiptIds: ["receipt-1"],
   totals: { invoiceBase: 10, invoiceVat: 2.1, invoiceTotal: 12.1, availableReceiptBase: 10, availableReceiptTotalWithTransport: 10 },
   alerts: [],
@@ -73,7 +81,13 @@ describe("AccountingPanel reconciliation navigation", () => {
 
     await waitFor(() => expect(screen.getByText("Conciliación de gestoría")).toBeInTheDocument())
     expect(screen.getByText("Selecciona y confirma manualmente")).toBeInTheDocument()
-    expect(screen.getByText("ALB-1")).toBeInTheDocument()
+    const receipt = screen.getByRole("checkbox", { name: /ALB-1/ })
+    expect(receipt).toHaveAccessibleName(/Base 10\.00 € IVA 2\.10 € Total 12\.10 €/)
+    const vatRow = within(screen.getByRole("row", { name: /^IVA/ }))
+    expect(vatRow.getAllByRole("cell", { name: "2.10 €" })).toHaveLength(2)
+
+    fireEvent.click(receipt)
+    expect(vatRow.getByRole("cell", { name: "0.00 €" })).toBeInTheDocument()
   })
 
   it("filters the list by month without requiring a year", async () => {

@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react"
 import ReceiptForm, { type ReceiptFormValues } from "./receipt-form"
-import { calculateVatInclusiveAmount } from "@/lib/product-pricing"
 import { GENERIC_RECEIPT_PRODUCT_LABEL, GENERIC_RECEIPT_UNIT } from "@/lib/reception-input"
+import { calculateReceiptAmounts, lineVatPercentage, unitPriceIncludingVat } from "@/lib/receipt-amounts"
 
 interface Supplier {
   id: string
@@ -76,24 +76,6 @@ function workflowLabel(value: string) {
     ANULADA: "Anulada",
   }
   return labels[value] || value
-}
-
-function receiptLineVat(line: ReceiptLine) {
-  return line.product
-    ? line.product.purchaseVatPercentage ?? line.product.vatPercentage
-    : line.genericVatPercentage
-}
-
-function unitPriceIncludingVat(line: ReceiptLine) {
-  return calculateVatInclusiveAmount({
-    amount: line.unitPrice,
-    vatPercentage: receiptLineVat(line),
-  }) ?? Number(line.unitPrice)
-}
-
-function lineVatPercentage(line: ReceiptLine) {
-  const percentage = Number(receiptLineVat(line))
-  return Number.isFinite(percentage) ? percentage : 0
 }
 
 function formatVatPercentage(percentage: number) {
@@ -333,20 +315,11 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
   if (view === "detail" && selectedReceipt) {
     const lines = selectedReceipt.lines || []
     const breakdown = vatBreakdown(lines)
-    const totalLines = lines.reduce(
-      (sum, l) => sum + Number(l.receivedQuantity) * unitPriceIncludingVat(l),
-      0
-    )
-    const totalLinesWithoutVat = lines.reduce(
-      (sum, l) => sum + Number(l.receivedQuantity) * Number(l.unitPrice),
-      0
-    )
+    const amounts = calculateReceiptAmounts({ lines, transportCost: selectedReceipt.transportCost })
     const weightedPackageCount = lines.reduce(
       (sum, l) => sum + (l.product?.isWeightBased ? Number(l.packageCount ?? 1) : 0),
       0,
     )
-    const transportCost = Number(selectedReceipt.transportCost || 0)
-    const totalReceipt = totalLines + transportCost
     return (
       <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
         <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -462,7 +435,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                     Productos con IVA:
                   </td>
                   <td className="px-3 py-2 text-right text-sm font-bold text-gray-900">
-                    {totalLines.toFixed(2)} €
+                    {amounts.productsWithVat.toFixed(2)} €
                   </td>
                   <td></td>
                   <td colSpan={2}></td>
@@ -473,7 +446,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                   </td>
                   <td></td>
                   <td className="px-3 py-2 text-right text-sm font-bold text-gray-900">
-                    {totalLinesWithoutVat.toFixed(2)} €
+                    {amounts.base.toFixed(2)} €
                   </td>
                   <td colSpan={2}></td>
                 </tr>
@@ -501,7 +474,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                     Transporte:
                   </td>
                   <td className="px-3 py-2 text-right text-sm font-bold text-gray-900">
-                    {transportCost.toFixed(2)} €
+                    {amounts.transport.toFixed(2)} €
                   </td>
                   <td></td>
                   <td colSpan={2}></td>
@@ -511,7 +484,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                     Total albarán:
                   </td>
                   <td className="px-3 py-2 text-right text-sm font-bold text-gray-900">
-                    {totalReceipt.toFixed(2)} €
+                    {amounts.total.toFixed(2)} €
                   </td>
                   <td></td>
                   <td colSpan={2}></td>

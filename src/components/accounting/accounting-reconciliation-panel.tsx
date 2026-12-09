@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AccountingReconciliationStatus, PaymentDocumentType, PaymentEntity, type DatabasePaymentEntity } from "@/lib/database-enums"
 import { normalizeTaxId } from "@/lib/invoices"
+import { sumReceiptAmounts, type ReceiptAmounts } from "@/lib/receipt-amounts"
+import ReceiptAmountsSummary from "@/components/inventory/receipt-amounts-summary"
 
 type SupplierCandidate = {
   id: string
@@ -19,9 +21,7 @@ type DeliveryNote = {
   receivedAt: string
   lineCount: number
   productIds: string[]
-  baseTotal: number
-  transportCost: number
-  totalWithTransport: number
+  amounts: ReceiptAmounts
   score: number
   reasons: string[]
   lines: Array<{
@@ -141,8 +141,7 @@ export default function AccountingReconciliationPanel({ captureId, canUnlink, on
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const selectedReceipts = useMemo(() => data?.deliveryNotes.filter((receipt) => selectedReceiptIds.includes(receipt.id)) || [], [data, selectedReceiptIds])
-  const selectedBase = selectedReceipts.reduce((total, receipt) => total + receipt.baseTotal, 0)
-  const selectedTransport = selectedReceipts.reduce((total, receipt) => total + receipt.transportCost, 0)
+  const selectedAmounts = sumReceiptAmounts(selectedReceipts.map((receipt) => receipt.amounts))
   const selectedSupplier = data?.supplierCandidates.find((candidate) => candidate.id === supplierId) || data?.supplier || null
   const captureTaxId = normalizeTaxId(data?.capture.taxId || "")
   const providerMismatch = Boolean(selectedSupplier && (!captureTaxId || normalizeTaxId(selectedSupplier.taxId) !== captureTaxId))
@@ -213,9 +212,58 @@ export default function AccountingReconciliationPanel({ captureId, canUnlink, on
       <div className="rounded-md border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900"><p className="font-semibold">Selecciona y confirma manualmente</p><p className="mt-1">Las sugerencias solo ayudan a revisar; no crean vínculos hasta pulsar el botón de confirmación.</p></div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="rounded-md border p-4"><h3 className="mb-2 text-sm font-semibold text-gray-900">Proveedor del catálogo</h3><select aria-label="Proveedor para vincular" value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className="w-full rounded-md border px-3 py-2 text-sm text-gray-900"><option value="">Selecciona proveedor</option>{data.supplierCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.legalName} · {candidate.taxId} · {candidate.score} puntos</option>)}</select>{selectedSupplier && <p className="mt-2 text-xs text-gray-600">{selectedSupplier.legalName} · {selectedSupplier.taxId}</p>}{providerMismatch && <><p className="mt-2 text-xs text-amber-800">El NIF no coincide o falta en la captura. La excepción debe quedar justificada.</p><textarea aria-label="Motivo de excepción de proveedor" value={providerExceptionReason} onChange={(event) => setProviderExceptionReason(event.target.value)} placeholder="Motivo de la confirmación manual" className="mt-2 min-h-20 w-full rounded-md border px-3 py-2 text-sm text-gray-900" /></>}</div>
-         <div className="rounded-md border p-4 text-black"><h3 className="mb-2 text-sm font-semibold text-black">Resumen de importes</h3><div className="grid grid-cols-2 gap-2 text-sm"><span>Factura base</span><strong className="text-right">{money(data.totals.invoiceBase)} €</strong><span>Albaranes seleccionados</span><strong className="text-right">{money(selectedBase)} €</strong><span>Transporte</span><strong className="text-right">{money(selectedTransport)} €</strong><span>Total factura</span><strong className="text-right">{money(data.totals.invoiceTotal)} €</strong></div><label className="mt-3 flex items-center gap-2 text-xs text-black"><input type="checkbox" checked={includeTransport} onChange={(event) => setIncludeTransport(event.target.checked)} />Incorporar transporte como línea de cargo</label><label className="mt-3 block text-xs text-black">Entidad<select aria-label="Entidad de la factura vinculada" value={entity} onChange={(event) => setEntity(event.target.value as DatabasePaymentEntity)} className="mt-1 w-full rounded-md border px-3 py-2 text-sm text-black"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label></div>
+        <div className="rounded-md border p-4 text-black">
+          <h3 className="mb-2 text-sm font-semibold">Resumen de importes</h3>
+          <table className="w-full text-xs tabular-nums sm:text-sm">
+            <thead>
+              <tr className="border-b text-gray-700">
+                <th scope="col" className="pb-2 text-left">Concepto</th>
+                <th scope="col" className="pb-2 pl-2 text-right">Factura</th>
+                <th scope="col" className="pb-2 pl-2 text-right">Albaranes seleccionados</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" className="py-1 text-left font-normal">Base imponible</th>
+                <td className="pl-2 text-right">{money(data.totals.invoiceBase)} €</td>
+                <td className="pl-2 text-right">{money(selectedAmounts.base)} €</td>
+              </tr>
+              <tr>
+                <th scope="row" className="py-1 text-left font-normal">IVA</th>
+                <td className="pl-2 text-right">{money(data.totals.invoiceVat)} €</td>
+                <td className="pl-2 text-right">{money(selectedAmounts.vat)} €</td>
+              </tr>
+              <tr>
+                <th scope="row" className="py-1 text-left font-normal">Transporte</th>
+                <td className="pl-2 text-right">—</td>
+                <td className="pl-2 text-right">{money(selectedAmounts.transport)} €</td>
+              </tr>
+              <tr className="border-t font-semibold">
+                <th scope="row" className="pt-1 text-left">Total</th>
+                <td className="pl-2 pt-1 text-right">{money(data.totals.invoiceTotal)} €</td>
+                <td className="pl-2 pt-1 text-right">{money(selectedAmounts.total)} €</td>
+              </tr>
+            </tbody>
+          </table>
+          <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={includeTransport} onChange={(event) => setIncludeTransport(event.target.checked)} />Incorporar transporte como línea de cargo</label>
+          <label className="mt-3 block text-xs">Entidad<select aria-label="Entidad de la factura vinculada" value={entity} onChange={(event) => setEntity(event.target.value as DatabasePaymentEntity)} className="mt-1 w-full rounded-md border px-3 py-2 text-sm text-black"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
+        </div>
       </div>
-       <div className="space-y-2 text-black"><h3 className="text-sm font-semibold text-black">Albaranes libres sugeridos</h3>{data.deliveryNotes.length === 0 ? <p className="rounded-md border p-4 text-sm text-black">No hay albaranes libres para este proveedor.</p> : data.deliveryNotes.map((receipt) => <label key={receipt.id} className={`flex cursor-pointer flex-col gap-2 rounded-md border p-3 text-sm text-black sm:flex-row sm:items-center sm:justify-between ${selectedReceiptIds.includes(receipt.id) ? "border-blue-400 bg-blue-50" : "hover:bg-gray-50"}`}><span className="flex items-start gap-2"><input type="checkbox" checked={selectedReceiptIds.includes(receipt.id)} onChange={() => toggleReceipt(receipt.id)} className="mt-1" /><span><strong>{receipt.deliveryNoteCode}</strong> · {date(receipt.receivedAt)} · {receipt.lineCount} línea(s)<span className="mt-1 block text-xs text-black">{receipt.reasons.length ? `${receipt.score} puntos: ${receipt.reasons.join(", ")}` : "Sin coincidencia automática fuerte"}</span></span></span><span className="text-right text-xs text-black">Base {money(receipt.baseTotal)} €<br />Total {money(receipt.totalWithTransport)} €</span></label>)}</div>
+      <div className="space-y-2 text-black">
+        <h3 className="text-sm font-semibold">Albaranes libres sugeridos</h3>
+        {data.deliveryNotes.length === 0 ? (
+          <p className="rounded-md border p-4 text-sm">No hay albaranes libres para este proveedor.</p>
+        ) : data.deliveryNotes.map((receipt) => (
+          <label key={receipt.id} className={`flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm ${selectedReceiptIds.includes(receipt.id) ? "border-blue-400 bg-blue-50" : "hover:bg-gray-50"}`}>
+            <input type="checkbox" checked={selectedReceiptIds.includes(receipt.id)} onChange={() => toggleReceipt(receipt.id)} className="mt-1" />
+            <span className="min-w-0 space-y-1">
+              <span className="block"><strong>{receipt.deliveryNoteCode}</strong> · {date(receipt.receivedAt)} · {receipt.lineCount} línea(s)</span>{" "}
+              <ReceiptAmountsSummary amounts={receipt.amounts} />{" "}
+              <span className="block text-xs">{receipt.reasons.length ? `${receipt.score} puntos: ${receipt.reasons.join(", ")}` : "Sin coincidencia automática fuerte"}</span>
+            </span>
+          </label>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4"><span className="mr-auto text-sm text-gray-600">{selectedReceiptIds.length} albarán(es) seleccionado(s)</span><button type="button" onClick={() => void loadSuggestions()} disabled={saving} className="rounded-md border px-3 py-2 text-sm text-gray-700 disabled:opacity-50">Actualizar sugerencias</button><button type="button" onClick={() => void link()} disabled={saving || selectedReceiptIds.length === 0 || !supplierId || (providerMismatch && !providerExceptionReason.trim())} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Vinculando..." : "Confirmar vinculación"}</button></div>
     </>}
   </section>
