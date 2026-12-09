@@ -73,7 +73,12 @@ describe("GET /api/gestoria/facturas/[id]/sugerencias", () => {
       status: "SUGGESTED",
       supplier: { id: "supplier-1" },
       suggestedReceiptIds: ["receipt-1"],
-      deliveryNotes: [{ id: "receipt-1", score: 80 }],
+      deliveryNotes: [{
+        id: "receipt-1",
+        score: 80,
+        totalWithTransport: 10,
+        amounts: { base: 10, vat: expect.closeTo(2.1), transport: 0, total: 12.1 },
+      }],
     })
     expect(prisma.accountingInvoice.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { supplierId: "supplier-1", reconciliationStatus: "SUGGESTED" } }))
   })
