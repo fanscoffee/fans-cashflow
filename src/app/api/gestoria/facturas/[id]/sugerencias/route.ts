@@ -5,12 +5,12 @@ import { canAccessAccounting } from "@/lib/accounting-invoices"
 import {
   rankSupplierCandidates,
   scoreReceiptSuggestion,
-  summarizeReceipt,
   type AccountingCaptureForReconciliation,
   type ReconciliationReceipt,
   type ReconciliationSupplier,
 } from "@/lib/accounting-reconciliation"
 import { AccountingReconciliationStatus } from "@/lib/database-enums"
+import { calculateReceiptAmounts } from "@/lib/receipt-amounts"
 
 const accountingDecimalFields = [
   "exemptBase", "base21", "vat21", "base10", "vat10", "base4", "vat4", "base2", "vat2",
@@ -29,9 +29,10 @@ function serializeCapture(capture: Record<string, unknown>) {
   return result
 }
 
-function serializeReceipt(receipt: ReceiptWithCapture) {
+function serializeReceipt(capture: AccountingCaptureForReconciliation, receipt: ReconciliationReceipt) {
   return {
-    ...scoreReceiptSuggestion(receipt.capture, receipt),
+    ...scoreReceiptSuggestion(capture, receipt),
+    amounts: calculateReceiptAmounts(receipt),
     lines: receipt.lines.map((line) => ({
       productId: line.productId,
       receivedQuantity: Number(line.receivedQuantity),
@@ -45,8 +46,6 @@ function serializeReceipt(receipt: ReceiptWithCapture) {
     })),
   }
 }
-
-type ReceiptWithCapture = ReconciliationReceipt & { capture: AccountingCaptureForReconciliation }
 
 export const GET = withAuth(async (_request, session, context) => {
   if (!canAccessAccounting(session.user.role)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
@@ -88,15 +87,27 @@ export const GET = withAuth(async (_request, session, context) => {
           include: {
             lines: {
               include: {
-                product: { select: { code: true, posDescription: true, purchaseUnit: true, isWeightBased: true, purchaseVatPercentage: true } },
+                product: {
+                  select: {
+                    code: true,
+                    posDescription: true,
+                    purchaseUnit: true,
+                    isWeightBased: true,
+                    purchaseVatPercentage: true,
+                    vatPercentage: true,
+                  },
+                },
               },
             },
           },
-        }) as unknown as ReconciliationReceipt[]
+        })
       : []
 
-    const captureWithReceipts = receipts.map((receipt) => ({ ...receipt, capture: captureForMatching })) as ReceiptWithCapture[]
-    const suggestions = captureWithReceipts.map((receipt) => serializeReceipt(receipt)).sort((left, right) => right.score - left.score)
+    const deliveryNotes = receipts.map((receipt) => serializeReceipt(captureForMatching, receipt))
+    const suggestedReceiptIds = deliveryNotes
+      .filter((receipt) => receipt.score >= 40)
+      .sort((left, right) => right.score - left.score)
+      .map((receipt) => receipt.id)
     const alerts: string[] = []
     if (!exactSupplier && !storedSupplier) alerts.push("No se encontró un proveedor del catálogo con el NIF de la captura")
     if (supplier && receipts.length === 0) alerts.push("No hay albaranes libres para este proveedor")
@@ -134,14 +145,14 @@ export const GET = withAuth(async (_request, session, context) => {
       supplier,
       supplierCandidates: ranked.map((candidate) => ({ ...candidate.supplier, score: candidate.score, reasons: candidate.reasons })),
       linkedInvoice,
-      deliveryNotes: receipts.map((receipt) => serializeReceipt({ ...receipt, capture: captureForMatching } as ReceiptWithCapture)),
-      suggestedReceiptIds: suggestions.filter((suggestion) => suggestion.score >= 40).map((suggestion) => suggestion.id),
+      deliveryNotes,
+      suggestedReceiptIds,
       totals: {
         invoiceBase: Number(capture.totalBase),
         invoiceVat: Number(capture.totalVat),
         invoiceTotal: Number(capture.invoiceTotal),
-        availableReceiptBase: receipts.reduce((sum, receipt) => sum + summarizeReceipt(receipt).baseTotal, 0),
-        availableReceiptTotalWithTransport: receipts.reduce((sum, receipt) => sum + summarizeReceipt(receipt).totalWithTransport, 0),
+        availableReceiptBase: deliveryNotes.reduce((sum, receipt) => sum + receipt.baseTotal, 0),
+        availableReceiptTotalWithTransport: deliveryNotes.reduce((sum, receipt) => sum + receipt.totalWithTransport, 0),
       },
       alerts: Array.from(new Set(alerts)),
     })

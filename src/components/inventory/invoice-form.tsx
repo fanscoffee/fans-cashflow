@@ -4,11 +4,19 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { emptyInvoiceDraft, emptyInvoiceLine, parseInvoiceText, type InvoiceDraft, type InvoiceTaxDraft, type InvoiceLineDraft } from "@/lib/invoice-ocr"
 import { extractDocument } from "@/lib/document-ocr"
 import { PaymentDocumentType, PaymentEntity, type DatabasePaymentDocumentType, type DatabasePaymentEntity } from "@/lib/database-enums"
+import { sumReceiptAmounts, type ReceiptAmounts } from "@/lib/receipt-amounts"
 import ProductCombobox from "@/components/inventory/product-combobox"
+import ReceiptAmountsSummary from "@/components/inventory/receipt-amounts-summary"
 
 interface Supplier { id: string; legalName: string; taxId: string; billingAddress?: string | null }
 interface Product { id: string; code: string; posDescription: string; purchaseUnit: string | null; baseStockUnit: string }
-interface DeliveryNote { id: string; deliveryNoteCode: string; receivedAt: string; lines: Array<{ productId: string | null }> }
+interface DeliveryNote {
+  id: string
+  deliveryNoteCode: string
+  receivedAt: string
+  lines: Array<{ productId: string | null }>
+  amounts: ReceiptAmounts
+}
 
 export interface InvoiceFormData extends InvoiceDraft {
   supplierId: string
@@ -155,10 +163,15 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
     setData((current) => ({ ...current, taxes: current.taxes.map((tax, itemIndex) => itemIndex === index ? { ...tax, ...patch } : tax) }))
   }
 
+  const selectedDeliveryNotes = useMemo(
+    () => deliveryNotes.filter((deliveryNote) => data.receiptIds.includes(deliveryNote.id)),
+    [deliveryNotes, data.receiptIds],
+  )
+  const selectedReceiptAmounts = sumReceiptAmounts(selectedDeliveryNotes.map((deliveryNote) => deliveryNote.amounts))
   const availableProducts = useMemo(() => {
-    const linkedProductIds = new Set(deliveryNotes.filter((deliveryNote) => data.receiptIds.includes(deliveryNote.id)).flatMap((deliveryNote) => deliveryNote.lines.map((line) => line.productId)))
+    const linkedProductIds = new Set(selectedDeliveryNotes.flatMap((deliveryNote) => deliveryNote.lines.map((line) => line.productId)))
     return data.receiptIds.length ? products.filter((product) => linkedProductIds.has(product.id)) : products
-  }, [deliveryNotes, data.receiptIds, products])
+  }, [selectedDeliveryNotes, data.receiptIds.length, products])
   const missingFields = getMissingRequiredFields(data)
   const missingFieldIds = new Set(missingFields.map((field) => field.id))
   const missingRequired = missingFields.length > 0
@@ -231,8 +244,27 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
 
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-gray-900">Albaranes vinculados</h3><span className="text-xs text-gray-500">Solo albaranes libres del proveedor</span></div>
+        {selectedDeliveryNotes.length > 0 && (
+          <div className="mb-2 rounded-md border border-blue-100 bg-blue-50 p-2" role="status">
+            <p className="mb-1 text-xs font-semibold text-blue-900">Albaranes seleccionados ({selectedDeliveryNotes.length})</p>
+            <ReceiptAmountsSummary amounts={selectedReceiptAmounts} />
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {deliveryNotes.map((deliveryNote) => <label key={deliveryNote.id} className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-xs hover:bg-gray-50"><input type="checkbox" checked={data.receiptIds.includes(deliveryNote.id)} onChange={(event) => update("receiptIds", event.target.checked ? [...data.receiptIds, deliveryNote.id] : data.receiptIds.filter((id) => id !== deliveryNote.id))} className="mt-0.5" /><span><strong>{deliveryNote.deliveryNoteCode}</strong> — {new Date(deliveryNote.receivedAt).toLocaleDateString("es-ES")} — {deliveryNote.lines.length} líneas</span></label>)}
+          {deliveryNotes.map((deliveryNote) => (
+            <label key={deliveryNote.id} className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-xs hover:bg-gray-50">
+              <input
+                type="checkbox"
+                checked={data.receiptIds.includes(deliveryNote.id)}
+                onChange={(event) => update("receiptIds", event.target.checked ? [...data.receiptIds, deliveryNote.id] : data.receiptIds.filter((id) => id !== deliveryNote.id))}
+                className="mt-0.5"
+              />
+              <span className="min-w-0 space-y-1">
+                <span className="block text-gray-900"><strong>{deliveryNote.deliveryNoteCode}</strong> — {new Date(deliveryNote.receivedAt).toLocaleDateString("es-ES")} — {deliveryNote.lines.length} líneas</span>{" "}
+                <ReceiptAmountsSummary amounts={deliveryNote.amounts} />
+              </span>
+            </label>
+          ))}
           {data.supplierId && deliveryNotes.length === 0 && <p className="text-xs text-gray-500">No hay albaranes libres para este proveedor.</p>}
         </div>
       </section>

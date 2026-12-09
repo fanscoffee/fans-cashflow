@@ -79,6 +79,7 @@ export type ReconciliationReceiptLine = {
     purchaseUnit: string | null
     isWeightBased?: boolean
     purchaseVatPercentage?: unknown
+    vatPercentage?: unknown
   } | null
 }
 
