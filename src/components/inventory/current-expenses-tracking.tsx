@@ -1,7 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { CreditorType, CurrentExpenseStatus, ExpenseReceiptType, PaymentEntity, parseCurrentExpenseStatus, parsePaymentEntity, type DatabaseExpenseReceiptType, type DatabasePaymentEntity } from "@/lib/database-enums"
+import { expenseReceiptLabel } from "@/lib/expense-receipts"
 
 interface CurrentExpense {
   id: string
@@ -12,9 +13,15 @@ interface CurrentExpense {
   receipt: string
   status: string
   category: { code: string; name: string }
-  creditor: { name: string } | null
   requester: { name: string | null; email: string }
   shift: { date: string; shift: string } | null
+}
+
+interface ExpensePage {
+  expenses: CurrentExpense[]
+  page: number
+  pageSize: number
+  total: number
 }
 
 interface ExpenseCategoryOption {
@@ -72,16 +79,6 @@ function entityLabel(entity: string) {
   return entity
 }
 
-function receiptLabel(receipt: string) {
-  if (receipt === ExpenseReceiptType.NO_RECEIPT || receipt === "SIN_JUSTIFICANTE") return "Sin factura / justificante"
-  if (receipt === ExpenseReceiptType.RECEIPT || receipt === "RECIBO") return "Recibo"
-  if (receipt === ExpenseReceiptType.TICKET) return "Ticket"
-  if (receipt === ExpenseReceiptType.CONTRACT || receipt === "CONTRATO") return "Contrato"
-  if (receipt === ExpenseReceiptType.INTERNAL_VOUCHER || receipt === "VALE_INTERNO") return "Vale interno"
-  if (receipt === ExpenseReceiptType.INVOICE || receipt === "FACTURA") return "Factura"
-  return receipt
-}
-
 function emptyExtraExpense(): ExtraExpenseForm {
   return {
     entity: PaymentEntity.COFFEE_SHOP,
@@ -95,8 +92,12 @@ function emptyExtraExpense(): ExtraExpenseForm {
 }
 
 export default function CurrentExpensesTracking({ canAccess }: { canAccess: boolean }) {
-  const [expenses, setExpenses] = useState<CurrentExpense[]>([])
+  const [expensePage, setExpensePage] = useState<ExpensePage | null>(null)
+  const [page, setPage] = useState(1)
+  const [month, setMonth] = useState("")
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [expensesRevision, setExpensesRevision] = useState(0)
   const [showExtraForm, setShowExtraForm] = useState(false)
   const [extraExpenseForm, setExtraExpenseForm] = useState<ExtraExpenseForm>(() => emptyExtraExpense())
   const [categories, setCategories] = useState<ExpenseCategoryOption[]>([])
@@ -107,23 +108,51 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
   const [loading, setLoading] = useState(true)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const [listError, setListError] = useState("")
   const [success, setSuccess] = useState("")
+  const searchQuery = search.trim()
+  const searchPending = searchQuery !== debouncedSearch
 
-  const loadExpenses = useCallback(async () => {
-    if (!canAccess) return
-    setLoading(true)
-    try {
-      const response = await fetch("/api/pagos/gastos")
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Error al cargar gastos corrientes")
-      setExpenses(data || [])
-      setError("")
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Error al cargar gastos corrientes")
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    if (!searchPending) return
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery, searchPending])
+
+  useEffect(() => {
+    if (!canAccess || searchPending) return
+    const controller = new AbortController()
+    const { signal } = controller
+
+    async function loadExpenses() {
+      setLoading(true)
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: "20" })
+        if (month) params.set("month", month)
+        if (debouncedSearch) params.set("search", debouncedSearch)
+        const response = await fetch(`/api/pagos/gastos?${params}`, { signal })
+        const data = await response.json()
+        if (signal.aborted) return
+        if (!response.ok) throw new Error(data.error || "Error al cargar gastos corrientes")
+        setExpensePage(data)
+        setListError("")
+      } catch (reason) {
+        if (signal.aborted) return
+        setExpensePage(null)
+        setListError(reason instanceof Error ? reason.message : "Error al cargar gastos corrientes")
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
     }
-  }, [canAccess])
+
+    void loadExpenses()
+    return () => controller.abort()
+  }, [canAccess, page, month, debouncedSearch, searchPending, expensesRevision])
+
+  function changeMonth(value: string) {
+    setMonth(value)
+    setPage(1)
+  }
 
   async function loadExpenseOptions(entity: DatabasePaymentEntity) {
     setOptionsLoading(true)
@@ -181,7 +210,8 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
       setShowExtraForm(false)
       setExtraExpenseForm((current) => ({ ...emptyExtraExpense(), entity: current.entity }))
       setSuccess("Gasto extra registrado y enviado a autorización")
-      await loadExpenses()
+      setPage(1)
+      setExpensesRevision((revision) => revision + 1)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo registrar el gasto extra")
     } finally {
@@ -199,8 +229,8 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
       const response = await fetch(`/api/pagos/gastos/${expense.id}`, { method: "DELETE" })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "No se pudo eliminar el gasto corriente")
-      setExpenses((current) => current.filter((item) => item.id !== expense.id))
       setSuccess("Gasto corriente eliminado correctamente")
+      setExpensesRevision((revision) => revision + 1)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo eliminar el gasto corriente")
     } finally {
@@ -208,21 +238,11 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
     }
   }
 
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => { void loadExpenses() }, [loadExpenses])
-  /* eslint-enable react-hooks/set-state-in-effect */
-
   if (!canAccess) return null
 
-  const lowerSearch = search.trim().toLowerCase()
-  const visibleExpenses = expenses.filter((expense) => {
-    if (!lowerSearch) return true
-    const requester = expense.requester.name || expense.requester.email
-    return [expense.concept, expense.category.name, expense.category.code, expense.creditor?.name, requester, expense.shift?.shift, receiptLabel(expense.receipt)]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(lowerSearch))
-  })
-
+  const listLoading = loading || searchPending
+  const expenses = expensePage?.expenses ?? []
+  const totalPages = expensePage ? Math.ceil(expensePage.total / expensePage.pageSize) : 0
   const selectedCategory = categories.find((category) => category.id === extraExpenseForm.categoryId)
   const creditorRequired = Boolean(selectedCategory && selectedCategory.code !== "PER" && !(selectedCategory.code === "MEN" && extraExpenseForm.receipt === ExpenseReceiptType.NO_RECEIPT))
 
@@ -233,15 +253,34 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
           <h2 className="text-lg font-semibold text-gray-900">Seguimiento de gastos corrientes</h2>
           <p className="text-xs text-gray-500">Gastos de turnos y gastos extra sin turno ni factura; aquí puedes seguir su estado y origen.</p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <button type="button" onClick={() => void openExtraExpenseForm()} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">+ Gasto extra</button>
+      </div>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+        <input
+          aria-label="Buscar gastos"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value)
+            setPage(1)
+          }}
+          placeholder="Buscar concepto, persona..."
+          className="w-full min-w-0 rounded-md border px-3 py-2 text-sm text-gray-900 sm:w-56"
+        />
+        <label className="text-xs font-medium text-gray-600">
+          Mes del gasto
           <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar concepto, persona..."
-            className="w-full min-w-0 rounded-md border px-3 py-2 text-sm text-gray-900 sm:w-56"
+            type="month"
+            value={month}
+            onChange={(event) => changeMonth(event.target.value)}
+            placeholder="AAAA-MM"
+            className="mt-1 block w-full rounded-md border px-3 py-2 text-sm text-gray-900 sm:w-auto"
           />
-          <button type="button" onClick={() => void openExtraExpenseForm()} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700">+ Gasto extra</button>
-        </div>
+        </label>
+        {month && (
+          <button type="button" onClick={() => changeMonth("")} className="rounded-md border px-3 py-2 text-sm text-gray-700 hover:bg-gray-50">
+            Quitar filtro de mes
+          </button>
+        )}
       </div>
       {error && <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {success && <p role="status" className="mb-3 rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
@@ -268,10 +307,14 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
           )}
         </form>
       )}
-      {loading ? (
-        <p className="text-sm text-gray-500">Cargando gastos corrientes...</p>
-      ) : visibleExpenses.length === 0 ? (
-        <p className="text-sm text-gray-500">No hay gastos corrientes que mostrar.</p>
+      {listLoading ? (
+        <p role="status" className="text-sm text-gray-500">Cargando gastos corrientes...</p>
+      ) : listError ? (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{listError}</p>
+      ) : expenses.length === 0 ? (
+        <p className="text-sm text-gray-500">
+          {month || searchQuery ? "No hay gastos corrientes que coincidan con los filtros." : "No hay gastos corrientes que mostrar."}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
           <table className="w-full min-w-[760px] text-left text-sm sm:min-w-0">
@@ -290,13 +333,13 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
               </tr>
             </thead>
             <tbody className="divide-y">
-              {visibleExpenses.map((expense) => (
+              {expenses.map((expense) => (
                 <tr key={expense.id}>
-                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{new Date(expense.accrualDate).toLocaleDateString("es-ES")}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{new Date(expense.accrualDate).toLocaleDateString("es-ES", { timeZone: "UTC" })}</td>
                   <td className="px-3 py-2 text-gray-600">{entityLabel(expense.entity)}</td>
                   <td className="px-3 py-2 font-medium text-gray-900">{expense.concept}</td>
                   <td className="px-3 py-2 text-gray-600">{expense.category.code} · {expense.category.name}</td>
-                  <td className="px-3 py-2 text-gray-600">{receiptLabel(expense.receipt)}</td>
+                  <td className="px-3 py-2 text-gray-600">{expenseReceiptLabel(expense.receipt)}</td>
                   <td className="whitespace-nowrap px-3 py-2 font-medium text-gray-900">{euros(expense.amount)}</td>
                   <td className="px-3 py-2 text-gray-600">{expense.requester.name || expense.requester.email}</td>
                   <td className="px-3 py-2 text-gray-600">{expense.shift ? `${expense.shift.shift} · ${new Date(expense.shift.date).toLocaleDateString("es-ES")}` : "Sin turno"}</td>
@@ -316,6 +359,27 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
             </tbody>
           </table>
         </div>
+      )}
+      {expensePage && totalPages > 1 && (
+        <nav aria-label="Paginación de gastos" className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+          <button
+            type="button"
+            disabled={listLoading || expensePage.page <= 1}
+            onClick={() => setPage(expensePage.page - 1)}
+            className="rounded-md border px-3 py-2 disabled:opacity-40"
+          >
+            Anterior
+          </button>
+          <span aria-live="polite">Página {expensePage.page} de {totalPages}</span>
+          <button
+            type="button"
+            disabled={listLoading || expensePage.page >= totalPages}
+            onClick={() => setPage(expensePage.page + 1)}
+            className="rounded-md border px-3 py-2 disabled:opacity-40"
+          >
+            Siguiente
+          </button>
+        </nav>
       )}
     </section>
   )
