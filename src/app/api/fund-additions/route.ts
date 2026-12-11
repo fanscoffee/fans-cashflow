@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
+import { lockShiftFund } from "@/lib/shift-fund"
 
 const fundAdditionSchema = z.object({
   amount: z.number().finite().min(0.01, "El monto debe ser mayor a 0").max(1_000_000_000),
@@ -34,7 +34,7 @@ export const POST = withAuth(async (req, session) => {
     const data = fundAdditionSchema.parse(body)
 
     const addition = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432101)`)
+      await lockShiftFund(tx)
       const created = await tx.fundAddition.create({
         data: {
           amount: data.amount,

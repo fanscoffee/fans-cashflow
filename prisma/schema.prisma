@@ -214,6 +214,7 @@ model User {
   products                     Product[]
   suppliers                    Supplier[]
   receivedReceipts             Receipt[]
+  reviewedReceipts             Receipt[]                @relation("ReceiptReviewer")
   physicalInventories          PhysicalInventory[]
   confirmedShiftCloses         ShiftClose[]
   confirmedInvoices            Invoice[]
@@ -498,6 +499,8 @@ model Receipt {
   invoiceId        String?
   receivedAt       DateTime
   receivedById     String?
+  reviewedAt       DateTime?
+  reviewedById     String?
   notes            String?
   transportCost    Decimal  @default(0) @db.Decimal(12, 2)
   createdAt        DateTime @default(now())
@@ -506,12 +509,14 @@ model Receipt {
   supplier   Supplier      @relation(fields: [supplierId], references: [id])
   invoice    Invoice?      @relation(fields: [invoiceId], references: [id])
   receivedBy User?         @relation(fields: [receivedById], references: [id])
+  reviewedBy User?         @relation("ReceiptReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   lines      ReceiptLine[]
 
   @@unique([deliveryNoteCode, supplierId])
   @@index([supplierId])
   @@index([invoiceId])
   @@index([receivedAt])
+  @@index([reviewedAt, receivedAt])
 }
 
 model Invoice {

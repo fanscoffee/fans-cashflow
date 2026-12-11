@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { NextRequest } from "next/server"
+import type { Prisma } from "@/generated/prisma/client"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -11,6 +12,8 @@ vi.mock("@/lib/prisma", () => ({
     auditEvent: { create: vi.fn() },
     userPaymentAssignment: { findFirst: vi.fn() },
     monthlyClose: { findUnique: vi.fn().mockResolvedValue(null) },
+    $transaction: vi.fn(),
+    $executeRaw: vi.fn(),
   },
 }))
 
@@ -35,6 +38,7 @@ function request(body?: Record<string, unknown>) {
 describe("/api/shifts/[shiftId]/gastos", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: (tx: Prisma.TransactionClient) => unknown) => callback(prisma))
     vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
     vi.mocked(prisma.shift.findUnique).mockResolvedValue({ id: "shift-1", status: "ABIERTO", createdById: "employee-1", openingFund: 500 } as any)
     vi.mocked(prisma.expense.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any)

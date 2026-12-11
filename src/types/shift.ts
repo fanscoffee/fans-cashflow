@@ -1,5 +1,4 @@
 import { z } from "zod"
-import type { DatabasePaymentEntity } from "@/lib/database-enums"
 
 export interface Expense {
   id: string
@@ -9,14 +8,21 @@ export interface Expense {
 
 export interface CurrentExpense {
   id: string
-  entity: DatabasePaymentEntity
+  entity: string
+  shiftId: string | null
+  categoryId: string
+  creditorId: string | null
+  requesterId: string
   concept: string
   accrualDate: string
   amount: number | string
   receipt: string
   status: string
+  updatedAt: string
   category: { code: string; name: string }
+  creditor: { name: string } | null
   requester: { name: string | null; email: string }
+  applications: { id: string }[]
 }
 
 export interface ShiftClose {

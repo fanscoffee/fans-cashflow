@@ -53,12 +53,14 @@ function createPrismaClient() {
   return client as unknown as PrismaClient
 }
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+const globalForPrisma = globalThis as typeof globalThis & {
+  prisma?: { client: PrismaClient; generatedClient: typeof PrismaClient }
 }
 
-export const prisma =
-  globalForPrisma.prisma ??
-  createPrismaClient()
+const cached = globalForPrisma.prisma
+// A regenerated Prisma client can replace the module without restarting Next in development.
+export const prisma = cached?.generatedClient === PrismaClient ? cached.client : createPrismaClient()
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = { client: prisma, generatedClient: PrismaClient }
+}

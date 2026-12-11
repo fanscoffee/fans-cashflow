@@ -7,10 +7,13 @@ import { withAuth } from "@/lib/with-auth"
 import { toJSON } from "@/lib/money"
 import { CurrentExpenseStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
+import { lockShiftFund } from "@/lib/shift-fund"
 
 const shiftExpenseInclude = {
   category: { select: { code: true, name: true } },
+  creditor: { select: { name: true } },
   requester: { select: { name: true, email: true } },
+  applications: { select: { id: true }, take: 1 },
 } as const
 
 const currentExpensesInclude = {
@@ -88,7 +91,7 @@ export const POST = withAuth(async (req, session) => {
     const data = shiftSchema.parse(body)
 
     const shift = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432101)`)
+      await lockShiftFund(tx)
 
       const openShiftInsideTransaction = await tx.shift.findFirst({ where: { status: "ABIERTO" } })
       if (openShiftInsideTransaction) throw new ShiftConflictError("Ya hay un turno abierto")

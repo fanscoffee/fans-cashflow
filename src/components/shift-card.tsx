@@ -1,16 +1,19 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
-import type { Shift } from "@/types/shift"
+import { useState } from "react"
+import type { CurrentExpense, Shift } from "@/types/shift"
 import { toN } from "@/lib/money"
 import { calculateFundFinal, calculateTotalExpenses } from "@/lib/fund"
 import ShiftCloseModal, { type ShiftCloseFormData } from "@/components/shift-close-modal"
-import { UserRole } from "@/lib/database-enums"
+import { CurrentExpenseStatus, parseCurrentExpenseStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
+import { isEditableExpenseStatus } from "@/lib/current-expenses"
+import CurrentExpenseForm from "@/components/inventory/current-expense-form"
 import { ShiftOperationsPanel } from "@/components/inventory/shift-operations-panel"
 
 interface ShiftCardProps {
   shift: Shift
+  userId?: string
   userRole?: string
   onSave: (shiftId: string, values: { cash: number; caixaBankAmount: number; santanderAmount: number; closingFund: number }) => Promise<void>
   onClose: (shiftId: string, data: ShiftCloseFormData) => Promise<boolean | string>
@@ -20,20 +23,7 @@ interface ShiftCardProps {
   onRefresh: () => Promise<void>
 }
 
-interface ExpenseCategoryOption {
-  id: string
-  code: string
-  name: string
-}
-
-interface ExpenseCreditorOption {
-  id: string
-  code: string
-  name: string
-  type: string
-}
-
-export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReopen = true, closingShift, onRefresh }: ShiftCardProps) {
+export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, canReopen = true, closingShift, onRefresh }: ShiftCardProps) {
   const isOpen = shift.status === "ABIERTO"
   const canManageExpenses = hasAnyRole(userRole, [UserRole.ADMIN, UserRole.PARTNER])
   const canEditShift = canManageExpenses || isOpen
@@ -42,13 +32,8 @@ export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReope
   const [editValues, setEditValues] = useState({ cash: "0", caixaBankAmount: "0", santanderAmount: "0" })
   const [editingExpense, setEditingExpense] = useState<string | null>(null)
   const [editExpenseValues, setEditExpenseValues] = useState<{ supplier: string; amount: number }>({ supplier: "", amount: 0 })
-  const [addingCurrentExpense, setAddingCurrentExpense] = useState(false)
-  const [currentExpenseCategories, setCurrentExpenseCategories] = useState<ExpenseCategoryOption[]>([])
-  const [currentExpenseCreditors, setCurrentExpenseCreditors] = useState<ExpenseCreditorOption[]>([])
-  const [currentExpenseValues, setCurrentExpenseValues] = useState({ categoryId: "", creditorId: "", concept: "", amount: "" })
-  const [loadingCurrentExpenseOptions, setLoadingCurrentExpenseOptions] = useState(false)
-  const [savingCurrentExpense, setSavingCurrentExpense] = useState(false)
-  const [currentExpenseError, setCurrentExpenseError] = useState("")
+  const [currentExpenseForm, setCurrentExpenseForm] = useState<{ expense?: CurrentExpense } | null>(null)
+  const [lastExpenseSelection, setLastExpenseSelection] = useState({ categoryId: "", creditorId: "" })
   const [currentExpenseSuccess, setCurrentExpenseSuccess] = useState("")
   const [openMobileMenu, setOpenMobileMenu] = useState(false)
   const [showCloseModal, setShowCloseModal] = useState(false)
@@ -107,62 +92,18 @@ export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReope
     await onRefresh()
   }
 
-  async function openCurrentExpenseForm() {
-    setAddingCurrentExpense(true)
-    setCurrentExpenseError("")
-    setCurrentExpenseSuccess("")
-    if (currentExpenseCategories.length > 0) return
-
-    setLoadingCurrentExpenseOptions(true)
-    try {
-      const response = await fetch(`/api/shifts/${shift.id}/gastos`)
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || "No se pudo cargar el formulario")
-      const personal = result.categories?.find((category: ExpenseCategoryOption) => category.code === "PER")
-      setCurrentExpenseCategories(result.categories || [])
-      setCurrentExpenseCreditors(result.creditors || [])
-      setCurrentExpenseValues((current) => ({ ...current, categoryId: current.categoryId || personal?.id || result.categories?.[0]?.id || "" }))
-    } catch (reason) {
-      setCurrentExpenseError(reason instanceof Error ? reason.message : "No se pudo cargar el formulario")
-    } finally {
-      setLoadingCurrentExpenseOptions(false)
-    }
-  }
-
-  function closeCurrentExpenseForm() {
-    setAddingCurrentExpense(false)
-    setCurrentExpenseError("")
+  function openCurrentExpenseForm(expense?: CurrentExpense) {
+    setCurrentExpenseForm({ expense })
     setCurrentExpenseSuccess("")
   }
 
-  async function submitCurrentExpense(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSavingCurrentExpense(true)
-    setCurrentExpenseError("")
-    setCurrentExpenseSuccess("")
-    try {
-      const response = await fetch(`/api/shifts/${shift.id}/gastos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          categoryId: currentExpenseValues.categoryId,
-          creditorId: currentExpenseValues.creditorId || undefined,
-          concept: currentExpenseValues.concept,
-          accrualDate: new Date().toISOString().slice(0, 10),
-          amount: Number(currentExpenseValues.amount),
-        }),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || "No se pudo registrar el gasto")
-      setCurrentExpenseSuccess("Gasto guardado correctamente y enviado a autorización")
-      setAddingCurrentExpense(false)
-      setCurrentExpenseValues((current) => ({ ...current, concept: "", amount: "" }))
-      await onRefresh()
-    } catch (reason) {
-      setCurrentExpenseError(reason instanceof Error ? reason.message : "No se pudo registrar el gasto")
-    } finally {
-      setSavingCurrentExpense(false)
-    }
+  async function currentExpenseSaved({ categoryId, creditorId }: { categoryId: string; creditorId: string }) {
+    if (!currentExpenseForm?.expense) setLastExpenseSelection({ categoryId, creditorId })
+    setCurrentExpenseSuccess(currentExpenseForm?.expense
+      ? "Gasto actualizado correctamente"
+      : "Gasto guardado correctamente y enviado a autorización")
+    setCurrentExpenseForm(null)
+    await onRefresh()
   }
 
   return (
@@ -195,7 +136,7 @@ export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReope
               )}
               {isOpen && (
                 <>
-                  <button type="button" onClick={() => void openCurrentExpenseForm()} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200">+ Gasto corriente</button>
+                  <button type="button" onClick={() => openCurrentExpenseForm()} disabled={Boolean(currentExpenseForm)} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50">+ Gasto corriente</button>
                   <button onClick={() => { setCloseError(""); setShowCloseModal(true) }} disabled={closingShift === shift.id} className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50">
                     {closingShift === shift.id ? "Cerrando..." : "Cerrar Turno"}
                   </button>
@@ -232,7 +173,7 @@ export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReope
                   )}
                   {isOpen && (
                     <>
-                       <button type="button" onClick={() => { void openCurrentExpenseForm(); setOpenMobileMenu(false) }} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50">+ Gasto corriente</button>
+                       <button type="button" onClick={() => { openCurrentExpenseForm(); setOpenMobileMenu(false) }} disabled={Boolean(currentExpenseForm)} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">+ Gasto corriente</button>
                        <button onClick={() => { setCloseError(""); setShowCloseModal(true); setOpenMobileMenu(false) }} disabled={closingShift === shift.id} className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">
                         {closingShift === shift.id ? "Cerrando..." : "Cerrar Turno"}
                       </button>
@@ -399,84 +340,37 @@ export function ShiftCard({ shift, userRole, onSave, onClose, onReopen, canReope
               <div key={expense.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="min-w-0">
                   <p className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{expense.concept}</p>
-                  <p className="break-words text-gray-500 [overflow-wrap:anywhere]">{expense.category.code} · {expense.status === "PENDIENTE_AUTORIZACION" ? "Pendiente de autorización" : expense.status} · {expense.requester.name || expense.requester.email}</p>
+                  <p className="break-words text-gray-500 [overflow-wrap:anywhere]">{expense.category.code} · {parseCurrentExpenseStatus(expense.status) === CurrentExpenseStatus.PENDING_AUTHORIZATION ? "Pendiente de autorización" : expense.status} · {expense.requester.name || expense.requester.email}</p>
                 </div>
-                <span className="shrink-0 self-end whitespace-nowrap font-medium text-gray-900 sm:self-auto">{toN(expense.amount).toFixed(2)}</span>
+                <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+                  <span className="whitespace-nowrap font-medium text-gray-900">{toN(expense.amount).toFixed(2)}</span>
+                  {isEditableExpenseStatus(expense.status) && !expense.applications?.length &&
+                    (canManageExpenses || (isOpen && userId === expense.requesterId && isRole(userRole, UserRole.EMPLOYEE))) && (
+                      <button
+                        type="button"
+                        aria-label={`Editar gasto: ${expense.concept}`}
+                        onClick={() => openCurrentExpenseForm(expense)}
+                        disabled={Boolean(currentExpenseForm)}
+                        className="rounded-md border border-blue-200 px-2 py-1 font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                      >
+                        Editar
+                      </button>
+                    )}
+                </div>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {isOpen && addingCurrentExpense && (
-        <form onSubmit={submitCurrentExpense} className="mt-3 border-t pt-3">
-          <p className="mb-2 text-xs text-gray-600">Se registra en CAFETERIA, sin archivo, y queda pendiente de autorización.</p>
-          {loadingCurrentExpenseOptions ? (
-            <p className="text-xs text-gray-500">Cargando categorías...</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className="text-xs text-gray-700">
-                Categoría
-                <select
-                  value={currentExpenseValues.categoryId}
-                  onChange={(event) => setCurrentExpenseValues((current) => ({ ...current, categoryId: event.target.value }))}
-                  className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-900"
-                  required
-                >
-                  <option value="">Seleccionar categoría...</option>
-                  {currentExpenseCategories.map((category) => <option key={category.id} value={category.id}>{category.code} · {category.name}</option>)}
-                </select>
-              </label>
-              <label className="text-xs text-gray-700">
-                Acreedor <span className="text-gray-400">(opcional para Personal/MEN)</span>
-                <select
-                  value={currentExpenseValues.creditorId}
-                  onChange={(event) => setCurrentExpenseValues((current) => ({ ...current, creditorId: event.target.value }))}
-                  className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-900"
-                >
-                  <option value="">Sin acreedor</option>
-                  {currentExpenseCreditors.map((creditor) => <option key={creditor.id} value={creditor.id}>{creditor.name} · {creditor.type}</option>)}
-                </select>
-              </label>
-              <label className="text-xs text-gray-700 sm:col-span-2">
-                Concepto
-                <input
-                  value={currentExpenseValues.concept}
-                  onChange={(event) => setCurrentExpenseValues((current) => ({ ...current, concept: event.target.value }))}
-                  placeholder="Ej.: Horas extras de Juan"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  data-preserve-input="true"
-                  spellCheck={false}
-                  className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-900"
-                  required
-                />
-              </label>
-              <label className="text-xs text-gray-700">
-                Importe
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={currentExpenseValues.amount}
-                  onChange={(event) => setCurrentExpenseValues((current) => ({ ...current, amount: event.target.value }))}
-                  className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-900"
-                  required
-                />
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <button type="submit" disabled={savingCurrentExpense} className="w-full rounded-md bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto sm:py-1.5">
-                  {savingCurrentExpense ? "Guardando..." : "Guardar gasto"}
-                </button>
-                <button type="button" onClick={closeCurrentExpenseForm} className="w-full rounded-md bg-gray-100 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-200 sm:w-auto sm:py-1.5">
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          )}
-          {currentExpenseError && <p className="mt-2 text-xs text-red-600">{currentExpenseError}</p>}
-        </form>
+      {currentExpenseForm && (isOpen || (canManageExpenses && currentExpenseForm.expense)) && (
+        <CurrentExpenseForm
+          expense={currentExpenseForm.expense}
+          shiftId={shift.id}
+          defaultSelection={currentExpenseForm.expense ? undefined : lastExpenseSelection}
+          onCancel={() => setCurrentExpenseForm(null)}
+          onSaved={currentExpenseSaved}
+        />
       )}
       {showCloseModal && (
         <ShiftCloseModal

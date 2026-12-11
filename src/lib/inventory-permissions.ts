@@ -1,5 +1,5 @@
 import { UserRole } from "@/lib/database-enums"
-import { isRole } from "@/lib/roles"
+import { hasAnyRole, isRole } from "@/lib/roles"
 
 type InventoryUser = {
   role?: string | null
@@ -12,5 +12,9 @@ export function canDeleteInventoryItems(user: InventoryUser | null | undefined) 
 }
 
 export function canRegisterInventoryReception(user: InventoryUser | null | undefined) {
-  return isRole(user?.role, UserRole.ADMIN) || isRole(user?.role, UserRole.PARTNER) || isRole(user?.role, UserRole.EMPLOYEE)
+  return canManageInventoryReceptions(user) || isRole(user?.role, UserRole.EMPLOYEE)
+}
+
+export function canManageInventoryReceptions(user: InventoryUser | null | undefined) {
+  return hasAnyRole(user?.role, [UserRole.ADMIN, UserRole.PARTNER])
 }

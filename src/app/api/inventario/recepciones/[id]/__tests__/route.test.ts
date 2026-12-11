@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { NextRequest } from "next/server"
+import { Prisma } from "@/generated/prisma/client"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     receipt: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
     },
     product: {
@@ -21,6 +23,7 @@ vi.mock("@/lib/auth", () => ({
 }))
 
 import { DELETE, PATCH } from "../route"
+import { PATCH as patchReview } from "../revision/route"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 
@@ -65,6 +68,8 @@ describe("PATCH /api/inventario/recepciones/[id]", () => {
         supplierId: "provider-1",
         deliveryNoteCode: "ALB-002",
         transportCost: 2.75,
+        reviewedAt: null,
+        reviewedById: null,
         lines: {
           deleteMany: {},
             create: [{
@@ -115,6 +120,64 @@ describe("PATCH /api/inventario/recepciones/[id]", () => {
     expect(response.status).toBe(409)
     await expect(response.json()).resolves.toMatchObject({ code: "RECEIPT_ALREADY_LINKED" })
     expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe("PATCH /api/inventario/recepciones/[id]/revision", () => {
+  const updatedAt = new Date("2026-11-30T12:00:00Z")
+
+  function reviewRequest(reviewed: boolean) {
+    return new Request("http://localhost/api/inventario/recepciones/receipt-1/revision", {
+      method: "PATCH",
+      body: JSON.stringify({ reviewed, updatedAt }),
+    }) as NextRequest
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(auth).mockResolvedValue({ user: { id: "reviewer-1", role: "SOCIO" } } as any)
+  })
+
+  it.each(["ADMIN", "SOCIO"])("records the authenticated %s and leaves the content version unchanged", async (role) => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "reviewer-1", role } } as any)
+    const reviewedAt = new Date("2026-12-01T10:00:00Z")
+    vi.mocked(prisma.receipt.update).mockResolvedValue({ id: "receipt-1", reviewedAt, updatedAt } as never)
+
+    const response = await patchReview(reviewRequest(true), context)
+
+    expect(response.status).toBe(200)
+    expect(prisma.receipt.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "receipt-1", updatedAt, reviewedAt: null },
+      data: { updatedAt, reviewedById: "reviewer-1", reviewedAt: expect.any(Date) },
+    }))
+  })
+
+  it("clears the reviewer and date when undoing the check", async () => {
+    vi.mocked(prisma.receipt.update).mockResolvedValue({ id: "receipt-1", reviewedAt: null, updatedAt } as never)
+
+    expect((await patchReview(reviewRequest(false), context)).status).toBe(200)
+    expect(prisma.receipt.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "receipt-1", updatedAt, reviewedAt: { not: null } },
+      data: { updatedAt, reviewedAt: null, reviewedById: null },
+    }))
+  })
+
+  it("does not allow EMPLEADO to review a reception", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
+
+    expect((await patchReview(reviewRequest(true), context)).status).toBe(403)
+    expect(prisma.receipt.update).not.toHaveBeenCalled()
+  })
+
+  it("refuses a stale review after the reception has been edited", async () => {
+    vi.mocked(prisma.receipt.update).mockRejectedValue(new Prisma.PrismaClientKnownRequestError("No matching receipt", {
+      code: "P2025", clientVersion: "7.10.0",
+    }))
+    vi.mocked(prisma.receipt.findUnique).mockResolvedValue({
+      id: "receipt-1", reviewedAt: null, updatedAt: new Date("2026-11-30T14:00:00Z"),
+    } as never)
+
+    expect((await patchReview(reviewRequest(true), context)).status).toBe(409)
   })
 })
 

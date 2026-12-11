@@ -143,6 +143,50 @@ describe("ReceiptsPanel", () => {
       lines: [{ productId: null, genericDescription: "Guirnaldas", genericVatPercentage: 21, receivedQuantity: 2, unitPrice: 5 }],
     })
   })
+
+  it("removes a checked reception from the pending filter and shows it as reviewed on reload", async () => {
+    const user = userEvent.setup()
+    const receipt = {
+      id: "receipt-1",
+      deliveryNoteCode: "ALB-001",
+      receivedAt: "2026-11-30T00:00:00.000Z",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+      reviewedAt: null as string | null,
+      supplier: { legalName: "Proveedor prueba" },
+      receivedBy: { name: "Empleado" },
+      _count: { lines: 1 },
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost")
+      if (url.pathname.endsWith("/proveedores")) return Response.json({ suppliers: [] })
+      if (url.pathname.endsWith("/revision")) {
+        expect(JSON.parse(String(init?.body))).toEqual({ reviewed: true, updatedAt: receipt.updatedAt })
+        receipt.reviewedAt = "2026-12-01T10:00:00.000Z"
+        return Response.json({ ...receipt, reviewedBy: { name: "Socio" } })
+      }
+      const review = url.searchParams.get("review")
+      const visible = review === "reviewed" ? Boolean(receipt.reviewedAt) : review !== "pending" || !receipt.reviewedAt
+      return Response.json({
+        receipts: visible ? [receipt] : [],
+        total: visible ? 1 : 0,
+        page: 1,
+        reviewCounts: { pending: receipt.reviewedAt ? 0 : 1, reviewed: receipt.reviewedAt ? 1 : 0 },
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    render(<ReceiptsPanel canReview />)
+
+    const filter = screen.getByRole("combobox", { name: "Revisión" })
+    await user.selectOptions(filter, "pending")
+    const check = await screen.findByRole("checkbox", { name: "Revisión del albarán ALB-001" })
+    await waitFor(() => expect(check).toBeEnabled())
+    await user.click(check)
+
+    expect(await screen.findByText("No hay recepciones pendientes de revisar con estos filtros.")).toBeInTheDocument()
+    expect(screen.getByText("Pendientes: 0 · Revisadas: 1")).toBeInTheDocument()
+    await user.selectOptions(filter, "reviewed")
+    expect(await screen.findByRole("checkbox", { name: "Revisión del albarán ALB-001" })).toBeChecked()
+  })
 })
 
 describe("ReceiptsPanel linked reception permissions", () => {
@@ -171,11 +215,12 @@ describe("ReceiptsPanel linked reception permissions", () => {
   })
 
   it("hides edit and delete actions for a linked reception", async () => {
-    render(<ReceiptsPanel canEdit canDelete />)
+    render(<ReceiptsPanel canEdit canDelete canReview />)
 
     expect(await screen.findByText("ALB-1")).toBeInTheDocument()
     expect(screen.getByText(/Factura vinculada/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Modificar" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: "Revisión del albarán ALB-1" })).toBeEnabled()
   })
 })
