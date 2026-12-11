@@ -1,27 +1,31 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
+import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
-import { UserRole } from "@/lib/database-enums"
-import { canRegisterInventoryReception } from "@/lib/inventory-permissions"
+import { canManageInventoryReceptions, canRegisterInventoryReception } from "@/lib/inventory-permissions"
 import { getFirstSearchParam } from "@/lib/request-params"
 import { receptionSchema } from "@/lib/reception-input"
 import { receptionLineData, validateReceptionProducts } from "@/lib/receptions"
-import { hasAnyRole } from "@/lib/roles"
 
 export const GET = withAuth(async (req, session) => {
-  const canViewInvoiceLink = hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])
+  const canManage = canManageInventoryReceptions(session.user)
   const { searchParams } = new URL(req.url)
   const search = searchParams.get("search") || ""
   const supplierId = getFirstSearchParam(searchParams, "supplierId", "proveedorId") || ""
   const startDate = getFirstSearchParam(searchParams, "startDate", "fechaDesde") || ""
   const endDate = getFirstSearchParam(searchParams, "endDate", "fechaHasta") || ""
+  const review = searchParams.get("review") || ""
+  if (review && !canManage) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  if (review && review !== "pending" && review !== "reviewed") {
+    return NextResponse.json({ error: "Estado de revisión no válido" }, { status: 400 })
+  }
+
   const requestedPage = Number(searchParams.get("page") || "1")
   const requestedPageSize = Number(searchParams.get("pageSize") || "20")
-  const page = Number.isInteger(requestedPage) ? Math.max(1, requestedPage) : 1
   const pageSize = Number.isInteger(requestedPageSize) ? Math.min(100, Math.max(1, requestedPageSize)) : 20
 
-  const where: Record<string, unknown> = {}
+  const where: Prisma.ReceiptWhereInput = {}
 
   if (search) {
     where.deliveryNoteCode = { contains: search, mode: "insensitive" }
@@ -30,23 +34,33 @@ export const GET = withAuth(async (req, session) => {
     where.supplierId = supplierId
   }
   if (startDate || endDate) {
-    where.receivedAt = {}
-    const f = where.receivedAt as Record<string, Date>
-    if (startDate) f.gte = new Date(startDate)
-    if (endDate) f.lte = new Date(endDate + "T23:59:59.999Z")
+    where.receivedAt = {
+      ...(startDate && { gte: new Date(startDate) }),
+      ...(endDate && { lte: new Date(`${endDate}T23:59:59.999Z`) }),
+    }
   }
 
-  const [receipts, total] = await Promise.all([
-    prisma.receipt.findMany({
-      where,
+  const pendingWhere = { ...where, reviewedAt: null }
+  const reviewedWhere = { ...where, reviewedAt: { not: null } }
+  const result = await prisma.$transaction(async (tx) => {
+    const matches = await tx.receipt.count({ where })
+    const pending = canManage ? await tx.receipt.count({ where: pendingWhere }) : 0
+    const reviewed = matches - pending
+    const total = review === "pending" ? pending : review === "reviewed" ? reviewed : matches
+    const lastPage = Math.max(1, Math.ceil(total / pageSize))
+    const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1
+
+    const receipts = await tx.receipt.findMany({
+      where: review === "pending" ? pendingWhere : review === "reviewed" ? reviewedWhere : where,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      orderBy: { receivedAt: "desc" },
+      orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+      omit: { reviewedById: true, reviewedAt: !canManage },
       include: {
         supplier: { select: { legalName: true } },
         receivedBy: { select: { name: true } },
         _count: { select: { lines: true } },
-        ...(canViewInvoiceLink ? {
+        ...(canManage ? {
           invoice: {
             select: {
               id: true,
@@ -58,11 +72,12 @@ export const GET = withAuth(async (req, session) => {
           },
         } : {}),
       },
-    }),
-    prisma.receipt.count({ where }),
-  ])
+    })
 
-  return NextResponse.json({ receipts, total, page, pageSize })
+    return { receipts, total, page, pageSize, ...(canManage && { reviewCounts: { pending, reviewed } }) }
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
+
+  return NextResponse.json(result)
 })
 
 export const POST = withAuth(async (req, session) => {
@@ -99,6 +114,7 @@ export const POST = withAuth(async (req, session) => {
             create: lines.map(receptionLineData),
           },
         },
+        omit: { reviewedAt: true, reviewedById: true },
         include: {
           supplier: { select: { legalName: true } },
           lines: {

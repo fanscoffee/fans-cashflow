@@ -1,7 +1,8 @@
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
-import { Prisma } from "@/generated/prisma/client"
-import { recalculateShiftFundFinal } from "@/lib/shift-fund"
+import { Prisma, type CurrentExpense } from "@/generated/prisma/client"
+import { lockShiftFund, recalculateShiftFundFinal } from "@/lib/shift-fund"
+import { expenseRequiresCreditor, isEditableExpenseStatus } from "@/lib/current-expenses"
 import {
   CreditorStatus,
   CreditorType,
@@ -71,14 +72,26 @@ export const createExpenseSchema = z.object({
   contractId: z.string().optional(),
   concept: z.string().trim().min(2).max(120),
   accrualDate: z.string().min(1),
-  amount: z.coerce.number().finite().positive().max(1_000_000_000),
+  amount: z.coerce.number<string | number>().finite().positive().max(1_000_000_000),
   receipt: compatibilityEnumSchema(parseExpenseReceiptType),
 })
 
 export const createShiftExpenseSchema = createExpenseSchema.omit({ entity: true, receipt: true })
 
+export const updateExpenseSchema = createExpenseSchema.omit({ contractId: true }).extend({
+  creditorId: z.string().min(1).nullable(),
+  accrualDate: z.iso.date({ error: "Fecha del gasto no válida" }),
+  amount: z.union([z.number(), z.string()]).pipe(createExpenseSchema.shape.amount)
+    .refine((value) => decimal(value).decimalPlaces() <= 2, "El importe debe tener como máximo dos decimales"),
+  updatedAt: z.iso.datetime(),
+}).partial().strict().refine(
+  (input) => Object.keys(input).some((key) => key !== "updatedAt"),
+  "Indica al menos un dato del gasto para modificar",
+)
+
 export const authorizeExpenseSchema = z.object({
   authorizerId: z.string().min(1),
+  updatedAt: z.iso.datetime().optional(),
   approve: z.boolean().optional(),
   aprobar: z.boolean().optional(),
   rejectionReason: z.string().trim().max(500).optional(),
@@ -115,6 +128,10 @@ export type PaymentFunction = z.infer<typeof paymentFunctionSchema>
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>
 export type CreateShiftExpenseInput = z.infer<typeof createShiftExpenseSchema>
+type UpdateExpenseInput = z.infer<typeof updateExpenseSchema>
+
+const EXPENSE_UPDATED = "GASTO_MODIFICADO"
+const EXPENSE_RECORD_TYPE = "GASTOCORRIENTE"
 
 export class PaymentDomainError extends Error {
   status: number
@@ -226,6 +243,19 @@ export async function requireOpenAccountingPeriod(
   }
 }
 
+export async function lockExpensePeriods(
+  tx: Prisma.TransactionClient,
+  ...periods: { entity: PaymentEntity; date: Date }[]
+) {
+  // Edits can move an expense between periods. Lock in the same order as other edits.
+  const keys = new Set(periods.map(({ entity, date }) =>
+    (date.getUTCFullYear() * 12 + date.getUTCMonth()) * 2 + (entity === PaymentEntityValues.BAKERY ? 0 : 1),
+  ))
+  for (const key of [...keys].sort((a, b) => a - b)) {
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432102, ${key}::integer)`)
+  }
+}
+
 export async function requireAmountAuthorization(
   userId: string,
   role: string,
@@ -295,13 +325,17 @@ export async function ensureCreditorForSupplier(
   })
 }
 
-async function ensureCreditorCompraMenor(entity: PaymentEntity, createdById: string) {
+function minorPurchaseCreditorCode(entity: PaymentEntity) {
+  return entity === PaymentEntityValues.BAKERY ? "MEN-OBRADOR" : "MEN-CAFETERIA"
+}
+
+async function ensureCreditorCompraMenor(db: Database, entity: PaymentEntity, createdById: string) {
   const legacyEntity = entity === PaymentEntityValues.BAKERY ? "OBRADOR" : "CAFETERIA"
-  const code = `MEN-${legacyEntity}`
-  return prisma.creditor.upsert({
-    where: { code: code },
+  const code = minorPurchaseCreditorCode(entity)
+  return db.creditor.upsert({
+    where: { code },
     update: { status: CreditorStatus.ACTIVE },
-    create: { code: code, type: CreditorType.OTHER, name: `Compras menores ${legacyEntity.toLowerCase()}`, defaultEntity: entity, status: CreditorStatus.ACTIVE, createdById },
+    create: { code, type: CreditorType.OTHER, name: `Compras menores ${legacyEntity.toLowerCase()}`, defaultEntity: entity, status: CreditorStatus.ACTIVE, createdById },
   })
 }
 
@@ -511,38 +545,70 @@ export async function createPayment(user: { id: string; role: string }, input: C
   })
 }
 
-export async function createExpense(user: { id: string; role: string }, input: CreateExpenseInput, options: { shiftId?: string } = {}) {
-  const isShiftRegistration = Boolean(options.shiftId)
-  if (!isShiftRegistration) await requirePaymentFunction(user.id, PaymentFunctionValues.REQUEST, input.entity, user.role)
-  const date = parseDate(input.accrualDate)
-  const amount = decimal(input.amount)
-  if (!isShiftRegistration) await requireOpenAccountingPeriod(prisma, input.entity, date)
+function requireSpecificExpenseConcept(concept: string) {
+  if (concept.trim().split(/\s+/).length === 1) {
+    throw new PaymentDomainError("El concepto debe ser específico y no una sola palabra", 400, "GENERIC_CONCEPT")
+  }
+}
 
-  const category = await prisma.expenseCategory.findUnique({ where: { id: input.categoryId }, select: { id: true, code: true, active: true } })
-  if (!category?.active) throw new PaymentDomainError("Categoría de gasto no disponible", 409, "CATEGORY_UNAVAILABLE")
+async function resolveExpenseCreditor(
+  db: Database,
+  user: { id: string; role: string },
+  input: Pick<CreateExpenseInput, "entity" | "categoryId" | "receipt"> & { creditorId: string | null },
+  isShiftExpense: boolean,
+  existing?: { entity: PaymentEntity; categoryId: string; category: { code: string; active: boolean }; creditorId: string | null },
+) {
+  const sameCategory = existing?.categoryId === input.categoryId
+  const sameEntity = existing?.entity === input.entity
+  const category = sameCategory ? existing.category : await db.expenseCategory.findUnique({
+    where: { id: input.categoryId },
+    select: { code: true, active: true },
+  })
+  if (!category || (!sameCategory && !category.active)) {
+    throw new PaymentDomainError("Categoría de gasto no disponible", 409, "CATEGORY_UNAVAILABLE")
+  }
 
-  if (!isShiftRegistration && input.concept.trim().split(/\s+/).length === 1) throw new PaymentDomainError("El concepto debe ser específico y no una sola palabra", 400, "GENERIC_CONCEPT")
-  if (!isShiftRegistration && !input.creditorId && category.code !== "PER" && !(category.code === "MEN" && input.receipt === ExpenseReceiptType.NO_RECEIPT)) throw new PaymentDomainError("El acreedor es obligatorio para este gasto", 400, "CREDITOR_REQUIRED")
-
-  if (category.code === "OTR" && !isShiftRegistration) {
-    const direction = await userHasPaymentFunction(user.id, PaymentFunctionValues.AUTHORIZE, input.entity, user.role)
+  if (!isShiftExpense && !input.creditorId && expenseRequiresCreditor(category.code, input.receipt)) {
+    throw new PaymentDomainError("El acreedor es obligatorio para este gasto", 400, "CREDITOR_REQUIRED")
+  }
+  if (!isShiftExpense && category.code === "OTR" && !(sameCategory && sameEntity)) {
+    const direction = await userHasPaymentFunction(user.id, PaymentFunctionValues.AUTHORIZE, input.entity, user.role, db)
     if (!direction) throw new PaymentDomainError("La categoría OTR requiere autorización de dirección", 403, "OTHER_CATEGORY_REQUIRES_DIRECTION")
   }
 
-  if (input.creditorId) {
-    const creditor = await prisma.creditor.findUnique({ where: { id: input.creditorId }, select: { type: true, status: true } })
+  if (input.creditorId && !(sameEntity && input.creditorId === existing?.creditorId)) {
+    const creditor = await db.creditor.findUnique({ where: { id: input.creditorId }, select: { type: true, status: true } })
     if (!creditor || creditor.status !== CreditorStatus.ACTIVE) throw new PaymentDomainError("Acreedor no disponible", 409, "CREDITOR_UNAVAILABLE")
     if (creditor.type === CreditorType.MERCHANDISE_SUPPLIER) throw new PaymentDomainError("Un proveedor de mercancía solo puede pagarse mediante factura conformada", 409, "MERCHANDISE_CREDITOR_REQUIRES_INVOICE")
   }
 
-  const creditorId = input.creditorId || (category.code === "MEN" ? (await ensureCreditorCompraMenor(input.entity, user.id)).id : null)
-  const expense = await prisma.currentExpense.create({
+  return input.creditorId ?? (category.code === "MEN" ? (await ensureCreditorCompraMenor(db, input.entity, user.id)).id : null)
+}
+
+export async function createExpense(
+  user: { id: string; role: string },
+  input: CreateExpenseInput,
+  { shiftId, db = prisma }: { shiftId?: string; db?: Database } = {},
+) {
+  if (!shiftId) {
+    await requirePaymentFunction(user.id, PaymentFunctionValues.REQUEST, input.entity, user.role, db)
+  }
+  const date = parseDate(input.accrualDate)
+  const amount = decimal(input.amount)
+  if (!shiftId) {
+    await requireOpenAccountingPeriod(db, input.entity, date)
+    requireSpecificExpenseConcept(input.concept)
+  }
+
+  const creditorId = await resolveExpenseCreditor(db, user, { ...input, creditorId: input.creditorId || null }, Boolean(shiftId))
+
+  const expense = await db.currentExpense.create({
     data: {
       entity: input.entity,
       categoryId: input.categoryId,
       creditorId: creditorId,
       contractId: input.contractId || null,
-      shiftId: options.shiftId || null,
+      shiftId: shiftId || null,
       concept: input.concept.trim(),
       accrualDate: date,
       amount: amount,
@@ -551,20 +617,23 @@ export async function createExpense(user: { id: string; role: string }, input: C
       status: CurrentExpenseStatus.PENDING_AUTHORIZATION,
     },
   })
-  await auditPaymentEvent(prisma, { actorId: user.id, action: "GASTO_CREADO", recordType: "GastoCorriente", recordId: expense.id, entity: input.entity, after: { amount: amount.toString(), categoryId: input.categoryId, shiftId: options.shiftId || null } })
+  await auditPaymentEvent(db, { actorId: user.id, action: "GASTO_CREADO", recordType: EXPENSE_RECORD_TYPE, recordId: expense.id, entity: input.entity, after: { amount: amount.toString(), categoryId: input.categoryId, shiftId: shiftId || null } })
   return expense
 }
 
 export async function createExpenseFromShift(user: { id: string; role: string }, shiftId: string, input: CreateShiftExpenseInput) {
-  const shift = await prisma.shift.findUnique({ where: { id: shiftId }, select: { id: true, status: true, createdById: true } })
-  const normalizedRole = parseUserRole(user.role)
-  const canManageAllShifts = normalizedRole === UserRole.ADMIN || normalizedRole === UserRole.PARTNER
-  if (!shift || (!canManageAllShifts && shift.createdById !== user.id)) throw new PaymentDomainError("Turno no encontrado", 404, "SHIFT_NOT_FOUND")
-  if (shift.status !== "ABIERTO") throw new PaymentDomainError("El turno debe estar abierto para registrar el gasto", 409, "SHIFT_NOT_OPEN")
+  return prisma.$transaction(async (tx) => {
+    await lockShiftFund(tx)
+    const shift = await tx.shift.findUnique({ where: { id: shiftId }, select: { id: true, status: true, createdById: true } })
+    const normalizedRole = parseUserRole(user.role)
+    const canManageAllShifts = normalizedRole === UserRole.ADMIN || normalizedRole === UserRole.PARTNER
+    if (!shift || (!canManageAllShifts && shift.createdById !== user.id)) throw new PaymentDomainError("Turno no encontrado", 404, "SHIFT_NOT_FOUND")
+    if (shift.status !== "ABIERTO") throw new PaymentDomainError("El turno debe estar abierto para registrar el gasto", 409, "SHIFT_NOT_OPEN")
 
-  const expense = await createExpense(user, { ...input, entity: PaymentEntityValues.COFFEE_SHOP, receipt: ExpenseReceiptType.NO_RECEIPT }, { shiftId })
-  await recalculateShiftFundFinal(shiftId)
-  return expense
+    const expense = await createExpense(user, { ...input, entity: PaymentEntityValues.COFFEE_SHOP, receipt: ExpenseReceiptType.NO_RECEIPT }, { shiftId, db: tx })
+    await recalculateShiftFundFinal(shiftId, tx)
+    return expense
+  })
 }
 
 export async function createAdvance(user: { id: string; role: string }, input: z.infer<typeof createAdvanceSchema>) {
@@ -594,23 +663,174 @@ export async function authorizeAdvance(user: { id: string; role: string }, advan
   return updated
 }
 
-export async function authorizeExpense(user: { id: string; role: string }, expenseId: string, input: z.infer<typeof authorizeExpenseSchema>) {
-  const expense = await prisma.currentExpense.findUnique({ where: { id: expenseId }, include: { category: true } })
-  if (!expense) throw new PaymentDomainError("Gasto no encontrado", 404, "DOCUMENT_NOT_FOUND")
-  await requirePaymentFunction(user.id, PaymentFunctionValues.AUTHORIZE, expense.entity, user.role)
-  await requireOpenAccountingPeriod(prisma, expense.entity, expense.accrualDate)
-  if (input.authorizerId !== user.id) throw new PaymentDomainError("El autorizador debe ser el usuario autenticado", 403, "AUTHORIZER_MISMATCH")
-  if (expense.requesterId === user.id) throw new PaymentDomainError("Nadie puede autorizar su propio gasto", 409, "SEGREGATION_VIOLATION")
-  if (expense.status !== CurrentExpenseStatus.PENDING_AUTHORIZATION) throw new PaymentDomainError("El gasto no está pendiente de autorización", 409, "INVALID_STATE")
-  if (!input.approve && !input.rejectionReason) throw new PaymentDomainError("El rechazo debe tener un motivo")
-  if (input.approve) await requireAmountAuthorization(user.id, user.role, expense.entity, expense.amount)
+function requireCurrentExpenseVersion(expense: { updatedAt: Date }, updatedAt?: string) {
+  if (updatedAt && expense.updatedAt.getTime() !== new Date(updatedAt).getTime()) {
+    throw new PaymentDomainError("El gasto cambió. Vuelve a cargarlo para revisar los datos actuales", 409, "EXPENSE_CHANGED")
+  }
+}
 
-  const updated = await prisma.currentExpense.update({
-    where: { id: expense.id },
-    data: input.approve ? { status: CurrentExpenseStatus.AUTHORIZED, authorizerId: user.id, authorizedAt: new Date(), rejectionReason: null } : { status: CurrentExpenseStatus.REJECTED, authorizerId: user.id, authorizedAt: new Date(), rejectionReason: input.rejectionReason },
+export async function authorizeExpense(user: { id: string; role: string }, expenseId: string, input: z.infer<typeof authorizeExpenseSchema>) {
+  return prisma.$transaction(async (tx) => {
+    await lockTarget(tx, "CurrentExpense", expenseId)
+    const expense = await tx.currentExpense.findUnique({ where: { id: expenseId } })
+    if (!expense) throw new PaymentDomainError("Gasto no encontrado", 404, "DOCUMENT_NOT_FOUND")
+    await requirePaymentFunction(user.id, PaymentFunctionValues.AUTHORIZE, expense.entity, user.role, tx)
+    await requireOpenAccountingPeriod(tx, expense.entity, expense.accrualDate)
+    if (input.authorizerId !== user.id) throw new PaymentDomainError("El autorizador debe ser el usuario autenticado", 403, "AUTHORIZER_MISMATCH")
+    if (expense.requesterId === user.id) throw new PaymentDomainError("Nadie puede autorizar su propio gasto", 409, "SEGREGATION_VIOLATION")
+    requireCurrentExpenseVersion(expense, input.updatedAt)
+    if (expense.status !== CurrentExpenseStatus.PENDING_AUTHORIZATION) throw new PaymentDomainError("El gasto no está pendiente de autorización", 409, "INVALID_STATE")
+    if (!input.approve && !input.rejectionReason) throw new PaymentDomainError("El rechazo debe tener un motivo")
+    if (input.approve) {
+      const lastEdit = await tx.auditEvent.findFirst({
+        where: {
+          recordId: expenseId,
+          recordType: EXPENSE_RECORD_TYPE,
+          action: EXPENSE_UPDATED,
+          after: { path: ["updatedAt"], equals: expense.updatedAt.toISOString() },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { actorId: true },
+      })
+      if (lastEdit?.actorId === user.id) {
+        throw new PaymentDomainError("Los cambios debe autorizarlos otra persona", 409, "SEGREGATION_VIOLATION")
+      }
+      await requireAmountAuthorization(user.id, user.role, expense.entity, expense.amount, tx)
+    }
+
+    const updated = await tx.currentExpense.update({
+      where: { id: expense.id },
+      data: input.approve ? { status: CurrentExpenseStatus.AUTHORIZED, authorizerId: user.id, authorizedAt: new Date(), rejectionReason: null } : { status: CurrentExpenseStatus.REJECTED, authorizerId: user.id, authorizedAt: new Date(), rejectionReason: input.rejectionReason },
+    })
+    await auditPaymentEvent(tx, { actorId: user.id, action: input.approve ? "GASTO_AUTORIZADO" : "GASTO_RECHAZADO", recordType: EXPENSE_RECORD_TYPE, recordId: expense.id, entity: expense.entity, reason: input.rejectionReason })
+    return updated
   })
-  await auditPaymentEvent(prisma, { actorId: user.id, action: input.approve ? "GASTO_AUTORIZADO" : "GASTO_RECHAZADO", recordType: "GastoCorriente", recordId: expense.id, entity: expense.entity, reason: input.rejectionReason })
-  return updated
+}
+
+export async function updateCurrentExpense(user: { id: string; role: string }, expenseId: string, input: UpdateExpenseInput) {
+  const role = parseUserRole(user.role)
+  const canManageExpenses = role === UserRole.ADMIN || role === UserRole.PARTNER
+  if (!canManageExpenses && role !== UserRole.EMPLOYEE) {
+    throw new PaymentDomainError("No tienes permiso para modificar gastos corrientes", 403, "PAYMENT_FORBIDDEN")
+  }
+
+  return prisma.$transaction(async (tx) => {
+    await lockTarget(tx, "CurrentExpense", expenseId)
+    const expense = await tx.currentExpense.findUnique({
+      where: { id: expenseId },
+      include: {
+        category: { select: { code: true, active: true } },
+        creditor: { select: { code: true } },
+        applications: { select: { id: true }, take: 1 },
+      },
+    })
+    if (!expense || expense.status === CurrentExpenseStatus.VOID) {
+      throw new PaymentDomainError("Gasto corriente no encontrado", 404, "DOCUMENT_NOT_FOUND")
+    }
+
+    if (expense.shiftId) await lockShiftFund(tx)
+    if (!canManageExpenses) {
+      const shift = expense.shiftId && await tx.shift.findUnique({
+        where: { id: expense.shiftId },
+        select: { status: true, createdById: true },
+      })
+      if (!shift || shift.createdById !== user.id || expense.requesterId !== user.id) {
+        throw new PaymentDomainError("Gasto corriente no encontrado", 404, "DOCUMENT_NOT_FOUND")
+      }
+      if (shift.status !== "ABIERTO") {
+        throw new PaymentDomainError("El turno debe estar abierto para modificar el gasto", 409, "SHIFT_NOT_OPEN")
+      }
+    } else if (!expense.shiftId) {
+      await requirePaymentFunction(user.id, PaymentFunctionValues.REQUEST, expense.entity, user.role, tx)
+    }
+
+    requireCurrentExpenseVersion(expense, input.updatedAt)
+    if (expense.applications.length > 0) {
+      throw new PaymentDomainError("No se puede modificar un gasto con pagos aplicados", 409, "EXPENSE_HAS_PAYMENTS")
+    }
+    if (!isEditableExpenseStatus(expense.status)) {
+      throw new PaymentDomainError("El estado del gasto no permite modificarlo", 409, "INVALID_STATE")
+    }
+
+    const entity = input.entity ?? expense.entity
+    const categoryId = input.categoryId ?? expense.categoryId
+    const concept = input.concept ?? expense.concept
+    const accrualDate = input.accrualDate ? parseDate(input.accrualDate) : expense.accrualDate
+    const amount = input.amount === undefined ? expense.amount : decimal(input.amount)
+    const receipt = input.receipt ?? expense.receipt
+    let creditorId = input.creditorId === undefined ? expense.creditorId : input.creditorId
+
+    if (expense.shiftId && (entity !== expense.entity || receipt !== expense.receipt)) {
+      throw new PaymentDomainError("La entidad y el justificante de un gasto de turno no se pueden cambiar", 409, "SHIFT_EXPENSE_ORIGIN")
+    }
+    if (entity !== expense.entity) {
+      await requirePaymentFunction(user.id, PaymentFunctionValues.REQUEST, entity, user.role, tx)
+    }
+    await lockExpensePeriods(tx, { entity: expense.entity, date: expense.accrualDate }, { entity, date: accrualDate })
+    await requireOpenAccountingPeriod(tx, expense.entity, expense.accrualDate)
+    if (entity !== expense.entity || accrualDate.getTime() !== expense.accrualDate.getTime()) {
+      await requireOpenAccountingPeriod(tx, entity, accrualDate)
+    }
+    if (!expense.shiftId && concept !== expense.concept) requireSpecificExpenseConcept(concept)
+
+    if (entity !== expense.entity || categoryId !== expense.categoryId || creditorId !== expense.creditorId || receipt !== expense.receipt) {
+      if (expense.contractId && (entity !== expense.entity || categoryId !== expense.categoryId || creditorId !== expense.creditorId)) {
+        throw new PaymentDomainError("La entidad, categoría y acreedor deben coincidir con el contrato del gasto", 409, "EXPENSE_CONTRACT_LINKED")
+      }
+      if (creditorId === expense.creditorId && expense.creditor?.code === minorPurchaseCreditorCode(expense.entity) &&
+          (entity !== expense.entity || categoryId !== expense.categoryId)) {
+        creditorId = null
+      }
+      creditorId = await resolveExpenseCreditor(tx, user, { entity, categoryId, creditorId, receipt }, Boolean(expense.shiftId), expense)
+    }
+
+    if (entity === expense.entity && categoryId === expense.categoryId && creditorId === expense.creditorId &&
+        concept === expense.concept && accrualDate.getTime() === expense.accrualDate.getTime() &&
+        amount.equals(expense.amount) && receipt === expense.receipt) {
+      return expense
+    }
+
+    const updated = await tx.currentExpense.update({
+      where: { id: expenseId },
+      data: {
+        entity, categoryId, creditorId, concept, accrualDate, amount, receipt,
+        status: CurrentExpenseStatus.PENDING_AUTHORIZATION,
+        authorizerId: null,
+        authorizedAt: null,
+        rejectionReason: null,
+        updatedAt: new Date(Math.max(Date.now(), expense.updatedAt.getTime() + 1)),
+      },
+    })
+    await auditPaymentEvent(tx, {
+      actorId: user.id,
+      action: EXPENSE_UPDATED,
+      recordType: EXPENSE_RECORD_TYPE,
+      recordId: expenseId,
+      entity,
+      before: expenseAuditData(expense),
+      after: expenseAuditData(updated),
+    })
+    if (expense.shiftId && !amount.equals(expense.amount)) await recalculateShiftFundFinal(expense.shiftId, tx)
+    return updated
+  })
+}
+
+function expenseAuditData(expense: CurrentExpense) {
+  return {
+    entity: expense.entity,
+    categoryId: expense.categoryId,
+    creditorId: expense.creditorId,
+    concept: expense.concept,
+    accrualDate: expense.accrualDate.toISOString().slice(0, 10),
+    amount: expense.amount.toString(),
+    receipt: expense.receipt,
+    status: expense.status,
+    authorizerId: expense.authorizerId,
+    authorizedAt: expense.authorizedAt?.toISOString() ?? null,
+    rejectionReason: expense.rejectionReason,
+    shiftId: expense.shiftId,
+    updatedAt: expense.updatedAt.toISOString(),
+  }
 }
 
 export async function deleteCurrentExpense(user: { id: string; role: string }, expenseId: string) {
@@ -619,42 +839,39 @@ export async function deleteCurrentExpense(user: { id: string; role: string }, e
     throw new PaymentDomainError("No tienes permiso para eliminar gastos corrientes", 403, "PAYMENT_FORBIDDEN")
   }
 
-  const expense = await prisma.currentExpense.findUnique({
-    where: { id: expenseId },
-    select: {
-      id: true,
-      entity: true,
-      shiftId: true,
-      accrualDate: true,
-      status: true,
-      amount: true,
-      applications: { select: { id: true } },
-    },
-  })
-  if (!expense || expense.status === CurrentExpenseStatus.VOID) {
-    throw new PaymentDomainError("Gasto corriente no encontrado", 404, "DOCUMENT_NOT_FOUND")
-  }
-  await requireOpenAccountingPeriod(prisma, expense.entity, expense.accrualDate)
-  if (expense.applications.length > 0) {
-    throw new PaymentDomainError("No se puede eliminar un gasto con pagos aplicados", 409, "EXPENSE_HAS_PAYMENTS")
-  }
+  return prisma.$transaction(async (tx) => {
+    await lockTarget(tx, "CurrentExpense", expenseId)
+    const expense = await tx.currentExpense.findUnique({
+      where: { id: expenseId },
+      include: { applications: { select: { id: true }, take: 1 } },
+    })
+    if (!expense || expense.status === CurrentExpenseStatus.VOID) {
+      throw new PaymentDomainError("Gasto corriente no encontrado", 404, "DOCUMENT_NOT_FOUND")
+    }
+    if (expense.shiftId) await lockShiftFund(tx)
+    await lockExpensePeriods(tx, { entity: expense.entity, date: expense.accrualDate })
+    await requireOpenAccountingPeriod(tx, expense.entity, expense.accrualDate)
+    if (expense.applications.length > 0) {
+      throw new PaymentDomainError("No se puede eliminar un gasto con pagos aplicados", 409, "EXPENSE_HAS_PAYMENTS")
+    }
 
-  const updated = await prisma.currentExpense.update({
-    where: { id: expense.id },
-    data: { status: CurrentExpenseStatus.VOID },
+    const updated = await tx.currentExpense.update({
+      where: { id: expense.id },
+      data: { status: CurrentExpenseStatus.VOID },
+    })
+    await auditPaymentEvent(tx, {
+      actorId: user.id,
+      action: "GASTO_ANULADO",
+      recordType: EXPENSE_RECORD_TYPE,
+      recordId: expense.id,
+      entity: expense.entity,
+      reason: "Eliminado desde el seguimiento de gastos corrientes",
+      before: { status: expense.status, amount: expense.amount.toString(), shiftId: expense.shiftId },
+      after: { status: "ANULADO", amount: expense.amount.toString(), shiftId: expense.shiftId },
+    })
+    if (expense.shiftId) await recalculateShiftFundFinal(expense.shiftId, tx)
+    return updated
   })
-  await auditPaymentEvent(prisma, {
-    actorId: user.id,
-    action: "GASTO_ANULADO",
-    recordType: "GastoCorriente",
-    recordId: expense.id,
-    entity: expense.entity,
-    reason: "Eliminado desde el seguimiento de gastos corrientes",
-    before: { status: expense.status, amount: expense.amount.toString(), shiftId: expense.shiftId },
-    after: { status: "ANULADO", amount: expense.amount.toString(), shiftId: expense.shiftId },
-  })
-  if (expense.shiftId) await recalculateShiftFundFinal(expense.shiftId)
-  return updated
 }
 
 export async function getPaymentDashboard(entity?: PaymentEntity) {
@@ -662,7 +879,7 @@ export async function getPaymentDashboard(entity?: PaymentEntity) {
   const [invoices, expenses, pendingExpenses, payments, cashAccounts, methods] = await Promise.all([
     prisma.invoice.findMany({ where: { ...where, workflowStatus: { in: [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED] }, creditorId: { not: null } }, include: { creditor: { select: { id: true, name: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }], take: 100 }),
     prisma.currentExpense.findMany({ where: { ...where, status: { in: [CurrentExpenseStatus.PENDING_AUTHORIZATION, CurrentExpenseStatus.AUTHORIZED] } }, include: { category: true, creditor: { select: { id: true, name: true } }, requester: { select: { id: true, name: true, email: true } }, shift: { select: { id: true, date: true, shift: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: { accrualDate: "desc" }, take: 100 }),
-    prisma.currentExpense.findMany({ where: { ...where, status: CurrentExpenseStatus.PENDING_AUTHORIZATION, shiftId: { not: null } }, include: { category: true, creditor: { select: { id: true, name: true } }, requester: { select: { id: true, name: true, email: true } }, shift: { select: { id: true, date: true, shift: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: { accrualDate: "desc" }, take: 500 }),
+    prisma.currentExpense.findMany({ where: { ...where, status: CurrentExpenseStatus.PENDING_AUTHORIZATION }, include: { category: true, creditor: { select: { id: true, name: true } }, requester: { select: { id: true, name: true, email: true } }, shift: { select: { id: true, date: true, shift: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: { accrualDate: "desc" }, take: 500 }),
     prisma.payment.findMany({ where, include: { creditor: { select: { id: true, name: true } }, paymentMethod: true, fundsAccount: true, applications: true }, orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.fundsAccount.findMany({ where: { ...where, status: FundsAccountStatus.ACTIVE }, orderBy: [{ entity: "asc" }, { id: "asc" }] }),
     prisma.paymentMethod.findMany({ where: { status: PaymentMethodStatus.ACTIVE }, orderBy: { id: "asc" } }),
@@ -670,16 +887,14 @@ export async function getPaymentDashboard(entity?: PaymentEntity) {
   return { invoices, expenses, pendingExpenses, payments, cashAccounts, methods }
 }
 
-export async function getIndicators(entity: PaymentEntity, from: Date, to: Date) {
-  const [payments, cashPayments, noInvoiceExpenses, otherExpenses, pendingStatements, overdueInvoices, oldAdvances] = await Promise.all([
-    prisma.payment.findMany({ where: { entity: entity, paymentDate: { gte: from, lt: to }, status: { not: PaymentStatus.VOID } }, select: { totalAmount: true, excessAuthorizedById: true } }),
-    prisma.payment.aggregate({ _sum: { totalAmount: true }, where: { entity: entity, paymentDate: { gte: from, lt: to }, status: { not: PaymentStatus.VOID }, paymentMethod: { type: PaymentMethodType.CASH } } }),
-    prisma.currentExpense.aggregate({ _sum: { amount: true }, where: { entity: entity, accrualDate: { gte: from, lt: to }, receipt: ExpenseReceiptType.NO_RECEIPT, status: { not: CurrentExpenseStatus.VOID } } }),
-    prisma.currentExpense.aggregate({ _sum: { amount: true }, where: { entity: entity, accrualDate: { gte: from, lt: to }, category: { code: "OTR" }, status: { not: CurrentExpenseStatus.VOID } } }),
-    prisma.statementMovement.count({ where: { fundsAccount: { entity: entity }, direction: StatementMovementDirection.OUTFLOW, status: { not: StatementMovementStatus.RECONCILED }, valueDate: { gte: from, lt: to } } }),
-    prisma.invoice.count({ where: { entity: entity, workflowStatus: { in: [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED] }, dueDate: { lt: new Date() }, paymentStatus: { not: "PAGADA" } } }),
-    prisma.advance.count({ where: { entity: entity, date: { lt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) }, status: { notIn: [CurrentExpenseStatus.PAID, CurrentExpenseStatus.VOID] } } }),
-  ])
+export async function getIndicators(entity: PaymentEntity, from: Date, to: Date, db: Database = prisma) {
+  const payments = await db.payment.findMany({ where: { entity, paymentDate: { gte: from, lt: to }, status: { not: PaymentStatus.VOID } }, select: { totalAmount: true, excessAuthorizedById: true } })
+  const cashPayments = await db.payment.aggregate({ _sum: { totalAmount: true }, where: { entity, paymentDate: { gte: from, lt: to }, status: { not: PaymentStatus.VOID }, paymentMethod: { type: PaymentMethodType.CASH } } })
+  const noInvoiceExpenses = await db.currentExpense.aggregate({ _sum: { amount: true }, where: { entity, accrualDate: { gte: from, lt: to }, receipt: ExpenseReceiptType.NO_RECEIPT, status: { not: CurrentExpenseStatus.VOID } } })
+  const otherExpenses = await db.currentExpense.aggregate({ _sum: { amount: true }, where: { entity, accrualDate: { gte: from, lt: to }, category: { code: "OTR" }, status: { not: CurrentExpenseStatus.VOID } } })
+  const pendingStatements = await db.statementMovement.count({ where: { fundsAccount: { entity }, direction: StatementMovementDirection.OUTFLOW, status: { not: StatementMovementStatus.RECONCILED }, valueDate: { gte: from, lt: to } } })
+  const overdueInvoices = await db.invoice.count({ where: { entity, workflowStatus: { in: [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED] }, dueDate: { lt: new Date() }, paymentStatus: { not: "PAGADA" } } })
+  const oldAdvances = await db.advance.count({ where: { entity, date: { lt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) }, status: { notIn: [CurrentExpenseStatus.PAID, CurrentExpenseStatus.VOID] } } })
   const total = sum(payments.map((payment) => decimal(payment.totalAmount)))
   const cash = decimal(cashPayments._sum?.totalAmount || 0)
   return {

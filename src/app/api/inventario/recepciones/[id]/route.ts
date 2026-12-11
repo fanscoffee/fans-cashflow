@@ -2,17 +2,17 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
-import { UserRole } from "@/lib/database-enums"
-import { hasAnyRole } from "@/lib/roles"
+import { canManageInventoryReceptions } from "@/lib/inventory-permissions"
 import { receptionSchema } from "@/lib/reception-input"
 import { receptionLineData, validateReceptionProducts } from "@/lib/receptions"
 
-export const GET = withAuth(async (req, session, context) => {
+export const GET = withAuth(async (_req, session, context) => {
   const { id } = await context.params
-  const canViewInvoiceLink = hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])
+  const canManage = canManageInventoryReceptions(session.user)
 
   const receipt = await prisma.receipt.findUnique({
     where: { id },
+    omit: { reviewedById: true, reviewedAt: !canManage },
     include: {
       supplier: { select: { id: true, legalName: true, taxId: true } },
       receivedBy: { select: { name: true } },
@@ -33,7 +33,8 @@ export const GET = withAuth(async (req, session, context) => {
         },
         orderBy: { createdAt: "asc" },
       },
-      ...(canViewInvoiceLink ? {
+      ...(canManage ? {
+        reviewedBy: { select: { name: true } },
         invoice: {
           select: {
             id: true,
@@ -58,7 +59,7 @@ export const GET = withAuth(async (req, session, context) => {
 })
 
 export const PATCH = withAuth(async (req, session, context) => {
-  if (!hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])) {
+  if (!canManageInventoryReceptions(session.user)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   }
 
@@ -93,6 +94,8 @@ export const PATCH = withAuth(async (req, session, context) => {
         receivedAt: new Date(input.receivedAt),
         notes: input.notes || null,
         transportCost: input.transportCost,
+        reviewedAt: null,
+        reviewedById: null,
         lines: {
           deleteMany: {},
           create: input.lines.map(receptionLineData),
@@ -130,7 +133,7 @@ export const PATCH = withAuth(async (req, session, context) => {
 })
 
 export const DELETE = withAuth(async (req, session, context) => {
-  if (!hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])) {
+  if (!canManageInventoryReceptions(session.user)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   }
 

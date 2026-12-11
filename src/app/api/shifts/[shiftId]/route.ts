@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
 import { toN } from "@/lib/money"
 import { calculateFundFinal } from "@/lib/fund"
 import { CurrentExpenseStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
+import { lockShiftFund } from "@/lib/shift-fund"
 
 const updateShiftSchema = z.object({
   cash: z.number().min(0).optional(),
@@ -215,7 +215,7 @@ export const PATCH = withAuth(async (req, session, context) => {
   let updated
   try {
     updated = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432101)`)
+      await lockShiftFund(tx)
 
       const lockedShift = await tx.shift.findUnique({ where: { id: shiftId } })
       if (!lockedShift) throw new Error("Turno no encontrado durante la actualización")

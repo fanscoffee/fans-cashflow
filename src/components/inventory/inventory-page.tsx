@@ -760,7 +760,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
               Volver
             </button>
           </div>
-          <ReceiptsPanel canEdit />
+          <ReceiptsPanel canEdit canReview />
         </div>
       )}
 

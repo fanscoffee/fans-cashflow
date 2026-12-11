@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useMemo } from "react"
 import ReceiptForm, { type ReceiptFormValues } from "./receipt-form"
 import { GENERIC_RECEIPT_PRODUCT_LABEL, GENERIC_RECEIPT_UNIT } from "@/lib/reception-input"
 import { calculateReceiptAmounts, lineVatPercentage, unitPriceIncludingVat } from "@/lib/receipt-amounts"
@@ -35,6 +35,9 @@ interface Receipt {
   id: string
   deliveryNoteCode: string
   receivedAt: string
+  updatedAt: string
+  reviewedAt?: string | null
+  reviewedBy?: { name: string | null } | null
   transportCost: number | string
   notes: string | null
   supplier: { id?: string; legalName: string }
@@ -53,8 +56,18 @@ interface Receipt {
 type ReceiptsPanelProps = {
   canDelete?: boolean
   canEdit?: boolean
+  canReview?: boolean
   initialView?: "list" | "create"
 }
+
+interface ReceiptPage {
+  receipts: Receipt[]
+  total: number
+  page: number
+  reviewCounts?: { pending: number; reviewed: number }
+}
+
+const PAGE_SIZE = 20
 
 function dateInputValue(value: string) {
   return value.slice(0, 10)
@@ -125,12 +138,13 @@ function toReceiptFormValues(receipt: Receipt): ReceiptFormValues {
   }
 }
 
-export default function ReceiptsPanel({ canDelete = true, canEdit = false, initialView = "list" }: ReceiptsPanelProps) {
+export default function ReceiptsPanel({ canDelete = true, canEdit = false, canReview = false, initialView = "list" }: ReceiptsPanelProps) {
   const [view, setView] = useState<"list" | "create" | "edit" | "detail">(initialView)
-  const [receipts, setReceipts] = useState<Receipt[]>([])
-  const [total, setTotal] = useState(0)
+  const [receiptPage, setReceiptPage] = useState<ReceiptPage | null>(null)
   const [page, setPage] = useState(1)
+  const [listRevision, setListRevision] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [listError, setListError] = useState("")
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
   const [saving, setSaving] = useState(false)
@@ -139,13 +153,13 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
   const [supplierFilter, setSupplierFilter] = useState("")
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
+  const [reviewFilter, setReviewFilter] = useState("")
+  const [savingReview, setSavingReview] = useState(false)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
 
   const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const editValues = useMemo(() => selectedReceipt ? toReceiptFormValues(selectedReceipt) : undefined, [selectedReceipt])
-
-  const pageSize = 20
 
   useEffect(() => {
     fetch("/api/inventario/proveedores?pageSize=200")
@@ -154,39 +168,39 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
       .catch(() => {})
   }, [])
 
-  const loadReceipts = useCallback(async () => {
-    setLoading(true)
-    setError("")
-    try {
-      const params = new URLSearchParams()
-      if (search) params.set("search", search)
-      if (supplierFilter) params.set("supplierId", supplierFilter)
-      if (startDate) params.set("startDate", startDate)
-      if (endDate) params.set("endDate", endDate)
-      params.set("page", String(page))
-      params.set("pageSize", String(pageSize))
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
 
-      const r = await fetch(`/api/inventario/recepciones?${params}`)
-      if (!r.ok) throw new Error("Error al cargar recepciones")
-      const d = await r.json()
-      setReceipts(d.receipts || [])
-      setTotal(d.total || 0)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error desconocido")
-    } finally {
-      setLoading(false)
+    async function loadReceipts() {
+      setLoading(true)
+      setListError("")
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
+        if (search) params.set("search", search)
+        if (supplierFilter) params.set("supplierId", supplierFilter)
+        if (startDate) params.set("startDate", startDate)
+        if (endDate) params.set("endDate", endDate)
+        if (canReview && reviewFilter) params.set("review", reviewFilter)
+
+        const r = await fetch(`/api/inventario/recepciones?${params}`, { signal })
+        if (!r.ok) throw new Error("Error al cargar recepciones")
+        const data = await r.json()
+        if (!signal.aborted) setReceiptPage(data)
+      } catch (e) {
+        if (!signal.aborted) setListError(e instanceof Error ? e.message : "Error al cargar recepciones")
+      } finally {
+        if (!signal.aborted) setLoading(false)
+      }
     }
-  }, [search, supplierFilter, startDate, endDate, page])
 
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    loadReceipts()
-  }, [loadReceipts])
+    void loadReceipts()
+    return () => controller.abort()
+  }, [search, supplierFilter, startDate, endDate, canReview, reviewFilter, page, listRevision])
 
-  useEffect(() => {
-    setPage(1)
-  }, [search, supplierFilter, startDate, endDate])
-  /* eslint-enable react-hooks/set-state-in-effect */
+  function refreshReceipts() {
+    setListRevision((revision) => revision + 1)
+  }
 
   const handleCreate = async (data: ReceiptFormValues) => {
     setSaving(true)
@@ -204,7 +218,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
       }
       setSuccess("Recepción registrada correctamente")
       setView("list")
-      loadReceipts()
+      refreshReceipts()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error desconocido")
     } finally {
@@ -227,10 +241,12 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
         const d = await r.json()
         throw new Error(d.error || "Error al modificar recepción")
       }
-      setSuccess("Recepción modificada correctamente")
+      setSuccess(canReview && selectedReceipt.reviewedAt
+        ? "Recepción modificada. Vuelve a estar pendiente de revisión."
+        : "Recepción modificada correctamente")
       setSelectedReceipt(null)
       setView("list")
-      loadReceipts()
+      refreshReceipts()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error desconocido")
     } finally {
@@ -247,7 +263,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
       const r = await fetch(`/api/inventario/recepciones/${id}`, { method: "DELETE" })
       if (!r.ok) throw new Error("Error al eliminar recepción")
       setSuccess("Recepción eliminada")
-      loadReceipts()
+      refreshReceipts()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error desconocido")
     }
@@ -255,6 +271,8 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
 
   const handleViewDetail = async (id: string) => {
     setDetailLoading(true)
+    setError("")
+    setSuccess("")
     try {
       const r = await fetch(`/api/inventario/recepciones/${id}`)
       if (!r.ok) throw new Error("Error al cargar detalle")
@@ -284,7 +302,64 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
     }
   }
 
-  const totalPages = Math.ceil(total / pageSize)
+  async function handleReview(receipt: Receipt, reviewed: boolean) {
+    setSavingReview(true)
+    setError("")
+    setSuccess("")
+    try {
+      const response = await fetch(`/api/inventario/recepciones/${receipt.id}/revision`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewed, updatedAt: receipt.updatedAt }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 409) {
+          setSelectedReceipt(null)
+          setView("list")
+          refreshReceipts()
+        }
+        throw new Error(result.error || "No se pudo guardar la revisión")
+      }
+      const { reviewedAt, reviewedBy, updatedAt } = result
+      const review = { reviewedAt, reviewedBy, updatedAt }
+      setSelectedReceipt((current) => current?.id === receipt.id ? { ...current, ...review } : current)
+      setReceiptPage((current) => current && {
+        ...current,
+        receipts: current.receipts.map((row) => row.id === receipt.id ? { ...row, ...review } : row),
+      })
+      setSuccess(reviewed ? "Recepción marcada como revisada" : "Recepción pendiente de revisión")
+      refreshReceipts()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar la revisión")
+    } finally {
+      setSavingReview(false)
+    }
+  }
+
+  function reviewCheckbox(receipt: Receipt) {
+    return (
+      <label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-gray-700">
+        <input
+          type="checkbox"
+          checked={Boolean(receipt.reviewedAt)}
+          onChange={(event) => void handleReview(receipt, event.target.checked)}
+          aria-label={`Revisión del albarán ${receipt.deliveryNoteCode}`}
+          disabled={savingReview || detailLoading || (view === "list" && loading)}
+          className="h-4 w-4 accent-green-700"
+        />
+        <span className={receipt.reviewedAt ? "text-green-700" : "text-gray-600"}>
+          {receipt.reviewedAt ? "Revisada" : "Pendiente"}
+        </span>
+      </label>
+    )
+  }
+
+  const receipts = receiptPage?.receipts ?? []
+  const total = receiptPage?.total ?? 0
+  const displayedPage = receiptPage?.page ?? page
+  const reviewCounts = receiptPage?.reviewCounts
+  const totalPages = Math.ceil(total / PAGE_SIZE)
 
   if (view === "create" || view === "edit") {
     return (
@@ -330,19 +405,36 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
             {canEdit && !selectedReceipt.invoice && (
               <button
                 onClick={() => setView("edit")}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+                disabled={savingReview}
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
               >
                 Modificar
               </button>
             )}
             <button
               onClick={() => { setView("list"); setSelectedReceipt(null) }}
-              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+              disabled={savingReview}
+              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:w-auto"
             >
               Volver
             </button>
           </div>
         </div>
+
+        {error && <p role="alert" className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</p>}
+        {success && <p role="status" className="mb-4 rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
+        {canReview && (
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border bg-gray-50 p-3">
+            <p className="text-sm font-semibold text-gray-900">Revisión</p>
+            {reviewCheckbox(selectedReceipt)}
+            {selectedReceipt.reviewedAt && (
+              <p className="text-xs text-gray-600">
+                {new Date(selectedReceipt.reviewedAt).toLocaleString("es-ES")}
+                {selectedReceipt.reviewedBy?.name && ` · ${selectedReceipt.reviewedBy.name}`}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mb-4 grid grid-cols-1 gap-3 text-sm min-[420px]:grid-cols-2 sm:grid-cols-4">
           <div>
@@ -507,35 +599,41 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
       )}
       {success && (
-        <div className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+        <div role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
       )}
 
       <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <button
           onClick={() => setView("create")}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+          disabled={savingReview}
+          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
         >
           + Nueva recepción
         </button>
-        <span className="text-center text-sm text-gray-500 sm:ml-auto">
-          {total} recepcione{total !== 1 ? "s" : ""}
-        </span>
+        {!loading && !listError && (
+          <div className="text-center text-sm text-gray-500 sm:ml-auto sm:text-right">
+            <p>{total} {total === 1 ? "recepción" : "recepciones"}</p>
+            {canReview && reviewCounts && (
+              <p className="text-xs">Pendientes: {reviewCounts.pending} · Revisadas: {reviewCounts.reviewed}</p>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end">
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1) }}
           placeholder="Buscar por albarán..."
           className="w-full min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:min-w-[180px] sm:flex-1"
         />
         <select
           value={supplierFilter}
-          onChange={(e) => setSupplierFilter(e.target.value)}
+          onChange={(e) => { setSupplierFilter(e.target.value); setPage(1) }}
           className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
         >
           <option value="">Todos los proveedores</option>
@@ -543,32 +641,57 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
             <option key={p.id} value={p.id}>{p.legalName}</option>
           ))}
         </select>
-        <input
-          type="date"
-          value={startDate}
-          onChange={(e) => setStartDate(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
-        />
-        <input
-          type="date"
-          value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
-        />
+        <label className="text-xs font-medium text-gray-600">
+          Desde
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => { setStartDate(e.target.value); setPage(1) }}
+            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+          />
+        </label>
+        <label className="text-xs font-medium text-gray-600">
+          Hasta
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => { setEndDate(e.target.value); setPage(1) }}
+            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+          />
+        </label>
+        {canReview && (
+          <label className="text-xs font-medium text-gray-600">
+            Revisión
+            <select
+              value={reviewFilter}
+              onChange={(e) => { setReviewFilter(e.target.value); setPage(1) }}
+              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+            >
+              <option value="">Todas</option>
+              <option value="pending">Pendientes de revisar</option>
+              <option value="reviewed">Revisadas</option>
+            </select>
+          </label>
+        )}
       </div>
 
-      {loading ? (
+      {loading && !receiptPage ? (
         <p className="text-sm text-gray-500">Cargando recepciones...</p>
+      ) : listError ? (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-600">{listError}</p>
       ) : receipts.length === 0 ? (
-        <p className="text-sm text-gray-500">No se encontraron recepciones.</p>
+        <p className="text-sm text-gray-500">{canReview && reviewFilter === "pending"
+          ? "No hay recepciones pendientes de revisar con estos filtros."
+          : "No se encontraron recepciones."}</p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-md border bg-white [scrollbar-width:thin]">
+          <div aria-busy={loading} className="overflow-x-auto rounded-md border bg-white [scrollbar-width:thin]">
             <table className="w-full min-w-max text-left text-sm sm:min-w-0">
               <thead>
                 <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
                   <th className="px-3 py-2">Fecha</th>
                   <th className="px-3 py-2">Albarán</th>
+                  {canReview && <th className="px-3 py-2">Revisión</th>}
                   <th className="px-3 py-2">Proveedor</th>
                   <th className="px-3 py-2 text-center">Líneas</th>
                   <th className="px-3 py-2">Registrado por</th>
@@ -584,6 +707,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                     <td className="px-3 py-2 font-mono text-xs font-medium text-gray-900">
                       {rec.deliveryNoteCode}
                     </td>
+                    {canReview && <td className="px-3 py-2">{reviewCheckbox(rec)}</td>}
                     <td className="px-3 py-2 text-gray-900">{rec.supplier.legalName}{rec.invoice && <span className="mt-1 block text-xs font-medium text-blue-700">Factura vinculada · {rec.invoice.series ? `${rec.invoice.series}/` : ""}{rec.invoice.number}{rec.invoice.accountingInvoice && <a href={`/gestoria?capturaId=${rec.invoice.accountingInvoice.id}`} className="ml-1 underline">Ver captura</a>}</span>}</td>
                     <td className="px-3 py-2 text-center text-gray-600">{rec._count.lines}</td>
                     <td className="px-3 py-2 text-gray-600">{rec.receivedBy?.name || "—"}</td>
@@ -591,21 +715,24 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
                       {canEdit && !rec.invoice && (
                         <button
                           onClick={() => void handleEdit(rec.id)}
-                          className="mr-2 text-xs font-medium text-blue-600 hover:text-blue-800"
+                          disabled={savingReview || loading}
+                          className="mr-2 text-xs font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50"
                         >
                           Modificar
                         </button>
                       )}
                       <button
                         onClick={() => handleViewDetail(rec.id)}
-                        className="mr-2 text-xs font-medium text-blue-600 hover:text-blue-800"
+                        disabled={savingReview || loading}
+                        className="mr-2 text-xs font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50"
                       >
                         Ver
                       </button>
                       {canDelete && !rec.invoice && (
                         <button
                           onClick={() => handleDelete(rec.id)}
-                          className="text-xs font-medium text-red-600 hover:text-red-800"
+                          disabled={savingReview || loading}
+                          className="text-xs font-medium text-red-600 hover:text-red-800 disabled:opacity-50"
                         >
                           Eliminar
                         </button>
@@ -620,18 +747,18 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, initi
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-2">
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
+                onClick={() => setPage(displayedPage - 1)}
+                disabled={loading || savingReview || displayedPage === 1}
                 className="rounded-md border px-3 py-1 text-sm disabled:opacity-50"
               >
                 Anterior
               </button>
               <span className="text-sm text-gray-600">
-                Página {page} de {totalPages}
+                Página {displayedPage} de {totalPages}
               </span>
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
+                onClick={() => setPage(displayedPage + 1)}
+                disabled={loading || savingReview || displayedPage === totalPages}
                 className="rounded-md border px-3 py-1 text-sm disabled:opacity-50"
               >
                 Siguiente

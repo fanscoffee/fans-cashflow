@@ -228,6 +228,7 @@ export default function EmployeePage() {
                 <ShiftCard
                   key={shift.id}
                   shift={shift}
+                  userId={session?.user?.id}
                   userRole={session?.user?.role}
                   onSave={handleSaveShift}
                   onClose={handleCloseShift}
