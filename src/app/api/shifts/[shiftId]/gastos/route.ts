@@ -10,7 +10,7 @@ import { paymentErrorResponse } from "@/lib/payments-http"
 import { CreditorStatus, CreditorType, UserRole, PaymentEntity } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
 
-async function requireOpenShift(shiftId: string, userId: string, role: string) {
+async function requireShiftExpenseAccess(shiftId: string, userId: string, role: string) {
   const shift = await prisma.shift.findUnique({
     where: { id: shiftId },
     select: { id: true, status: true, createdById: true },
@@ -19,8 +19,8 @@ async function requireOpenShift(shiftId: string, userId: string, role: string) {
   if (!shift || (!canManageAllShifts && shift.createdById !== userId)) {
     throw new PaymentDomainError("Turno no encontrado", 404, "SHIFT_NOT_FOUND")
   }
-  if (shift.status !== "ABIERTO") {
-    throw new PaymentDomainError("El turno debe estar abierto para registrar el gasto", 409, "SHIFT_NOT_OPEN")
+  if (!canManageAllShifts && shift.status !== "ABIERTO") {
+    throw new PaymentDomainError("El turno debe estar abierto para gestionar sus gastos", 409, "SHIFT_NOT_OPEN")
   }
   return shift
 }
@@ -29,7 +29,7 @@ export const GET = withAuth(async (_req, session, context) => {
   if (isRole(session.user.role, UserRole.BAKERY)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   try {
     const { shiftId } = await context.params
-    await requireOpenShift(shiftId, session.user.id, session.user.role)
+    await requireShiftExpenseAccess(shiftId, session.user.id, session.user.role)
     const [categories, creditors] = await Promise.all([
       prisma.expenseCategory.findMany({
         where: { active: true },

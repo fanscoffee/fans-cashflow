@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { useSession } from "next-auth/react"
-import { PaymentEntity, PaymentMethodType, parsePaymentEntity, parsePaymentMethodType } from "@/lib/database-enums"
+import { CurrentExpenseStatus, PaymentEntity, PaymentMethodType, parseCurrentExpenseStatus, parsePaymentEntity, parsePaymentMethodType } from "@/lib/database-enums"
 
 type Entity = "BAKERY" | "COFFEE_SHOP"
 
@@ -43,6 +43,7 @@ interface DocumentItem {
   accrualDate?: string
   concept?: string
   status?: string
+  updatedAt?: string
   workflowStatus?: string
   applications: Array<{ appliedAmount: string | number }>
   category?: { code: string; name: string }
@@ -129,7 +130,9 @@ export default function PaymentsPanel() {
     label: `Factura ${invoice.number || invoice.id}`,
   })).filter((item) => item.creditorId && item.pending > 0), [dashboard])
 
-  const expenseDocuments = useMemo(() => (dashboard?.expenses || []).map((expenseItem) => ({
+  const expenseDocuments = useMemo(() => (dashboard?.expenses || [])
+    .filter((expenseItem) => parseCurrentExpenseStatus(expenseItem.status) === CurrentExpenseStatus.AUTHORIZED)
+    .map((expenseItem) => ({
     destinationType: "EXPENSE" as const,
     id: expenseItem.id,
     entity: expenseItem.entity,
@@ -147,12 +150,24 @@ export default function PaymentsPanel() {
     setError("")
   }
 
-  async function authorizeExpense(id: string, approve: boolean) {
+  async function authorizeExpense(expense: DocumentItem, approve: boolean) {
     setSaving(true); setError(""); setSuccess("")
     try {
-      const response = await fetch(`/api/pagos/gastos/${id}/autorizar`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ authorizerId: session?.user?.id, approve, rejectionReason: approve ? undefined : "Revisar justificante y concepto" }) })
+      const response = await fetch(`/api/pagos/gastos/${expense.id}/autorizar`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          authorizerId: session?.user?.id,
+          updatedAt: expense.updatedAt,
+          approve,
+          rejectionReason: approve ? undefined : "Revisar justificante y concepto",
+        }),
+      })
       const result = await response.json()
-      if (!response.ok) throw new Error(result.error || "No se pudo actualizar la autorización")
+      if (!response.ok) {
+        if (result.code === "EXPENSE_CHANGED") await load()
+        throw new Error(result.error || "No se pudo actualizar la autorización")
+      }
       setSuccess(approve ? "Gasto autorizado" : "Gasto rechazado")
       await load()
     } catch (reason) {
@@ -206,7 +221,25 @@ export default function PaymentsPanel() {
 
       {selected && <section className="rounded-lg border border-blue-200 bg-blue-50 p-4 shadow-sm sm:p-6"><div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-blue-950">Registrar pago</h2><p className="text-sm text-blue-900">{selected.label} · {selected.creditorName}</p><p className="text-xs text-blue-800">El importe total se calcula a partir de las aplicaciones.</p></div><button type="button" onClick={() => setSelected(null)} className="rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs text-gray-700">Cancelar</button></div><form onSubmit={submitPayment} className="grid gap-3 sm:grid-cols-4"><label className="text-xs text-gray-700">Fecha<input type="date" value={payment.date} onChange={(event) => setPayment({ ...payment, date: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required /></label><label className="text-xs text-gray-700">Medio<select value={payment.methodId} onChange={(event) => setPayment({ ...payment, methodId: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required><option value="">Seleccionar...</option>{(config?.paymentMethods || []).map((method) => <option key={method.id} value={method.id}>{paymentMethodLabel(method.type)}{method.transactionLimit ? ` · máx. ${euros(method.transactionLimit)}` : ""}</option>)}</select></label><label className="text-xs text-gray-700">Cuenta de origen<select value={payment.accountId} onChange={(event) => setPayment({ ...payment, accountId: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required><option value="">Seleccionar...</option>{availableAccounts.map((account) => <option key={account.id} value={account.id}>{account.description} · saldo {euros(account.theoreticalBalance)}</option>)}</select></label><label className="text-xs text-gray-700">Aplicar<input type="number" min="0.01" max={selected.pending} step="0.01" value={payment.amount} onChange={(event) => setPayment({ ...payment, amount: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required /></label><div className="sm:col-span-4"><button type="submit" disabled={saving || !config?.accounts.length || !config?.paymentMethods.length} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50">{saving ? "Registrando..." : "Confirmar salida"}</button></div></form></section>}
 
-      {(dashboard?.pendingExpenses || []).length > 0 && <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6"><h2 className="mb-3 break-words text-lg font-semibold text-gray-900 [overflow-wrap:anywhere]">Autorizaciones pendientes · gastos de turnos</h2><div className="space-y-2">{dashboard?.pendingExpenses.map((expenseItem) => <div key={expenseItem.id} className="flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{expenseItem.concept}</p><p className="break-words text-xs text-gray-500 [overflow-wrap:anywhere]">{entityLabel(expenseItem.entity)} · {expenseItem.category?.name} · {euros(expenseItem.amount)} · solicitado por {expenseItem.requester?.name || expenseItem.requester?.email || "Usuario desconocido"}</p></div><div className="grid grid-cols-2 gap-2 sm:flex"><button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem.id, true)} className="min-h-11 rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 sm:min-h-0">Autorizar</button><button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem.id, false)} className="min-h-11 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 disabled:opacity-50 sm:min-h-0">Rechazar</button></div></div>)}</div></section>}
+      {(dashboard?.pendingExpenses || []).length > 0 && (
+        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-3 break-words text-lg font-semibold text-gray-900">Autorizaciones pendientes · gastos corrientes</h2>
+          <div className="space-y-2">
+            {dashboard?.pendingExpenses.map((expenseItem) => (
+              <div key={expenseItem.id} className="flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{expenseItem.concept}</p>
+                  <p className="break-words text-xs text-gray-500 [overflow-wrap:anywhere]">{entityLabel(expenseItem.entity)} · {expenseItem.category?.name} · {euros(expenseItem.amount)} · solicitado por {expenseItem.requester?.name || expenseItem.requester?.email || "Usuario desconocido"}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, true)} className="min-h-11 rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 sm:min-h-0">Autorizar</button>
+                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, false)} className="min-h-11 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 disabled:opacity-50 sm:min-h-0">Rechazar</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
