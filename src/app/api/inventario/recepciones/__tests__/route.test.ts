@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { NextRequest } from "next/server"
+import type { Prisma } from "@/generated/prisma/client"
 
 vi.mock("@/lib/prisma", () => ({
     prisma: {
@@ -157,6 +158,7 @@ describe("POST /api/inventario/recepciones", () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
     vi.mocked(prisma.receipt.findMany).mockResolvedValue([{ id: "reception-1" }] as any)
     vi.mocked(prisma.receipt.count).mockResolvedValue(7)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: (tx: Prisma.TransactionClient) => unknown) => callback(prisma))
 
     const response = await GET(new Request("http://localhost/api/inventario/recepciones?search=ALB&proveedorId=provider-1&fechaDesde=2026-08-01&fechaHasta=2026-08-31&page=2&pageSize=5") as unknown as NextRequest)
 
@@ -173,6 +175,32 @@ describe("POST /api/inventario/recepciones", () => {
       },
       skip: 5,
       take: 5,
+      omit: { reviewedAt: true, reviewedById: true },
+    }))
+  })
+
+  it("counts reviews for the selected dates and filters pending receptions before pagination", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "partner-1", role: "SOCIO" } } as any)
+    vi.mocked(prisma.receipt.findMany).mockResolvedValue([])
+    vi.mocked(prisma.receipt.count).mockResolvedValueOnce(25).mockResolvedValueOnce(3)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: (tx: Prisma.TransactionClient) => unknown) => callback(prisma))
+    const request = new Request("http://localhost/api/inventario/recepciones?startDate=2026-11-01&endDate=2026-11-30&review=pending&page=2") as NextRequest
+
+    const response = await GET(request)
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({
+      total: 3,
+      page: 1,
+      reviewCounts: { pending: 3, reviewed: 22 },
+    })
+    expect(prisma.receipt.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        reviewedAt: null,
+        receivedAt: { gte: new Date("2026-11-01"), lte: new Date("2026-11-30T23:59:59.999Z") },
+      },
+      omit: { reviewedAt: false, reviewedById: true },
+      skip: 0,
     }))
   })
 
