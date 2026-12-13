@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client"
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    shift: { findUnique: vi.fn(), update: vi.fn() },
+    shift: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     expense: { aggregate: vi.fn() },
     expenseCategory: { findMany: vi.fn(), findUnique: vi.fn() },
     creditor: { findMany: vi.fn(), findUnique: vi.fn() },
@@ -40,7 +40,10 @@ describe("/api/shifts/[shiftId]/gastos", () => {
     vi.clearAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: (tx: Prisma.TransactionClient) => unknown) => callback(prisma))
     vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
-    vi.mocked(prisma.shift.findUnique).mockResolvedValue({ id: "shift-1", status: "ABIERTO", createdById: "employee-1", openingFund: 500 } as any)
+    vi.mocked(prisma.shift.findUnique).mockResolvedValue({
+      id: "shift-1", status: "ABIERTO", createdById: "employee-1",
+      openingFund: 500, closingFund: 500, createdAt: new Date("2026-08-31"),
+    } as any)
     vi.mocked(prisma.expense.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any)
     vi.mocked(prisma.currentExpense.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any)
     vi.mocked(prisma.shift.update).mockResolvedValue({ id: "shift-1", closingFund: 500 } as any)

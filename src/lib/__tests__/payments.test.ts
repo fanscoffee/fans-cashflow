@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     userPaymentAssignment: { findFirst: vi.fn() },
-    shift: { findUnique: vi.fn(), update: vi.fn() },
+    shift: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     expense: { aggregate: vi.fn() },
     invoice: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), count: vi.fn() },
     expenseCategory: { findUnique: vi.fn() },
@@ -373,7 +373,7 @@ describe("payment module rules", () => {
 
     vi.mocked(prisma.shift.findUnique)
       .mockResolvedValueOnce({ id: "shift-1", status: "ABIERTO", createdById: "user-1" } as any)
-      .mockResolvedValueOnce({ openingFund: 500 } as any)
+      .mockResolvedValueOnce({ openingFund: 500, closingFund: 495, createdAt: new Date("2026-08-23") } as any)
     vi.mocked(prisma.userPaymentAssignment.findFirst).mockResolvedValue({ id: "assignment-1" } as any)
     vi.mocked(prisma.expenseCategory.findUnique).mockResolvedValue({ id: "cat-personal", code: "PER", active: true } as any)
     vi.mocked(prisma.currentExpense.create).mockResolvedValue({ id: "shift-expense" } as any)
@@ -396,7 +396,7 @@ describe("payment module rules", () => {
   it("lets an employee add any valid expense from an open shift without workflow restrictions", async () => {
     vi.mocked(prisma.shift.findUnique)
       .mockResolvedValueOnce({ id: "shift-1", status: "ABIERTO", createdById: "user-1" } as any)
-      .mockResolvedValueOnce({ openingFund: 500 } as any)
+      .mockResolvedValueOnce({ openingFund: 500, closingFund: 500, createdAt: new Date("2026-08-23") } as any)
     vi.mocked(prisma.expenseCategory.findUnique).mockResolvedValue({ id: "cat-other", code: "OTR", active: true } as any)
     vi.mocked(prisma.currentExpense.create).mockResolvedValue({ id: "shift-expense-other" } as any)
     vi.mocked(prisma.expense.aggregate).mockResolvedValue({ _sum: { amount: 0 } } as any)
@@ -538,7 +538,7 @@ describe("payment module rules", () => {
       applications: [],
     } as any)
     vi.mocked(prisma.currentExpense.update).mockResolvedValue({ id: "gasto-1", status: "VOID" } as any)
-    vi.mocked(prisma.shift.findUnique).mockResolvedValue({ openingFund: 500 } as any)
+    vi.mocked(prisma.shift.findUnique).mockResolvedValue({ openingFund: 500, closingFund: 339.5, createdAt: new Date("2026-08-23") } as any)
     vi.mocked(prisma.expense.aggregate).mockResolvedValue({ _sum: { amount: 10 } } as any)
     vi.mocked(prisma.currentExpense.aggregate).mockResolvedValue({ _sum: { amount: 25 } } as any)
     vi.mocked(prisma.shift.update).mockResolvedValue({ id: "shift-1", closingFund: 465 } as any)
@@ -590,7 +590,7 @@ describe("payment module rules", () => {
     expect(prisma.shift.update).not.toHaveBeenCalled()
   })
 
-  it("corrects a closed shift expense's amount, preserves its origin and requires approval again", async () => {
+  it("corrects a closed shift expense, carries the difference forward and requires approval again", async () => {
     const expense = {
       id: "gasto-1",
       shiftId: "shift-1",
@@ -622,7 +622,8 @@ describe("payment module rules", () => {
       authorizedAt: null,
     })
     vi.mocked(prisma.monthlyClose.findUnique).mockResolvedValue(null)
-    vi.mocked(prisma.shift.findUnique).mockResolvedValue({ openingFund: 100, status: "CERRADO" } as never)
+    const shiftCreatedAt = new Date("2026-12-11T08:00:00Z")
+    vi.mocked(prisma.shift.findUnique).mockResolvedValue({ openingFund: 100, closingFund: 54, createdAt: shiftCreatedAt } as never)
     vi.mocked(prisma.expense.aggregate).mockResolvedValue({ _sum: { amount: null } } as never)
     vi.mocked(prisma.currentExpense.aggregate).mockResolvedValue({ _sum: { amount: new Prisma.Decimal(36) } } as never)
 
@@ -635,6 +636,13 @@ describe("payment module rules", () => {
       data: expect.objectContaining({ amount: new Prisma.Decimal(36), authorizerId: null, authorizedAt: null }),
     })
     expect(prisma.shift.update).toHaveBeenCalledWith({ where: { id: "shift-1" }, data: { closingFund: 64 } })
+    expect(prisma.shift.updateMany).toHaveBeenCalledWith({
+      where: { createdAt: { gt: shiftCreatedAt } },
+      data: {
+        openingFund: { increment: new Prisma.Decimal(10) },
+        closingFund: { increment: new Prisma.Decimal(10) },
+      },
+    })
     expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         action: "GASTO_MODIFICADO",
@@ -657,6 +665,7 @@ describe("payment module rules", () => {
     await expect(updateCurrentExpense({ id: "admin-1", role: "ADMIN" }, "gasto-1", { amount: 36 }))
       .rejects.toMatchObject({ code: "EXPENSE_HAS_PAYMENTS" })
     expect(prisma.currentExpense.update).not.toHaveBeenCalled()
+    expect(prisma.shift.updateMany).not.toHaveBeenCalled()
   })
 
   it("validates the amount, date and immutable fields of an expense edit", () => {
