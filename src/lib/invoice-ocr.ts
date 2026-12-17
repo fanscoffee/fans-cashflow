@@ -724,6 +724,8 @@ function parseLacteosLine(line: string) {
 }
 
 const TAX_RATES = [21, 10, 4, 2, 0]
+const VAT_RATE_LABEL = /\b(?:iva|i\.v\.a\.?|vat)\s*[:(]?\s*$/i
+const NON_VAT_RATE_LABEL = /\b(?:descuento|dto|discount|recargo|r\.?e(?:quiv)?|irpf)\b/i
 
 function isTaxSummaryHeader(line: string) {
   const normalizedLine = normalize(line)
@@ -734,9 +736,13 @@ function isTaxSummaryHeader(line: string) {
   return /(?:base\s*(?:imponible|imp)|b\.\s*imp|cuota\s+iva|\btotal\s+(?:iva|impuesto|bases?)|iva\s+base|bases?\b.*(?:iva|i\.v\.a|importe)|vencimientos.*base.*importe|^iva\s*%.*(?:precio|importe)|importe\s*\(sin\s+i\.?v\.?a\.?\)|tipo\s+base)/.test(normalizedLine) && /iva|i\.v\.a|vat|impuesto|vencimientos/.test(normalizedLine)
 }
 
-function taxRate(value: string) {
+function taxRate(value: string, includeOtherVatRates = false) {
   const parsed = Number(value.replace(",", "."))
-  return TAX_RATES.includes(parsed) ? parsed : null
+  return TAX_RATES.includes(parsed) || (includeOtherVatRates && parsed > 0 && parsed <= 100) ? parsed : null
+}
+
+function matchesVatAmounts(base: string, percentage: number, quota: string) {
+  return Number(base) > 0 && Number(quota) > 0 && Math.abs(Number(base) * percentage / 100 - Number(quota)) <= 0.02
 }
 
 function addTaxRow(rows: InvoiceTaxDraft[], type: InvoiceTaxDraft["type"], percentage: number, base: string, quota: string) {
@@ -751,7 +757,7 @@ function addTaxRow(rows: InvoiceTaxDraft[], type: InvoiceTaxDraft["type"], perce
   existing.taxAmount = (Number(existing.taxAmount) + Number(amount(quota).replace("-", ""))).toFixed(2)
 }
 
-function parseTaxRows(lines: string[]) {
+function parseTaxRows(lines: string[], includeOtherVatRates: boolean) {
   const rows: InvoiceTaxDraft[] = []
   const headerIndexes = lines.map((line, index) => isTaxSummaryHeader(line) ? index : -1).filter((index) => index >= 0)
   const addPlainTaxRow = (line: string, maxValues = Number.POSITIVE_INFINITY) => {
@@ -770,7 +776,7 @@ function parseTaxRows(lines: string[]) {
       base = values[1]
       quota = values[values.length - 1]
     }
-    if (Number(base) <= 0 || Number(quota) <= 0 || Math.abs(Number(base) * percentage / 100 - Number(quota)) > 0.02) return
+    if (!matchesVatAmounts(base, percentage, quota)) return
     addTaxRow(rows, "IVA", percentage, base, quota)
   }
 
@@ -778,6 +784,8 @@ function parseTaxRows(lines: string[]) {
     const line = lines[index]
     const normalizedLine = normalize(line)
     const rateMatch = line.match(/(\d+(?:[,.]\d+)?)\s*%/)
+    const rateIndex = rateMatch?.index ?? 0
+    const hasVatRateLabel = includeOtherVatRates && VAT_RATE_LABEL.test(line.slice(0, rateIndex))
     const inTaxBlock = headerIndexes.some((headerIndex) => {
       const header = normalize(lines[headerIndex])
       const window = /tipo\s+importe.*base.*(?:iva|i\.v\.a)/.test(header) ? 32 : 12
@@ -787,14 +795,13 @@ function parseTaxRows(lines: string[]) {
     const isMakroTaxLine = /\b\d+\s*=\s*\d+(?:[,.]\d+)?\s*%/.test(line)
     const isIkeaTaxBlock = headerIndexes.some((headerIndex) => headerIndex < index && index - headerIndex <= 5 && /codigo.*base.*(?:iva|va)/.test(normalize(lines[headerIndex])))
 
-    if (rateMatch && (isTaxLine || inTaxBlock || isMakroTaxLine)) {
+    if (rateMatch && (isTaxLine || inTaxBlock || isMakroTaxLine || hasVatRateLabel)) {
       if (isIkeaTaxBlock) continue
-      const rateIndex = rateMatch.index || 0
       const before = numericValues(line.slice(0, rateIndex).replace(/\b\d+\s*=\s*$/, " "))
       const afterText = line.slice(rateIndex + rateMatch[0].length).split(/\btotal\s+(?:iva|re|bruto|neto|factura|bases?|impuestos?)\b/i)[0]
       const after = numericValues(afterText)
       const isWithholdingTaxLine = /\birpf\b/.test(normalizedLine)
-      const percentage = isWithholdingTaxLine ? Number(rateMatch[1].replace(",", ".")) : taxRate(rateMatch[1])
+      const percentage = isWithholdingTaxLine ? Number(rateMatch[1].replace(",", ".")) : taxRate(rateMatch[1], includeOtherVatRates)
       if (percentage == null) continue
       if (isWithholdingTaxLine) {
         const quota = after[after.length - 1] || before[before.length - 1] || "0"
@@ -818,7 +825,7 @@ function parseTaxRows(lines: string[]) {
       } else if (before.length && /base\s*(?:imponible|imp)/.test(normalizedLine) && after.length) {
         base = before[before.length - 1]
         quota = after[0]
-      } else if (after.length >= 2 && (/\biva\b|\bvat\b|\bimpuesto\b/.test(normalizedLine) || !before.length)) {
+      } else if (after.length >= 2 && (hasVatRateLabel || /\biva\b|\bvat\b|\bimpuesto\b/.test(normalizedLine) || !before.length)) {
         base = after[0]
         quota = after.length >= 3 && after[0] === after[1] ? after[after.length - 1] : after[1]
       } else if (before.length && after.length) {
@@ -828,6 +835,10 @@ function parseTaxRows(lines: string[]) {
         quota = after[after.length - 1]
       }
       if (!before.length && !after.length) continue
+      // Other percentages may be discounts or surcharges unless the VAT label or tax table confirms them.
+      if (!TAX_RATES.includes(percentage) && !hasVatRateLabel) {
+        if (!inTaxBlock || NON_VAT_RATE_LABEL.test(normalizedLine) || !matchesVatAmounts(base, percentage, quota)) continue
+      }
       addTaxRow(rows, "IVA", percentage, base, quota)
       continue
     }
@@ -849,7 +860,7 @@ function parseTaxRows(lines: string[]) {
     for (let rateIndex = headerIndex + 1; rateIndex < Math.min(lines.length, headerIndex + 8); rateIndex += 1) {
       const rateMatch = lines[rateIndex].match(/(\d+(?:[,.]\d+)?)\s*%/)
       if (!rateMatch) continue
-      const percentage = taxRate(rateMatch[1])
+      const percentage = taxRate(rateMatch[1], includeOtherVatRates)
       if (percentage == null) continue
 
       const valuesBeforeRate = lines.slice(headerIndex + 1, rateIndex).flatMap((line) => numericValues(line))
@@ -868,6 +879,9 @@ function parseTaxRows(lines: string[]) {
       const base = baseAppearsAfterRate ? valuesAfterRate[0] || valuesBeforeRate[valuesBeforeRate.length - 1] || "0" : valuesBeforeRate[valuesBeforeRate.length - 1] || "0"
       const quota = percentage === 0 ? "0" : baseAppearsAfterRate ? valuesAfterRate[1] || "0" : valuesAfterRate[0] || "0"
       if (base === "0" && quota === "0") continue
+      if (!TAX_RATES.includes(percentage) && !VAT_RATE_LABEL.test(lines[rateIndex].slice(0, rateMatch.index))) {
+        if (NON_VAT_RATE_LABEL.test(lines[rateIndex]) || !matchesVatAmounts(base, percentage, quota)) continue
+      }
       const existing = rows.find((row) => row.type === "IVA" && row.percentage === percentage.toFixed(2))
       if (!existing) addTaxRow(rows, "IVA", percentage, base, quota)
       else if (Number(existing.taxableBase) === 0 && Number(base) > 0) {
@@ -1010,7 +1024,7 @@ function parseIkeaReceiptLine(lines: string[], index: number) {
   return draft
 }
 
-export function parseInvoiceText(text: string): InvoiceDraft {
+export function parseInvoiceText(text: string, { includeOtherVatRates = false } = {}): InvoiceDraft {
   const draft = emptyInvoiceDraft()
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   const normalized = lines.map(normalize)
@@ -1084,7 +1098,7 @@ export function parseInvoiceText(text: string): InvoiceDraft {
     if (parts.length) draft.issuerBillingAddress = parts.map((p) => p.trim()).join(", ")
   }
 
-  const taxRows = parseTaxRows(lines)
+  const taxRows = parseTaxRows(lines, includeOtherVatRates)
   for (const row of [...parseImplicitProductTaxes(lines), ...parseIkeaTaxRows(lines)]) {
     addTaxRow(taxRows, row.type, Number(row.percentage), row.taxableBase, row.taxAmount)
   }

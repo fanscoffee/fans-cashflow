@@ -98,4 +98,21 @@ describe("AccountingPanel reconciliation navigation", () => {
 
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenLastCalledWith("/api/gestoria/facturas?page=1&pageSize=20&month=11"))
   })
+
+  it("restores the saved custom VAT breakdown when editing a capture", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      total: 1,
+      invoices: [{ ...capture, otherVatTaxes: [{ percentage: 18, taxableBase: 50, taxAmount: 9 }] }],
+    }))
+    render(<AccountingPanel />)
+
+    await screen.findByText("A/42")
+    fireEvent.click(screen.getByRole("button", { name: "Acciones" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Editar" }))
+
+    expect(screen.getByLabelText("Otro IVA (%)")).toHaveValue(18)
+    expect(screen.getByLabelText("Base imponible (€)")).toHaveValue(50)
+    expect(screen.getByLabelText("Cuota IVA (€)")).toHaveValue(9)
+    expect(screen.getByLabelText(/Total factura/)).toHaveValue(71.1)
+  })
 })

@@ -646,6 +646,7 @@ model AccountingInvoice {
   vat4                 Decimal                        @default(0) @db.Decimal(12, 2)
   base2                Decimal                        @default(0) @db.Decimal(12, 2)
   vat2                 Decimal                        @default(0) @db.Decimal(12, 2)
+  otherVatTaxes        Json                           @default("[]")
   totalBase            Decimal                        @default(0) @db.Decimal(12, 2)
   totalVat             Decimal                        @default(0) @db.Decimal(12, 2)
   withholdingTax       Decimal                        @default(0) @db.Decimal(12, 2)
