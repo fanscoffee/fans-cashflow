@@ -12,6 +12,7 @@ import {
   normalizeAccountingInvoiceNumber,
   normalizeAccountingInvoiceReference,
   normalizeAccountingTaxId,
+  readOtherVatTaxes,
 } from "@/lib/accounting-invoices"
 import { toN } from "@/lib/money"
 
@@ -24,7 +25,9 @@ function serializeInvoice(invoice: Record<string, unknown>) {
   const result: Record<string, unknown> = { ...invoice }
   if (invoice.date instanceof Date) result.date = invoice.date.toISOString()
   for (const field of decimalFields) result[field] = toN(invoice[field])
-  const totals = calculateAccountingTotals(result)
+  const otherVatTaxes = readOtherVatTaxes(invoice.otherVatTaxes)
+  result.otherVatTaxes = otherVatTaxes
+  const totals = calculateAccountingTotals({ ...result, otherVatTaxes })
   result.totalBase = totals.totalBase
   result.totalVat = totals.totalVat
   result.invoiceTotal = totals.invoiceTotal

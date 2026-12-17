@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import AccountingInvoiceForm from "../accounting-invoice-form"
 import { emptyAccountingInvoice } from "@/lib/accounting-invoices"
+import { extractDocument } from "@/lib/document-ocr"
+
+vi.mock("@/lib/document-ocr", () => ({ extractDocument: vi.fn() }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -62,6 +65,55 @@ describe("AccountingInvoiceForm", () => {
     expect(screen.getByLabelText("Total base imponible")).toHaveAttribute("readonly")
     expect(screen.getByLabelText("Total cuota IVA")).toHaveAttribute("readonly")
     expect(screen.getByLabelText(/Total factura/)).toHaveAttribute("readonly")
+  })
+
+  it("adds, recalculates and removes optional VAT rows", async () => {
+    const user = userEvent.setup()
+    renderForm({ ...emptyAccountingInvoice(), base21: "100.00", vat21: "21.00" })
+    const addVat = screen.getByRole("button", { name: /Añadir otro IVA/ })
+
+    await user.click(addVat)
+    await user.type(screen.getByLabelText("Otro IVA (%)"), "18")
+    await user.type(screen.getByLabelText("Base imponible (€)"), "13.25")
+    expect(screen.getByLabelText("Cuota IVA (€)")).toHaveValue(2.39)
+
+    await user.click(addVat)
+    await user.type(screen.getAllByLabelText("Otro IVA (%)")[1], "20")
+    await user.type(screen.getAllByLabelText("Base imponible (€)")[1], "50")
+    expect(screen.getAllByLabelText("Cuota IVA (€)")[1]).toHaveValue(10)
+    expect(screen.getByLabelText("Total base imponible")).toHaveValue(163.25)
+    expect(screen.getByLabelText("Total cuota IVA")).toHaveValue(33.39)
+    expect(screen.getByLabelText(/Total factura/)).toHaveValue(196.64)
+
+    await user.click(screen.getByRole("button", { name: "Quitar otro IVA 1" }))
+    expect(screen.getByLabelText("Otro IVA (%)")).toHaveValue(20)
+    expect(screen.getByLabelText(/Total factura/)).toHaveValue(181)
+  })
+
+  it("prefills identified VAT rates from OCR and recalculates a custom VAT when its rate changes", async () => {
+    vi.mocked(extractDocument).mockResolvedValue([
+      "Fecha de factura: 17/12/2026",
+      "Base imponible % IVA Cuota IVA",
+      "Descuento 18% 50,00 € 9,00 €",
+      "IVA 21% sobre 100,00 € 21,00 €",
+      "IVA 20% sobre 50,00 € 10,01 €",
+      "Total factura 181,01 €",
+    ].join("\n"))
+    const user = userEvent.setup()
+    const { container } = renderForm()
+
+    await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["factura"], "factura.pdf", { type: "application/pdf" }))
+    await screen.findByText("Documento leído")
+    expect(screen.getByLabelText("IVA 21%")).toHaveValue(21)
+    expect(screen.getByLabelText("Otro IVA (%)")).toHaveValue(20)
+    expect(screen.getByLabelText("Base imponible (€)")).toHaveValue(50)
+    expect(screen.getByLabelText("Cuota IVA (€)")).toHaveValue(10.01)
+
+    const rate = screen.getByLabelText("Otro IVA (%)")
+    await user.clear(rate)
+    await user.type(rate, "18")
+    expect(screen.getByLabelText("Cuota IVA (€)")).toHaveValue(9)
+    expect(screen.getByLabelText(/Total factura/)).toHaveValue(180)
   })
 
   it("recalculates totals when an existing invoice is opened", () => {

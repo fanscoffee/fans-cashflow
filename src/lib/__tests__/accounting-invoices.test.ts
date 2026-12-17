@@ -47,6 +47,14 @@ describe("accounting-invoices", () => {
     expect(result.totalBase).toBe("50.00")
   })
 
+  it("keeps a taxable OCR base available for manual entry when the rate is missing", () => {
+    const draft = { ...emptyInvoiceDraft(), netTotal: "100", totalVat: "18", totalAmount: "118" }
+    expect(invoiceDraftToAccounting(draft, "")).toMatchObject({
+      exemptBase: "0.00",
+      otherVatTaxes: [{ percentage: "", taxableBase: "100.00", taxAmount: "18.00" }],
+    })
+  })
+
   it("keeps the supplier empty when OCR did not identify one", () => {
     const draft = emptyInvoiceDraft()
     draft.issuerLegalName = "  "

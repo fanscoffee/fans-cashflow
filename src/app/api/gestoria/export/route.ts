@@ -53,6 +53,7 @@ export const GET = withAuth(async (request, session) => {
         vat4: true,
         base2: true,
         vat2: true,
+        otherVatTaxes: true,
         totalBase: true,
         totalVat: true,
         withholdingTax: true,

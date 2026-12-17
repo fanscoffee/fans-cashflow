@@ -88,6 +88,26 @@ describe("accounting reconciliation", () => {
     expect(draft.taxes).toEqual([{ type: "IVA", percentage: 21, taxableBase: 10, taxAmount: 2.1 }])
   })
 
+  it("uses a single custom VAT rate for operational lines without a catalog rate", () => {
+    const draft = buildOperationalInvoiceDraft({
+      capture: {
+        ...capture,
+        base21: 0,
+        vat21: 0,
+        otherVatTaxes: [{ percentage: 20, taxableBase: 10, taxAmount: 2 }],
+        totalVat: 2,
+        invoiceTotal: 12,
+      },
+      supplier,
+      receipts: [{ ...receipt, lines: [{ ...receipt.lines[0], product: { ...receipt.lines[0].product!, purchaseVatPercentage: null } }] }],
+      entity: "BAKERY",
+      includeTransport: true,
+    })
+    expect(draft.lines[0]).toMatchObject({ taxableBase: 10, vatRate: 20, vatAmount: 2, lineTotal: 12 })
+    expect(draft.taxes).toEqual([{ type: "IVA", percentage: 20, taxableBase: 10, taxAmount: 2 }])
+    expect(draft.alerts).toEqual([])
+  })
+
   it("marks a draft as ISSUE when the selected receptions do not match the capture", () => {
     const draft = buildOperationalInvoiceDraft({
       capture: { ...capture, totalBase: 12, invoiceTotal: 14.52 },

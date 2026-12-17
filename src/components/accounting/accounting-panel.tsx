@@ -9,6 +9,7 @@ import AccountingInvoiceActions from "./accounting-invoice-actions";
 import {
   withCalculatedAccountingTotals,
   type AccountingInvoiceFormData,
+  type AccountingVatTax,
 } from "@/lib/accounting-invoices";
 import {
   AccountingReconciliationStatus,
@@ -38,6 +39,7 @@ interface AccountingInvoice {
   vat4: number | string;
   base2: number | string;
   vat2: number | string;
+  otherVatTaxes?: AccountingVatTax[];
   totalBase: number | string;
   totalVat: number | string;
   withholdingTax: number | string;
@@ -88,6 +90,11 @@ function toFormValues(invoice: AccountingInvoice): AccountingInvoiceFormData {
     vat4: number(invoice.vat4),
     base2: number(invoice.base2),
     vat2: number(invoice.vat2),
+    otherVatTaxes: (invoice.otherVatTaxes ?? []).map((tax) => ({
+      percentage: String(tax.percentage),
+      taxableBase: number(tax.taxableBase),
+      taxAmount: number(tax.taxAmount),
+    })),
     totalBase: number(invoice.totalBase),
     totalVat: number(invoice.totalVat),
     withholdingTax: number(invoice.withholdingTax),

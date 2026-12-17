@@ -166,9 +166,10 @@ const layouts = [
 
 describe("parseInvoiceText real invoice layouts", () => {
   it.each(layouts)("parses $name", ({ text: source, expected }) => {
-    const draft = parseInvoiceText(source)
+    const draft = parseInvoiceText(source, { includeOtherVatRates: true })
     const form = invoiceDraftToAccounting(draft, source)
 
+    expect(draft.taxes).toEqual(parseInvoiceText(source).taxes)
     expect([draft.series, draft.number].filter(Boolean).join("/")).toBe(expected.invoice)
     expect(draft.issueDate).toBe(expected.date)
     expect(draft.issuerTaxId).toBe(expected.taxId)

@@ -12,6 +12,27 @@ function normalizeMoneyInput(value: unknown) {
 const money = z.preprocess(normalizeMoneyInput, z.coerce.number().finite().nonnegative())
 const requiredMoney = z.preprocess((value) => typeof value === "string" && !value.trim() ? undefined : normalizeMoneyInput(value), z.coerce.number().finite().nonnegative())
 
+const otherVatTaxSchema = z.object({
+  percentage: z.preprocess(normalizeMoneyInput, z.coerce.number()
+    .min(0.01, "El porcentaje de IVA debe estar entre 0,01 y 100")
+    .max(100, "El porcentaje de IVA debe estar entre 0,01 y 100")
+    .multipleOf(0.01, "El porcentaje de IVA admite hasta dos decimales")),
+  taxableBase: requiredMoney,
+  taxAmount: money.optional(),
+})
+const storedOtherVatTaxes = z.array(otherVatTaxSchema.required({ taxAmount: true }))
+
+export type AccountingVatTax<T = number> = {
+  percentage: T
+  taxableBase: T
+  taxAmount: T
+}
+
+export function readOtherVatTaxes(value: unknown): AccountingVatTax[] {
+  const parsed = storedOtherVatTaxes.safeParse(value)
+  return parsed.success ? parsed.data : []
+}
+
 function isValidDateOnly(value: string) {
   const [year, month, day] = value.split("-").map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
@@ -35,6 +56,7 @@ export const accountingInvoiceSchema = z.object({
   vat4: money,
   base2: money,
   vat2: money,
+  otherVatTaxes: z.array(otherVatTaxSchema).default([]),
   totalBase: money,
   totalVat: money,
   withholdingTax: money,
@@ -58,7 +80,19 @@ export const accountingInvoiceSchema = z.object({
     }
     return parsed
   }),
-})
+}).transform((invoice) => ({
+  ...invoice,
+  otherVatTaxes: invoice.otherVatTaxes.map(({ percentage, taxableBase, taxAmount }) => {
+    const base = roundMoney(taxableBase)
+    return {
+      percentage,
+      taxableBase: base,
+      taxAmount: invoice.source === "OCR" && taxAmount !== undefined
+        ? roundMoney(taxAmount)
+        : calculateVat(base, percentage),
+    }
+  }),
+}))
 
 export type AccountingInvoiceInput = z.infer<typeof accountingInvoiceSchema>
 
@@ -83,6 +117,7 @@ export interface AccountingInvoiceFormData {
   vat4: string
   base2: string
   vat2: string
+  otherVatTaxes: AccountingVatTax<string>[]
   totalBase: string
   totalVat: string
   withholdingTax: string
@@ -104,6 +139,7 @@ export type AccountingAmountInput = {
   vat4?: unknown
   base2?: unknown
   vat2?: unknown
+  otherVatTaxes?: AccountingVatTax<number | string>[]
   withholdingTax?: unknown
 }
 
@@ -117,22 +153,30 @@ function roundMoney(value: number) {
 }
 
 export function calculateVat(base: unknown, rate: number) {
-  return roundMoney(amountValue(base) * rate / 100)
+  const cents = Math.round(amountValue(base) * 100)
+  const basisPoints = Math.round(rate * 100)
+  // Split the multiplication to round half cents exactly, even for large bases.
+  const whole = Math.trunc(cents / 10_000) * basisPoints
+  const remainder = Math.round((cents % 10_000) * basisPoints / 10_000)
+  return (whole + remainder) / 100
 }
 
 export function calculateAccountingTotals(input: AccountingAmountInput) {
+  const otherVatTaxes = input.otherVatTaxes ?? []
   const totalBase = roundMoney(
     amountValue(input.exemptBase) +
     amountValue(input.base21) +
     amountValue(input.base10) +
     amountValue(input.base4) +
-    amountValue(input.base2)
+    amountValue(input.base2) +
+    otherVatTaxes.reduce((sum, tax) => sum + amountValue(tax.taxableBase), 0)
   )
   const totalVat = roundMoney(
     amountValue(input.vat21) +
     amountValue(input.vat10) +
     amountValue(input.vat4) +
-    amountValue(input.vat2)
+    amountValue(input.vat2) +
+    otherVatTaxes.reduce((sum, tax) => sum + amountValue(tax.taxAmount), 0)
   )
   const invoiceTotal = roundMoney(totalBase + totalVat - amountValue(input.withholdingTax))
   return { totalBase, totalVat, invoiceTotal }
@@ -168,6 +212,7 @@ export function emptyAccountingInvoice(): AccountingInvoiceFormData {
     vat4: "0.00",
     base2: "0.00",
     vat2: "0.00",
+    otherVatTaxes: [],
     totalBase: "0.00",
     totalVat: "0.00",
     withholdingTax: "0.00",
@@ -182,6 +227,7 @@ export function emptyAccountingInvoice(): AccountingInvoiceFormData {
 
 export function invoiceDraftToAccounting(draft: InvoiceDraft, ocrText: string): AccountingInvoiceFormData {
   const form = emptyAccountingInvoice()
+  const otherVatTaxes: AccountingVatTax<string>[] = []
   const taxes = {
     exemptBase: 0,
     base21: 0,
@@ -203,18 +249,31 @@ export function invoiceDraftToAccounting(draft: InvoiceDraft, ocrText: string): 
       taxes.withholdingTax += quota
     } else if (tax.type === "IVA") {
       if (percentage === 21) { taxes.base21 += base; taxes.vat21 += quota }
-      if (percentage === 10) { taxes.base10 += base; taxes.vat10 += quota }
-      if (percentage === 4) { taxes.base4 += base; taxes.vat4 += quota }
-      if (percentage === 2) { taxes.base2 += base; taxes.vat2 += quota }
-      if (percentage === 0) taxes.exemptBase += base
+      else if (percentage === 10) { taxes.base10 += base; taxes.vat10 += quota }
+      else if (percentage === 4) { taxes.base4 += base; taxes.vat4 += quota }
+      else if (percentage === 2) { taxes.base2 += base; taxes.vat2 += quota }
+      else if (percentage === 0) taxes.exemptBase += base
+      else if (percentage > 0 && percentage <= 100 && (base > 0 || quota > 0)) {
+        otherVatTaxes.push({
+          percentage: String(percentage),
+          taxableBase: textMoney(base),
+          taxAmount: textMoney(quota || calculateVat(base, percentage)),
+        })
+      }
     }
   }
 
-  const totalBase = toN(draft.netTotal) || taxes.base21 + taxes.base10 + taxes.base4 + taxes.base2 + taxes.exemptBase
-  const totalVat = toN(draft.totalVat) || taxes.vat21 + taxes.vat10 + taxes.vat4 + taxes.vat2
+  const calculatedTotals = calculateAccountingTotals({ ...taxes, otherVatTaxes })
+  const totalBase = toN(draft.netTotal) || calculatedTotals.totalBase
+  const totalVat = toN(draft.totalVat) || calculatedTotals.totalVat
   const withholdingTax = toN(draft.withholdingTotal) || taxes.withholdingTax
+  const invoiceTotal = toN(draft.totalAmount)
   const hasTaxRows = draft.taxes.length > 0
-  const exemptBase = taxes.exemptBase || (!hasTaxRows ? totalBase : 0)
+  const needsVatRate = !hasTaxRows && totalBase > 0 && (totalVat > 0 || invoiceTotal - totalBase + withholdingTax > 0.02)
+  if (needsVatRate) {
+    otherVatTaxes.push({ percentage: "", taxableBase: textMoney(totalBase), taxAmount: textMoney(totalVat) })
+  }
+  const exemptBase = taxes.exemptBase || (!hasTaxRows && !needsVatRate ? totalBase : 0)
 
   return {
     ...form,
@@ -232,10 +291,11 @@ export function invoiceDraftToAccounting(draft: InvoiceDraft, ocrText: string): 
     vat4: textMoney(taxes.vat4),
     base2: textMoney(taxes.base2),
     vat2: textMoney(taxes.vat2),
+    otherVatTaxes,
     totalBase: textMoney(totalBase),
     totalVat: textMoney(totalVat),
     withholdingTax: textMoney(withholdingTax),
-    invoiceTotal: toN(draft.totalAmount) > 0 ? textMoney(draft.totalAmount) : "",
+    invoiceTotal: invoiceTotal > 0 ? textMoney(invoiceTotal) : "",
     paymentMethod: draft.paymentMethod,
     ocrText,
     source: "OCR",
@@ -280,6 +340,7 @@ export function accountingDbData(input: AccountingInvoiceInput, createdById: str
     vat4: input.vat4,
     base2: input.base2,
     vat2: input.vat2,
+    otherVatTaxes: input.otherVatTaxes,
     totalBase: totals.totalBase,
     totalVat: totals.totalVat,
     withholdingTax: input.withholdingTax,
