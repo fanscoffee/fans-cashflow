@@ -4,6 +4,7 @@ import { buildInvoiceAlerts, invoiceSchema, normalizeTaxId, type InvoiceInput } 
 import { toN } from "@/lib/money"
 import { InvoiceWorkflowStatus, PaymentDocumentType, paymentEntitySchema, type DatabasePaymentEntity } from "@/lib/database-enums"
 import { GENERIC_RECEIPT_UNIT } from "@/lib/reception-input"
+import { calculateVat, readOtherVatTaxes } from "@/lib/accounting-invoices"
 
 export const reconciliationLinkSchema = z.object({
   receiptIds: z.array(z.string().trim().min(1)).min(1, "Selecciona al menos un albarán").max(500),
@@ -42,6 +43,7 @@ export type AccountingCaptureForReconciliation = {
   vat4: unknown
   base2: unknown
   vat2: unknown
+  otherVatTaxes?: unknown
   totalBase: unknown
   totalVat: unknown
   withholdingTax: unknown
@@ -211,6 +213,11 @@ function vatBuckets(capture: AccountingCaptureForReconciliation) {
     { percentage: 4, base: toN(capture.base4), tax: toN(capture.vat4) },
     { percentage: 2, base: toN(capture.base2), tax: toN(capture.vat2) },
     { percentage: 0, base: toN(capture.exemptBase), tax: 0 },
+    ...readOtherVatTaxes(capture.otherVatTaxes).map(({ percentage, taxableBase, taxAmount }) => ({
+      percentage,
+      base: taxableBase,
+      tax: taxAmount,
+    })),
   ].filter((bucket) => bucket.base > 0 || bucket.tax > 0)
 }
 
@@ -227,8 +234,8 @@ export function buildInvoiceTaxes(capture: AccountingCaptureForReconciliation) {
 }
 
 function singleVatRate(capture: AccountingCaptureForReconciliation) {
-  const buckets = vatBuckets(capture).filter((bucket) => bucket.percentage > 0 && bucket.base > 0)
-  return buckets.length === 1 ? buckets[0].percentage : null
+  const rates = new Set(vatBuckets(capture).filter((bucket) => bucket.percentage > 0 && bucket.base > 0).map((bucket) => bucket.percentage))
+  return rates.size === 1 ? [...rates][0] : null
 }
 
 export type OperationalInvoiceLineData = {
@@ -311,7 +318,9 @@ export function buildOperationalInvoiceLines(
     const priceBase = product.productId ? taxableBase : product.taxableBase
     const unitPrice = quantity > 0 ? round(priceBase / quantity, 4) : 0
     const vatRate = product.purchaseVatPercentage ?? fallbackVatRate
-    const vatAmount = vatRate == null ? 0 : round(taxableBase * vatRate / 100)
+    const vatAmount = product.purchaseVatPercentage == null
+      ? calculateVat(taxableBase, fallbackVatRate ?? 0)
+      : round(taxableBase * product.purchaseVatPercentage / 100)
     return {
       productId: product.productId,
       lineType: product.productId ? "PRODUCTO" : "PRODUCTO_GENERICO",

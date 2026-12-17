@@ -76,7 +76,7 @@ describe("accounting-export", () => {
     expect(styles).toContain('formatCode="#,##0.00"')
   })
 
-  it("maps standalone accounting captures to the same worksheet layout", () => {
+  it("includes custom VAT in the worksheet for standalone accounting captures", async () => {
     const rows = buildCapturedAccountingRows([{
       date: new Date("2026-07-15T00:00:00.000Z"),
       invoiceNumber: "CAP-1",
@@ -92,14 +92,19 @@ describe("accounting-export", () => {
       vat4: 0,
       base2: 0,
       vat2: 0,
-      totalBase: 100,
-      totalVat: 21,
+      otherVatTaxes: [{ percentage: 20, taxableBase: 50, taxAmount: 10 }],
+      totalBase: 150,
+      totalVat: 31,
       withholdingTax: 0,
-      invoiceTotal: 121,
+      invoiceTotal: 181,
       paymentMethod: "BANCO",
       entity: "COFFEE_SHOP",
     }])
-    expect(rows[0]).toMatchObject({ number: 1, invoiceNumber: "CAP-1", supplier: "Proveedor independiente", entity: "COFFEE_SHOP", base21: 100, vat21: 21, invoiceTotal: 121, origin: "CAPTURA GESTORÍA SIN VÍNCULO" })
+    expect(rows[0]).toMatchObject({ number: 1, invoiceNumber: "CAP-1", supplier: "Proveedor independiente", entity: "COFFEE_SHOP", base21: 100, vat21: 21, invoiceTotal: 181, origin: "CAPTURA GESTORÍA SIN VÍNCULO" })
+    const [header, first, totals] = await readSheet(await buildAccountingWorkbook(rows), "Gastos y Compras Fans")
+    expect(header[22]).toBe("OTROS TIPOS DE IVA")
+    expect(first[22]).toBe("20%: base 50,00 €, cuota 10,00 €")
+    expect(totals.slice(16, 20)).toEqual([150, 31, 0, 181])
   })
 
   it("marks an operational row as combined when it has a Gestoría capture", () => {

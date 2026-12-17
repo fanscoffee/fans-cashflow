@@ -153,6 +153,24 @@ describe("GET/POST /api/gestoria/facturas", () => {
     expect(prisma.accountingInvoice.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ totalBase: 100, totalVat: 21, invoiceTotal: 121 }) }))
   })
 
+  it("stores manual VAT rates and recalculates their amounts in the response", async () => {
+    const otherVatTaxes = [{ percentage: 18.5, taxableBase: 45, taxAmount: 8.33 }]
+    vi.mocked(prisma.accountingInvoice.create).mockResolvedValue({ ...storedInvoice, otherVatTaxes } as never)
+    const response = await POST(request("http://localhost/api/gestoria/facturas", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(validBody({
+        source: "MANUAL",
+        otherVatTaxes: [{ percentage: "18,50", taxableBase: "45,00", taxAmount: "999" }],
+      })),
+    }))
+
+    expect(response.status).toBe(201)
+    const amounts = { otherVatTaxes, totalBase: 145, totalVat: 29.33, invoiceTotal: 174.33 }
+    expect(prisma.accountingInvoice.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining(amounts) }))
+    await expect(response.json()).resolves.toMatchObject({ invoice: amounts })
+  })
+
   it("rejects captures missing required fields", async () => {
     const response = await POST(request("http://localhost/api/gestoria/facturas", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validBody({ date: "", supplierOrCreditor: "", invoiceTotal: "" })) }))
     expect(response.status).toBe(400)

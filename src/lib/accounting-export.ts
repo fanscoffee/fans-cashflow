@@ -1,6 +1,7 @@
 import writeXlsxFile, { type CellObject, type SheetData } from "write-excel-file/node"
 import { getCellAddress, getOrderOfSiblings, getSelfClosingTagMarkup, insertElementMarkupAccordingToOrderOfSiblings } from "write-excel-file/utility"
 import { toN } from "@/lib/money"
+import { readOtherVatTaxes, type AccountingVatTax } from "@/lib/accounting-invoices"
 
 export const ACCOUNTING_SHEET_NAME = "Gastos y Compras Fans"
 
@@ -103,6 +104,7 @@ export type AccountingCapturedSource = {
   vat4: NumericValue
   base2: NumericValue
   vat2: NumericValue
+  otherVatTaxes?: unknown
   totalBase: NumericValue
   totalVat: NumericValue
   withholdingTax: NumericValue
@@ -128,6 +130,7 @@ export type AccountingExportRow = {
   vat4: number
   base2: number
   vat2: number
+  otherVatTaxes?: AccountingVatTax[]
   totalBase: number
   totalVat: number
   withholdingTax: number
@@ -232,6 +235,9 @@ function addTax(row: AccountingExportRow, tax: TaxSource) {
     row.vat2 += quota
   } else if (percentage === 0) {
     row.exemptBase += base
+  } else {
+    row.otherVatTaxes ??= []
+    row.otherVatTaxes.push({ percentage, taxableBase: base, taxAmount: quota })
   }
 }
 
@@ -344,6 +350,7 @@ function capturedRow(invoice: AccountingCapturedSource): AccountingExportRow {
     vat4: money(invoice.vat4),
     base2: money(invoice.base2),
     vat2: money(invoice.vat2),
+    otherVatTaxes: readOtherVatTaxes(invoice.otherVatTaxes),
     totalBase: money(invoice.totalBase),
     totalVat: money(invoice.totalVat),
     withholdingTax: money(invoice.withholdingTax),
@@ -427,10 +434,13 @@ function totalValues(rows: AccountingExportRow[]) {
 }
 
 export async function buildAccountingWorkbook(rows: AccountingExportRow[]) {
-  const widths = [8, 13, 18, 36, 16, 16, 18, ...Array.from({ length: 9 }, () => 17), 20, 19, 14, 18, 18, 30]
+  const hasOtherVat = rows.some((row) => row.otherVatTaxes?.length)
+  const headers = hasOtherVat ? [...ACCOUNTING_HEADERS, "OTROS TIPOS DE IVA"] : ACCOUNTING_HEADERS
+  const widths = [8, 13, 18, 36, 16, 16, 18, ...Array.from({ length: 9 }, () => 17), 20, 19, 14, 18, 18, 30, ...(hasOtherVat ? [42] : [])]
   const columns = widths.map((width) => ({ width }))
   const moneyFormat = "#,##0.00"
-  const header = ACCOUNTING_HEADERS.map((value): CellObject => ({
+  const displayMoney = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const header = headers.map((value): CellObject => ({
     value,
     height: 34,
     fontWeight: "bold",
@@ -442,14 +452,25 @@ export async function buildAccountingWorkbook(rows: AccountingExportRow[]) {
     bottomBorderStyle: "thin",
     bottomBorderColor: "#163A5C",
   }))
-  const entries = rows.map((row, index) => rowValues(row).map((value, column): CellObject => ({
-    value,
-    alignVertical: "center",
-    wrap: column >= 3 && column <= 6,
-    backgroundColor: index % 2 === 1 ? "#F3F6F9" : undefined,
-    format: column >= 7 && column <= 19 ? moneyFormat : undefined,
-  })))
-  const totals = totalValues(rows).map((value): CellObject => ({
+  const entries = rows.map((row, index) => {
+    const values = rowValues(row)
+    if (hasOtherVat) {
+      const breakdown = row.otherVatTaxes?.map(({ percentage, taxableBase, taxAmount }) =>
+        `${String(percentage).replace(".", ",")}%: base ${displayMoney.format(taxableBase)} €, cuota ${displayMoney.format(taxAmount)} €`
+      )
+      values.push(breakdown?.join("\n") || "")
+    }
+    return values.map((value, column): CellObject => ({
+      value,
+      alignVertical: "center",
+      wrap: (column >= 3 && column <= 6) || column === ACCOUNTING_HEADERS.length,
+      backgroundColor: index % 2 === 1 ? "#F3F6F9" : undefined,
+      format: column >= 7 && column <= 19 ? moneyFormat : undefined,
+    }))
+  })
+  const totalRowValues = totalValues(rows)
+  if (hasOtherVat) totalRowValues.push(null)
+  const totals = totalRowValues.map((value): CellObject => ({
     value: value ?? undefined,
     fontWeight: "bold",
     backgroundColor: "#D9EAF7",
@@ -462,7 +483,7 @@ export async function buildAccountingWorkbook(rows: AccountingExportRow[]) {
   const sheetFile = "xl/worksheets/sheet{id}.xml"
   const worksheetOrder = getOrderOfSiblings(sheetFile, "worksheet") ?? []
   // Preserve the filter (excluding totals) and the one-page-wide print layout.
-  const filterRange = `A1:${getCellAddress(rows.length, ACCOUNTING_HEADERS.length - 1)}`
+  const filterRange = `A1:${getCellAddress(rows.length, headers.length - 1)}`
   const buffer = await writeXlsxFile(data, {
     sheet: ACCOUNTING_SHEET_NAME,
     columns,

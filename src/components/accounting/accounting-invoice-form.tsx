@@ -10,6 +10,7 @@ import {
   invoiceDraftToAccounting,
   withCalculatedAccountingTotals,
   type AccountingInvoiceFormData,
+  type AccountingVatTax,
 } from "@/lib/accounting-invoices"
 import { PaymentDocumentType, PaymentEntity, type DatabasePaymentEntity } from "@/lib/database-enums"
 
@@ -18,8 +19,8 @@ function numberValue(value: string) {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-function Input({ id, label, value, onChange, type = "text", required = false, error = false, readOnly = false }: { id?: string; label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean; error?: boolean; readOnly?: boolean }) {
-  return <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span><input id={id} type={type} min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined} value={value} onChange={(event) => onChange(event.target.value)} readOnly={readOnly} className={`w-full rounded-md border px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-1 ${error ? "border-red-500 bg-red-50 focus:border-red-500 focus:ring-red-500" : readOnly ? "border-gray-300 bg-gray-50 focus:border-gray-300 focus:ring-gray-300" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`} aria-invalid={error || undefined} aria-readonly={readOnly || undefined} /></label>
+function Input({ id, label, value, onChange, type = "text", required = false, error = false, readOnly = false, min = 0, max }: { id?: string; label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean; error?: boolean; readOnly?: boolean; min?: number; max?: number }) {
+  return <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span><input id={id} type={type} min={type === "number" ? min : undefined} max={max} step={type === "number" ? "0.01" : undefined} value={value} onChange={(event) => onChange(event.target.value)} readOnly={readOnly} className={`w-full rounded-md border px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-1 ${error ? "border-red-500 bg-red-50 focus:border-red-500 focus:ring-red-500" : readOnly ? "border-gray-300 bg-gray-50 focus:border-gray-300 focus:ring-gray-300" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`} aria-invalid={error || undefined} aria-readonly={readOnly || undefined} /></label>
 }
 
 interface SupplierOption {
@@ -57,6 +58,20 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
       const next = { ...current, [tax.base]: value }
       if (current.source === "MANUAL") next[tax.vat] = calculateVat(value, Number(tax.rate)).toFixed(2)
       return withCalculatedAccountingTotals(next)
+    })
+  }
+
+  function updateOtherVatTax(index: number, field: keyof AccountingVatTax<string>, value: string) {
+    setData((current) => {
+      const otherVatTaxes = current.otherVatTaxes.map((tax, taxIndex) => {
+        if (taxIndex !== index) return tax
+        const next = { ...tax, [field]: value }
+        if (field !== "taxAmount") {
+          next.taxAmount = calculateVat(next.taxableBase, numberValue(next.percentage)).toFixed(2)
+        }
+        return next
+      })
+      return withCalculatedAccountingTotals({ ...current, otherVatTaxes })
     })
   }
 
@@ -117,7 +132,8 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
     try {
       const text = await extractDocument(file, setOcrStatus, "spa+eng")
       if (!text.trim()) throw new Error("El documento no contiene texto legible")
-      setData(withCalculatedAccountingTotals(invoiceDraftToAccounting(parseInvoiceText(text), text)))
+      const draft = parseInvoiceText(text, { includeOtherVatRates: true })
+      setData(withCalculatedAccountingTotals(invoiceDraftToAccounting(draft, text)))
       setDocumentRead(true)
       setOcrStatus("Documento leído. Revisa los datos antes de guardar.")
     } catch {
@@ -152,7 +168,12 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
 
   const missingDate = !data.date
   const missingTotal = data.invoiceTotal.trim() === ""
-  const missing = [missingDate ? "Fecha" : "", missingTotal ? "Total factura" : ""].filter(Boolean)
+  const missingOtherVat = data.otherVatTaxes.some((tax) => !tax.percentage || !tax.taxableBase)
+  const missing = [
+    missingDate ? "Fecha" : "",
+    missingTotal ? "Total factura" : "",
+    missingOtherVat ? "Porcentaje y base de otros tipos de IVA" : "",
+  ].filter(Boolean)
   const warnings = buildAccountingAmountWarnings({
     exemptBase: numberValue(data.exemptBase),
     base21: numberValue(data.base21),
@@ -218,6 +239,21 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Input label="Base exenta / 0%" type="number" value={data.exemptBase} onChange={(value) => update("exemptBase", value)} />
         {TAX_FIELDS.map((tax) => <div key={tax.rate} className="grid grid-cols-2 gap-2 rounded-md border border-gray-200 p-2"><Input label={`Base ${tax.rate}%`} type="number" value={data[tax.base]} onChange={(value) => updateTaxBase(tax, value)} /><Input label={`IVA ${tax.rate}%`} type="number" value={data[tax.vat]} onChange={(value) => update(tax.vat, value)} readOnly={data.source === "MANUAL"} /></div>)}
+      </div>
+      <div className="mt-3 space-y-2">
+        {data.otherVatTaxes.map((tax, index) => (
+          <div key={index} className="grid grid-cols-1 gap-2 rounded-md border border-gray-200 p-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <Input label="Otro IVA (%)" type="number" min={0.01} max={100} value={tax.percentage} onChange={(value) => updateOtherVatTax(index, "percentage", value)} error={submitted && !tax.percentage} />
+            <Input label="Base imponible (€)" type="number" value={tax.taxableBase} onChange={(value) => updateOtherVatTax(index, "taxableBase", value)} error={submitted && !tax.taxableBase} />
+            <Input label="Cuota IVA (€)" type="number" value={tax.taxAmount} onChange={(value) => updateOtherVatTax(index, "taxAmount", value)} readOnly={data.source === "MANUAL"} />
+            <button type="button" className="self-end px-2 py-2 text-xs text-red-600" aria-label={`Quitar otro IVA ${index + 1}`} onClick={() => update("otherVatTaxes", data.otherVatTaxes.filter((_, taxIndex) => taxIndex !== index))}>
+              Quitar
+            </button>
+          </div>
+        ))}
+        <button type="button" className="rounded-md border px-3 py-2 text-xs text-gray-700 hover:bg-gray-50" onClick={() => update("otherVatTaxes", [...data.otherVatTaxes, { percentage: "", taxableBase: "", taxAmount: "0.00" }])}>
+          + Añadir otro IVA
+        </button>
       </div>
     </section>
 
