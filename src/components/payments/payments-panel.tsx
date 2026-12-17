@@ -191,7 +191,7 @@ export default function PaymentsPanel() {
     } finally { setSaving(false) }
   }
 
-  if (loading && !dashboard) return <div className="rounded-lg border bg-white p-6 text-sm text-gray-500">Cargando módulo de pagos...</div>
+  if (loading && !dashboard) return <div className="ui-panel text-sm text-gray-500">Cargando módulo de pagos...</div>
 
   return (
     <div className="payments-panel min-w-0 space-y-6">
@@ -200,29 +200,97 @@ export default function PaymentsPanel() {
           <p className="text-sm text-gray-500">Salidas documentadas, autorizadas y conciliables</p>
           <p className="text-xs text-gray-400">Los umbrales se administran como parámetros, no desde el navegador.</p>
         </div>
-        <label className="flex items-center justify-between gap-2 text-sm text-gray-600 sm:block">Entidad <select value={entity} onChange={(event) => setEntity(event.target.value as Entity)} className="rounded-md border px-3 py-2 text-sm text-gray-900 sm:ml-2"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
+        <label className="flex items-center justify-between gap-2 text-sm text-gray-600">
+          Entidad
+          <select value={entity} onChange={(event) => setEntity(event.target.value as Entity)}>
+            <option value={PaymentEntity.BAKERY}>Obrador</option>
+            <option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option>
+          </select>
+        </label>
       </div>
 
-      {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-      {success && <div role="status" className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">{success}</div>}
+      {error && <div role="alert" className="ui-notice ui-notice-error">{error}</div>}
+      {success && <div role="status" className="ui-notice ui-notice-success">{success}</div>}
 
-      {(!config || config.accounts.length === 0 || config.paymentMethods.length === 0) && <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>Configuración pendiente.</strong> Antes del primer pago debe existir al menos una cuenta de fondos activa y un medio de pago. Los endpoints de configuración están disponibles para administración.</div>}
+      {(!config || config.accounts.length === 0 || config.paymentMethods.length === 0) && <div className="ui-notice ui-notice-warning"><strong>Configuración pendiente.</strong> Antes del primer pago debe existir al menos una cuenta de fondos activa y un medio de pago. Los endpoints de configuración están disponibles para administración.</div>}
 
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-gray-500">Facturas pagables</p><p className="mt-1 text-2xl font-semibold text-gray-900">{invoiceDocuments.length}</p></div>
-        <div className="rounded-lg border bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-gray-500">Gastos autorizados</p><p className="mt-1 text-2xl font-semibold text-gray-900">{expenseDocuments.length}</p></div>
-        <div className="rounded-lg border bg-white p-4 shadow-sm"><p className="text-xs uppercase tracking-wide text-gray-500">Pagos recientes</p><p className="mt-1 text-2xl font-semibold text-gray-900">{dashboard?.payments.length || 0}</p></div>
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="ui-card p-4"><p className="text-sm text-gray-600">Facturas pagables</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{invoiceDocuments.length}</p></div>
+        <div className="ui-card p-4"><p className="text-sm text-gray-600">Gastos autorizados</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{expenseDocuments.length}</p></div>
+        <div className="ui-card p-4"><p className="text-sm text-gray-600">Pagos recientes</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{dashboard?.payments.length || 0}</p></div>
       </section>
 
-      <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
-        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><h2 className="text-lg font-semibold text-gray-900">Documentos pagables</h2><p className="text-xs text-gray-500">Solo aparecen documentos conformados o gastos autorizados.</p></div><span className="shrink-0 text-xs text-gray-500">{invoiceDocuments.length + expenseDocuments.length} pendientes</span></div>
-        <div className="overflow-x-auto [scrollbar-width:thin]"><table className="w-full min-w-[560px] text-left text-sm"><thead className="border-b text-xs uppercase tracking-wide text-gray-700"><tr><th className="px-2 py-2">Tipo</th><th className="px-2 py-2">Documento</th><th className="px-2 py-2">Acreedor</th><th className="px-2 py-2 text-right">Pendiente</th><th className="px-2 py-2">Acción</th></tr></thead><tbody className="divide-y">{[...invoiceDocuments, ...expenseDocuments].map((document) => <tr key={`${document.destinationType}-${document.id}`}><td className="px-2 py-3 text-xs text-gray-500">{document.destinationType === "INVOICE" ? "Factura" : "Gasto"}</td><td className="break-words px-2 py-3 font-medium text-gray-900 [overflow-wrap:anywhere]">{document.label}</td><td className="break-words px-2 py-3 font-medium text-gray-900 [overflow-wrap:anywhere]">{document.creditorName}</td><td className="px-2 py-3 text-right font-semibold text-gray-900">{euros(document.pending)}</td><td className="px-2 py-3"><button type="button" onClick={() => selectDocument(document)} className="min-h-11 rounded-md bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-700 sm:min-h-0">Pagar</button></td></tr>)}</tbody></table>{invoiceDocuments.length + expenseDocuments.length === 0 && <p className="py-6 text-center text-sm text-gray-500">No hay documentos pendientes de pago.</p>}</div>
+      <section className="ui-panel">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-gray-900">Documentos pagables</h2>
+            <p className="text-sm text-gray-600">Solo aparecen documentos conformados o gastos autorizados.</p>
+          </div>
+          <span className="text-sm text-gray-500">{invoiceDocuments.length + expenseDocuments.length} pendientes</span>
+        </div>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="ui-table min-w-[560px]">
+            <thead>
+              <tr><th scope="col">Tipo</th><th scope="col">Documento</th><th scope="col">Acreedor</th><th scope="col" className="text-right">Pendiente</th><th scope="col">Acción</th></tr>
+            </thead>
+            <tbody className="divide-y">
+              {[...invoiceDocuments, ...expenseDocuments].map((document) => (
+                <tr key={`${document.destinationType}-${document.id}`}>
+                  <td className="text-xs text-gray-600">{document.destinationType === "INVOICE" ? "Factura" : "Gasto"}</td>
+                  <td className="font-medium [overflow-wrap:anywhere]">{document.label}</td>
+                  <td className="[overflow-wrap:anywhere]">{document.creditorName}</td>
+                  <td className="text-right font-semibold tabular-nums">{euros(document.pending)}</td>
+                  <td><button type="button" onClick={() => selectDocument(document)} className="ui-button ui-button-primary ui-button-small">Pagar</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {invoiceDocuments.length + expenseDocuments.length === 0 && <p className="py-6 text-center text-sm text-gray-500">No hay documentos pendientes de pago.</p>}
+        </div>
       </section>
 
-      {selected && <section className="rounded-lg border border-blue-200 bg-blue-50 p-4 shadow-sm sm:p-6"><div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-blue-950">Registrar pago</h2><p className="text-sm text-blue-900">{selected.label} · {selected.creditorName}</p><p className="text-xs text-blue-800">El importe total se calcula a partir de las aplicaciones.</p></div><button type="button" onClick={() => setSelected(null)} className="rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs text-gray-700">Cancelar</button></div><form onSubmit={submitPayment} className="grid gap-3 sm:grid-cols-4"><label className="text-xs text-gray-700">Fecha<input type="date" value={payment.date} onChange={(event) => setPayment({ ...payment, date: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required /></label><label className="text-xs text-gray-700">Medio<select value={payment.methodId} onChange={(event) => setPayment({ ...payment, methodId: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required><option value="">Seleccionar...</option>{(config?.paymentMethods || []).map((method) => <option key={method.id} value={method.id}>{paymentMethodLabel(method.type)}{method.transactionLimit ? ` · máx. ${euros(method.transactionLimit)}` : ""}</option>)}</select></label><label className="text-xs text-gray-700">Cuenta de origen<select value={payment.accountId} onChange={(event) => setPayment({ ...payment, accountId: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required><option value="">Seleccionar...</option>{availableAccounts.map((account) => <option key={account.id} value={account.id}>{account.description} · saldo {euros(account.theoreticalBalance)}</option>)}</select></label><label className="text-xs text-gray-700">Aplicar<input type="number" min="0.01" max={selected.pending} step="0.01" value={payment.amount} onChange={(event) => setPayment({ ...payment, amount: event.target.value })} className="mt-1 w-full rounded-md border px-2 py-2 text-sm text-gray-900" required /></label><div className="sm:col-span-4"><button type="submit" disabled={saving || !config?.accounts.length || !config?.paymentMethods.length} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50">{saving ? "Registrando..." : "Confirmar salida"}</button></div></form></section>}
+      {selected && (
+        <section className="ui-panel">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-gray-900">Registrar pago</h2>
+              <p className="text-sm text-gray-700 [overflow-wrap:anywhere]">{selected.label} · {selected.creditorName}</p>
+              <p className="text-xs text-gray-600">El importe total se calcula a partir de las aplicaciones.</p>
+            </div>
+            <button type="button" onClick={() => setSelected(null)} className="ui-button">Cancelar</button>
+          </div>
+          <form onSubmit={submitPayment} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="min-w-0 text-xs font-medium text-gray-700">
+              Fecha
+              <input type="date" value={payment.date} onChange={(event) => setPayment({ ...payment, date: event.target.value })} className="mt-1 block w-full" required />
+            </label>
+            <label className="min-w-0 text-xs font-medium text-gray-700">
+              Medio
+              <select value={payment.methodId} onChange={(event) => setPayment({ ...payment, methodId: event.target.value })} className="mt-1 block w-full" required>
+                <option value="">Seleccionar...</option>
+                {(config?.paymentMethods || []).map((method) => <option key={method.id} value={method.id}>{paymentMethodLabel(method.type)}{method.transactionLimit ? ` · máx. ${euros(method.transactionLimit)}` : ""}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-xs font-medium text-gray-700">
+              Cuenta de origen
+              <select value={payment.accountId} onChange={(event) => setPayment({ ...payment, accountId: event.target.value })} className="mt-1 block w-full" required>
+                <option value="">Seleccionar...</option>
+                {availableAccounts.map((account) => <option key={account.id} value={account.id}>{account.description} · saldo {euros(account.theoreticalBalance)}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-xs font-medium text-gray-700">
+              Aplicar
+              <input type="number" min="0.01" max={selected.pending} step="0.01" value={payment.amount} onChange={(event) => setPayment({ ...payment, amount: event.target.value })} className="mt-1 block w-full" required />
+            </label>
+            <div className="flex justify-end border-t pt-4 sm:col-span-2 lg:col-span-4">
+              <button type="submit" disabled={saving || !config?.accounts.length || !config?.paymentMethods.length} className="ui-button ui-button-primary">{saving ? "Registrando..." : "Confirmar salida"}</button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {(dashboard?.pendingExpenses || []).length > 0 && (
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <h2 className="mb-3 break-words text-lg font-semibold text-gray-900">Autorizaciones pendientes · gastos corrientes</h2>
           <div className="space-y-2">
             {dashboard?.pendingExpenses.map((expenseItem) => (
@@ -232,8 +300,8 @@ export default function PaymentsPanel() {
                   <p className="break-words text-xs text-gray-500 [overflow-wrap:anywhere]">{entityLabel(expenseItem.entity)} · {expenseItem.category?.name} · {euros(expenseItem.amount)} · solicitado por {expenseItem.requester?.name || expenseItem.requester?.email || "Usuario desconocido"}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, true)} className="min-h-11 rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 sm:min-h-0">Autorizar</button>
-                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, false)} className="min-h-11 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 disabled:opacity-50 sm:min-h-0">Rechazar</button>
+                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, true)} className="ui-button ui-button-success ui-button-small">Autorizar</button>
+                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, false)} className="ui-button ui-button-small border-red-200 text-red-700 hover:bg-red-50">Rechazar</button>
                 </div>
               </div>
             ))}

@@ -152,13 +152,13 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
   const totalPages = expensePage ? Math.ceil(expensePage.total / expensePage.pageSize) : 0
 
   return (
-    <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+    <section className="ui-panel">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Seguimiento de gastos corrientes</h2>
           <p className="text-xs text-gray-500">Consulta y corrige gastos de turnos y gastos extra sin turno ni factura.</p>
         </div>
-        <button type="button" onClick={() => openExpenseForm()} disabled={Boolean(expenseForm) || Boolean(deletingId)} className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">+ Gasto extra</button>
+        <button type="button" onClick={() => openExpenseForm()} disabled={Boolean(expenseForm) || Boolean(deletingId)} className="ui-button ui-button-primary">+ Gasto extra</button>
       </div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
         <input
@@ -188,7 +188,7 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
         )}
       </div>
       {error && <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {success && <p role="status" className="mb-3 rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
+      {success && <p role="status" className="ui-notice ui-notice-success mb-3">{success}</p>}
       {expenseForm && (
         <CurrentExpenseForm
           expense={expenseForm.expense}
@@ -207,8 +207,8 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
         </p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
-          <table className="w-full min-w-[760px] text-left text-sm sm:min-w-0">
-            <thead className="bg-gray-50 text-xs text-gray-500">
+          <table className="ui-table min-w-[760px] lg:min-w-0">
+            <thead>
               <tr>
                 <th className="px-3 py-2">Fecha</th>
                 <th className="px-3 py-2">Entidad</th>

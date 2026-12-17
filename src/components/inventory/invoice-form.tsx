@@ -91,7 +91,7 @@ function getMissingRequiredFields(data: InvoiceFormData): MissingField[] {
 }
 
 function Input({ id, label, value, onChange, type = "text", required = false, error = false }: { id?: string; label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean; error?: boolean }) {
-  return <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span><input id={id} aria-invalid={error || undefined} type={type} step={type === "number" ? "0.0001" : undefined} value={value} onChange={(event) => onChange(event.target.value)} className={`w-full rounded-md border px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-1 ${error ? "border-red-500 bg-red-50 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`} /></label>
+  return <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span><input id={id} aria-invalid={error || undefined} type={type} step={type === "number" ? "0.0001" : undefined} value={value} onChange={(event) => onChange(event.target.value)} className="w-full" /></label>
 }
 
 export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubmit, saving }: { initialValues?: InvoiceFormData; invoiceId?: string; onCancel: () => void; onSubmit: (data: InvoiceFormData) => Promise<boolean>; saving: boolean }) {
@@ -185,9 +185,9 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
 
   return (
     <form onSubmit={async (event) => { event.preventDefault(); if (!missingRequired) await onSubmit(data) }} className="space-y-5">
-       <div id="factura-adjunto" className="rounded-md border border-blue-100 bg-blue-50 p-3">
+       <div id="factura-adjunto" className="ui-notice ui-notice-info">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">Leer PDF / imagen / foto</button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="ui-button ui-button-small">Leer PDF / imagen / foto</button>
            <input ref={fileInputRef} type="file" accept=".pdf,application/pdf,image/*" className="hidden" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void handleFile(file) }} />
            {documentRead && <span className="text-xs text-green-800">Documento leído</span>}
            {data.existingAttachment && !data.invoiceFile && <span className="text-xs text-green-800">Adjunto existente</span>}
@@ -196,7 +196,7 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
         {ocrStatus && <p className="mt-1 text-xs text-blue-800">{ocrStatus}</p>}
         {ocrError && <p className="mt-1 text-xs text-red-700">{ocrError}</p>}
       </div>
-      {missingFields.length > 0 ? <section aria-live="polite" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+      {missingFields.length > 0 ? <section aria-live="polite" className="ui-notice ui-notice-error">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-semibold">Faltan {missingFields.length} campos obligatorios</h3>
           <span className="text-xs">Los campos opcionales no aparecen aquí.</span>
@@ -208,14 +208,14 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
             <span className="text-red-700/70">({field.section})</span>
           </li>)}
         </ul>
-      </section> : <p aria-live="polite" className="rounded-md border border-green-200 bg-green-50 p-3 text-xs text-green-800">Campos obligatorios completos. Ya puedes confirmar la factura.</p>}
+      </section> : <p aria-live="polite" className="ui-notice ui-notice-success">Campos obligatorios completos. Ya puedes confirmar la factura.</p>}
 
       <section>
         <h3 className="mb-2 text-sm font-semibold text-gray-900">Identificación</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Proveedor *</span><select id="factura-proveedor" aria-invalid={missingFieldIds.has("factura-proveedor") || undefined} value={data.supplierId} onChange={(event) => { const provider = suppliers.find((item) => item.id === event.target.value); update("supplierId", event.target.value); if (provider) setData((current) => ({ ...current, issuerLegalName: provider.legalName, issuerTaxId: provider.taxId, issuerBillingAddress: provider.billingAddress || "" })) }} className={`w-full rounded-md border px-2 py-1.5 text-sm text-gray-900 ${missingFieldIds.has("factura-proveedor") ? "border-red-500 bg-red-50" : "border-gray-300"}`}><option value="">Seleccionar...</option>{suppliers.map((provider) => <option key={provider.id} value={provider.id}>{provider.legalName} — {provider.taxId}</option>)}</select></label>
-           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Entidad *</span><select value={data.entity} onChange={(event) => update("entity", event.target.value as InvoiceFormData["entity"])} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
-           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Tipo *</span><select value={data.documentType} onChange={(event) => update("documentType", event.target.value as InvoiceFormData["documentType"])} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900"><option value={PaymentDocumentType.MERCHANDISE_PURCHASE}>Compra mercancía</option><option value={PaymentDocumentType.EXPENSE}>Gasto</option></select></label>
+           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Proveedor *</span><select id="factura-proveedor" aria-invalid={missingFieldIds.has("factura-proveedor") || undefined} value={data.supplierId} onChange={(event) => { const provider = suppliers.find((item) => item.id === event.target.value); update("supplierId", event.target.value); if (provider) setData((current) => ({ ...current, issuerLegalName: provider.legalName, issuerTaxId: provider.taxId, issuerBillingAddress: provider.billingAddress || "" })) }} className="w-full"><option value="">Seleccionar...</option>{suppliers.map((provider) => <option key={provider.id} value={provider.id}>{provider.legalName} — {provider.taxId}</option>)}</select></label>
+           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Entidad *</span><select value={data.entity} onChange={(event) => update("entity", event.target.value as InvoiceFormData["entity"])} className="w-full"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
+           <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Tipo *</span><select value={data.documentType} onChange={(event) => update("documentType", event.target.value as InvoiceFormData["documentType"])} className="w-full"><option value={PaymentDocumentType.MERCHANDISE_PURCHASE}>Compra mercancía</option><option value={PaymentDocumentType.EXPENSE}>Gasto</option></select></label>
           <Input label="Serie" value={data.series} onChange={(value) => update("series", value)} />
           <Input id="factura-numero" label="Número factura" value={data.number} onChange={(value) => update("number", value)} required error={missingFieldIds.has("factura-numero")} />
           <Input id="factura-fecha-expedicion" label="Fecha expedición" type="date" value={data.issueDate} onChange={(value) => update("issueDate", value)} required error={missingFieldIds.has("factura-fecha-expedicion")} />
@@ -270,7 +270,7 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
       </section>
 
       <section id="factura-lineas">
-         <div className="mb-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between"><h3 className="text-sm font-semibold text-gray-900">Líneas</h3><div className="grid grid-cols-2 gap-2 sm:flex"><button type="button" onClick={() => addLine("PRODUCTO")} className="min-h-11 rounded-md border px-2 py-2 text-xs text-gray-700 sm:min-h-0 sm:py-1">+ Producto</button><button type="button" onClick={() => addLine("CARGO")} className="min-h-11 rounded-md border px-2 py-2 text-xs text-gray-700 sm:min-h-0 sm:py-1">+ Cargo</button></div></div>
+         <div className="mb-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between"><h3 className="text-sm font-semibold text-gray-900">Líneas</h3><div className="grid grid-cols-2 gap-2 sm:flex"><button type="button" onClick={() => addLine("PRODUCTO")} className="ui-button ui-button-small">+ Producto</button><button type="button" onClick={() => addLine("CARGO")} className="ui-button ui-button-small">+ Cargo</button></div></div>
         <div className="space-y-3">
           {data.lines.map((line, index) => <div key={`${index}-${line.supplierReference}`} className="rounded-md border p-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -282,7 +282,7 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
                     const lineType = event.target.value as InvoiceLineDraft["lineType"]
                     updateLine(index, { lineType, ...(lineType === "PRODUCTO_GENERICO" ? { productId: "" } : {}) })
                   }}
-                  className="w-full rounded-md border px-2 py-1.5 text-sm text-gray-900"
+                  className="w-full"
                 >
                   <option value="PRODUCTO">Producto</option>
                   <option value="PRODUCTO_GENERICO">Producto genérico</option>
@@ -313,14 +313,17 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
       </section>
 
       <section>
-        <div className="mb-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between"><h3 className="text-sm font-semibold text-gray-900">Impuestos</h3><button type="button" onClick={() => update("taxes", [...data.taxes, { type: "IVA", percentage: "0", taxableBase: "0", taxAmount: "0" }])} className="min-h-11 w-full rounded-md border px-2 py-2 text-xs text-gray-700 sm:min-h-0 sm:w-auto sm:py-1">+ Impuesto</button></div>
+        <div className="mb-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between"><h3 className="text-sm font-semibold text-gray-900">Impuestos</h3><button type="button" onClick={() => update("taxes", [...data.taxes, { type: "IVA", percentage: "0", taxableBase: "0", taxAmount: "0" }])} className="ui-button ui-button-small">+ Impuesto</button></div>
         <div className="space-y-2">{data.taxes.map((tax, index) => <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-5"><select value={tax.type} onChange={(event) => updateTax(index, { type: event.target.value as InvoiceTaxDraft["type"] })} className="rounded-md border px-2 py-1.5 text-sm text-gray-900"><option value="IVA">IVA</option><option value="RECARGO_EQUIVALENCIA">Recargo equivalencia</option><option value="IRPF">IRPF</option></select><Input label="%" type="number" value={tax.percentage} onChange={(value) => updateTax(index, { percentage: value })} /><Input label="Base" type="number" value={tax.taxableBase} onChange={(value) => updateTax(index, { taxableBase: value })} /><Input label="Cuota" type="number" value={tax.taxAmount} onChange={(value) => updateTax(index, { taxAmount: value })} /><button type="button" onClick={() => update("taxes", data.taxes.filter((_, itemIndex) => itemIndex !== index))} className="self-end pb-2 text-xs text-red-600">Eliminar</button></div>)}</div>
       </section>
 
         <section><h3 className="mb-2 text-sm font-semibold text-gray-900">Totales</h3><div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-5"><Input label="Total neto" type="number" value={data.netTotal} onChange={(value) => update("netTotal", value)} /><Input label="Total descuento" type="number" value={data.discountTotal} onChange={(value) => update("discountTotal", value)} /><Input label="Total IVA" type="number" value={data.totalVat} onChange={(value) => update("totalVat", value)} /><Input label="Total recargo" type="number" value={data.surchargeTotal} onChange={(value) => update("surchargeTotal", value)} /><Input label="Total retenciones" type="number" value={data.withholdingTotal} onChange={(value) => update("withholdingTotal", value)} /><Input label="Importe total" type="number" value={data.totalAmount} onChange={(value) => update("totalAmount", value)} /></div></section>
       <Input label="Observaciones" value={data.notes} onChange={(value) => update("notes", value)} />
       {data.recipientTaxId !== "B09711078" && <p className="rounded-md bg-red-50 p-2 text-xs text-red-700">CIF receptor incorrecto. Debe ser B09711078.</p>}
-        <div className="flex flex-col gap-2 sm:flex-row"><button type="submit" disabled={missingRequired || saving} className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">{saving ? "Guardando..." : missingRequired ? `Faltan ${missingFields.length} campos` : "Confirmar factura"}</button><button type="button" onClick={onCancel} className="w-full rounded-md border px-4 py-2 text-sm text-gray-700 sm:w-auto">Cancelar</button></div>
+        <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+          <button type="button" onClick={onCancel} className="ui-button">Cancelar</button>
+          <button type="submit" disabled={missingRequired || saving} className="ui-button ui-button-primary">{saving ? "Guardando..." : missingRequired ? `Faltan ${missingFields.length} campos` : "Confirmar factura"}</button>
+        </div>
     </form>
   )
 }

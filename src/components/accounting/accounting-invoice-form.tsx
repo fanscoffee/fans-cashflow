@@ -20,7 +20,14 @@ function numberValue(value: string) {
 }
 
 function Input({ id, label, value, onChange, type = "text", required = false, error = false, readOnly = false, min = 0, max }: { id?: string; label: string; value: string; onChange: (value: string) => void; type?: string; required?: boolean; error?: boolean; readOnly?: boolean; min?: number; max?: number }) {
-  return <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span><input id={id} type={type} min={type === "number" ? min : undefined} max={max} step={type === "number" ? "0.01" : undefined} value={value} onChange={(event) => onChange(event.target.value)} readOnly={readOnly} className={`w-full rounded-md border px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-1 ${error ? "border-red-500 bg-red-50 focus:border-red-500 focus:ring-red-500" : readOnly ? "border-gray-300 bg-gray-50 focus:border-gray-300 focus:ring-gray-300" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"}`} aria-invalid={error || undefined} aria-readonly={readOnly || undefined} /></label>
+  return (
+    <label className="block text-xs text-gray-600">
+      <span className="mb-1 block font-medium">{label}{required ? " *" : ""}</span>
+      <input id={id} type={type} min={type === "number" ? min : undefined} max={max} step={type === "number" ? "0.01" : undefined}
+        value={value} onChange={(event) => onChange(event.target.value)} readOnly={readOnly} className="w-full"
+        aria-invalid={error || undefined} aria-readonly={readOnly || undefined} />
+    </label>
+  )
 }
 
 interface SupplierOption {
@@ -194,9 +201,9 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
   }
 
   return <form onSubmit={submit} className="space-y-5">
-    <div className="rounded-md border border-blue-100 bg-blue-50 p-3">
+    <div className="ui-notice ui-notice-info">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">Leer PDF / imagen</button>
+        <button type="button" onClick={() => fileInputRef.current?.click()} className="ui-button ui-button-small">Leer PDF / imagen</button>
         <input ref={fileInputRef} type="file" accept=".pdf,application/pdf,image/*" className="hidden" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void handleFile(file) }} />
         {documentRead && <span className="text-xs text-green-800">Documento leído</span>}
       </div>
@@ -205,8 +212,8 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
       {ocrError && <p className="mt-1 text-xs text-red-700">{ocrError}</p>}
     </div>
 
-    {submitted && missing.length > 0 && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">Faltan: {missing.join(", ")}</div>}
-    {warnings.map((warning) => <div key={warning} className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{warning}</div>)}
+    {submitted && missing.length > 0 && <div className="ui-notice ui-notice-error" role="alert">Faltan: {missing.join(", ")}</div>}
+    {warnings.map((warning) => <div key={warning} className="ui-notice ui-notice-warning">{warning}</div>)}
 
     <section>
       <h3 className="mb-2 text-sm font-semibold text-gray-900">Identificación</h3>
@@ -219,8 +226,8 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSupplierMenuOpen(false)
           }}
         >
-          <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Proveedor / acreedor (opcional)</span><input id="gestoria-proveedor" role="combobox" value={data.supplierOrCreditor} onChange={(event) => { update("supplierOrCreditor", event.target.value); setSupplierSearch(event.target.value); setSupplierMenuOpen(true) }} onFocus={() => { if (data.supplierOrCreditor) { setSupplierSearch(data.supplierOrCreditor); setSupplierMenuOpen(true) } }} aria-autocomplete="list" aria-controls="gestoria-proveedores-lista" aria-expanded={supplierMenuOpen} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" /></label>
-          <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">NIF</span><input id="gestoria-nif" role="combobox" value={data.taxId} onChange={(event) => { const value = event.target.value.toUpperCase(); update("taxId", value); setSupplierSearch(value); setSupplierMenuOpen(true) }} onFocus={() => { if (data.taxId) { setSupplierSearch(data.taxId); setSupplierMenuOpen(true) } }} aria-autocomplete="list" aria-controls="gestoria-proveedores-lista" aria-expanded={supplierMenuOpen} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" /></label>
+          <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Proveedor / acreedor (opcional)</span><input id="gestoria-proveedor" role="combobox" value={data.supplierOrCreditor} onChange={(event) => { update("supplierOrCreditor", event.target.value); setSupplierSearch(event.target.value); setSupplierMenuOpen(true) }} onFocus={() => { if (data.supplierOrCreditor) { setSupplierSearch(data.supplierOrCreditor); setSupplierMenuOpen(true) } }} aria-autocomplete="list" aria-controls="gestoria-proveedores-lista" aria-expanded={supplierMenuOpen} className="w-full" /></label>
+          <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">NIF</span><input id="gestoria-nif" role="combobox" value={data.taxId} onChange={(event) => { const value = event.target.value.toUpperCase(); update("taxId", value); setSupplierSearch(value); setSupplierMenuOpen(true) }} onFocus={() => { if (data.taxId) { setSupplierSearch(data.taxId); setSupplierMenuOpen(true) } }} aria-autocomplete="list" aria-controls="gestoria-proveedores-lista" aria-expanded={supplierMenuOpen} className="w-full" /></label>
           {supplierMenuOpen && supplierSearch.trim() && (
             <div id="gestoria-proveedores-lista" role="listbox" className="absolute left-0 right-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg sm:col-span-2">
               {supplierLoading ? <p className="px-3 py-2 text-xs text-gray-500">Buscando proveedores...</p> : supplierOptions.length === 0 ? <p className="px-3 py-2 text-xs text-gray-500">No se encontraron proveedores.</p> : supplierOptions.map((supplier) => <button key={supplier.id} type="button" role="option" aria-selected={false} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSupplier(supplier)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-blue-50"><span className="min-w-0 truncate font-medium text-gray-900">{supplier.legalName}</span><span className="shrink-0 font-mono text-xs text-gray-500">{supplier.taxId}</span></button>)}
@@ -229,8 +236,8 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
         </div>
         <Input label="Concepto" value={data.concept} onChange={(value) => update("concept", value)} />
         <Input label="Forma pago" value={data.paymentMethod} onChange={(value) => update("paymentMethod", value)} />
-        <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Entidad *</span><select aria-label="Entidad de la factura" value={data.entity} onChange={(event) => update("entity", event.target.value as DatabasePaymentEntity)} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
-        <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Tipo de documento</span><select value={data.documentType} onChange={(event) => update("documentType", event.target.value as typeof data.documentType)} className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"><option value={PaymentDocumentType.MERCHANDISE_PURCHASE}>Compra de mercancía</option><option value={PaymentDocumentType.EXPENSE}>Gasto / servicio</option></select><span className="mt-1 block text-[11px] text-gray-500">Solo las compras de mercancía permiten buscar albaranes.</span></label>
+        <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Entidad *</span><select aria-label="Entidad de la factura" value={data.entity} onChange={(event) => update("entity", event.target.value as DatabasePaymentEntity)} className="w-full"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
+        <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Tipo de documento</span><select value={data.documentType} onChange={(event) => update("documentType", event.target.value as typeof data.documentType)} className="w-full"><option value={PaymentDocumentType.MERCHANDISE_PURCHASE}>Compra de mercancía</option><option value={PaymentDocumentType.EXPENSE}>Gasto / servicio</option></select><span className="mt-1 block text-xs text-gray-500">Solo las compras de mercancía permiten buscar albaranes.</span></label>
       </div>
     </section>
 
@@ -246,12 +253,12 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
             <Input label="Otro IVA (%)" type="number" min={0.01} max={100} value={tax.percentage} onChange={(value) => updateOtherVatTax(index, "percentage", value)} error={submitted && !tax.percentage} />
             <Input label="Base imponible (€)" type="number" value={tax.taxableBase} onChange={(value) => updateOtherVatTax(index, "taxableBase", value)} error={submitted && !tax.taxableBase} />
             <Input label="Cuota IVA (€)" type="number" value={tax.taxAmount} onChange={(value) => updateOtherVatTax(index, "taxAmount", value)} readOnly={data.source === "MANUAL"} />
-            <button type="button" className="self-end px-2 py-2 text-xs text-red-600" aria-label={`Quitar otro IVA ${index + 1}`} onClick={() => update("otherVatTaxes", data.otherVatTaxes.filter((_, taxIndex) => taxIndex !== index))}>
+            <button type="button" className="ui-button ui-button-small ui-button-subtle self-end text-red-700 hover:bg-red-50 hover:text-red-800" aria-label={`Quitar otro IVA ${index + 1}`} onClick={() => update("otherVatTaxes", data.otherVatTaxes.filter((_, taxIndex) => taxIndex !== index))}>
               Quitar
             </button>
           </div>
         ))}
-        <button type="button" className="rounded-md border px-3 py-2 text-xs text-gray-700 hover:bg-gray-50" onClick={() => update("otherVatTaxes", [...data.otherVatTaxes, { percentage: "", taxableBase: "", taxAmount: "0.00" }])}>
+        <button type="button" className="ui-button ui-button-small" onClick={() => update("otherVatTaxes", [...data.otherVatTaxes, { percentage: "", taxableBase: "", taxAmount: "0.00" }])}>
           + Añadir otro IVA
         </button>
       </div>
@@ -267,11 +274,11 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
       </div>
     </section>
 
-    {data.ocrText && <details className="rounded-md border border-gray-200 p-3"><summary className="cursor-pointer text-sm font-medium text-gray-800">Texto OCR guardado</summary><div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" onClick={() => void copyOcrText()} className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">{ocrCopied ? "Copiado" : "Copiar texto"}</button></div><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-gray-600">{data.ocrText}</pre></details>}
+    {data.ocrText && <details className="rounded-md border border-gray-200 p-3"><summary className="cursor-pointer text-sm font-medium text-gray-800">Texto OCR guardado</summary><div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" onClick={() => void copyOcrText()} className="ui-button ui-button-small">{ocrCopied ? "Copiado" : "Copiar texto"}</button></div><pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-gray-600">{data.ocrText}</pre></details>}
 
     <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
-      <button type="button" onClick={onCancel} className="rounded-md border px-3 py-2 text-sm text-gray-700">Cancelar</button>
-      <button type="submit" disabled={saving} className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60">{saving ? "Guardando..." : "Guardar factura"}</button>
+      <button type="button" onClick={onCancel} className="ui-button">Cancelar</button>
+      <button type="submit" disabled={saving} className="ui-button ui-button-primary">{saving ? "Guardando..." : "Guardar factura"}</button>
     </div>
   </form>
 }

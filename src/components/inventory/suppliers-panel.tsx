@@ -223,7 +223,7 @@ export default function SuppliersPanel({ canDelete = false }: { canDelete?: bool
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               onClick={() => { setView("create"); setEditing(null) }}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              className="ui-button ui-button-primary w-full sm:w-auto"
             >
               + Nuevo proveedor
             </button>
@@ -261,9 +261,9 @@ export default function SuppliersPanel({ canDelete = false }: { canDelete?: bool
           ) : (
             <>
               <div className="overflow-x-auto rounded-md border bg-white">
-                <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+                <table className="ui-table min-w-max sm:min-w-0">
                   <thead>
-                    <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                    <tr>
                       <th className="px-3 py-2">Razón social</th>
                       <th className="px-3 py-2">CIF/NIF</th>
                       <th className="px-3 py-2">Categoría</th>
@@ -342,14 +342,14 @@ export default function SuppliersPanel({ canDelete = false }: { canDelete?: bool
       )}
 
       {view === "create" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Nuevo proveedor</h2>
           <SupplierForm onSubmit={handleCreate} onCancel={() => setView("list")} saving={saving} />
         </div>
       )}
 
       {view === "edit" && editing && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">
             Editar: {editing.legalName}
           </h2>

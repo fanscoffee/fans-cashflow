@@ -100,14 +100,14 @@ export default function NotificationBell({
       {/* Floating button */}
       <button
         onClick={handleOpen}
-        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-lg transition-transform hover:scale-110 sm:bottom-6 sm:right-6 sm:h-14 sm:w-14"
+        className="ui-button ui-button-primary fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 h-12 w-12 rounded-full p-0 shadow-lg sm:right-6 sm:bottom-6 sm:h-14 sm:w-14"
         aria-label="Notificaciones"
       >
         <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
         </svg>
         {totalNotifications > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold">
+          <span className="ui-badge absolute -top-1 -right-1 min-w-5 justify-center bg-red-700 px-1 text-white">
             {totalNotifications}
           </span>
         )}
@@ -115,15 +115,15 @@ export default function NotificationBell({
 
       {/* Modal backdrop */}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-end bg-black/30 p-4 sm:items-center sm:justify-center" onClick={() => setOpen(false)}>
+        <div className="ui-overlay flex items-end justify-end p-4 sm:items-center sm:justify-center" onClick={() => setOpen(false)}>
           {/* Modal */}
           <div
-            className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-t-xl bg-white shadow-xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-xl"
+            className="ui-dialog flex max-h-[calc(100dvh-2rem)] max-w-md flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-4 py-3">
               <h3 className="text-base font-semibold text-gray-900">Notificaciones</h3>
-              <button onClick={() => setOpen(false)} aria-label="Cerrar notificaciones" className="min-h-11 min-w-11 rounded-md p-2 text-gray-400 hover:text-gray-600">
+              <button onClick={() => setOpen(false)} aria-label="Cerrar notificaciones" className="ui-button ui-button-subtle min-w-11 p-2">
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>

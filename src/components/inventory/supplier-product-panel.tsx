@@ -190,7 +190,7 @@ export default function SupplierProductPanel({ productId, productCode, onClose }
           )}
           <button
             onClick={() => setShowAssign(!showAssign)}
-            className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 sm:w-auto sm:py-1.5"
+            className={`ui-button ui-button-small w-full sm:w-auto ${showAssign ? "" : "ui-button-primary"}`}
           >
             {showAssign ? "Cancelar" : "+ Asignar proveedor"}
           </button>
@@ -261,7 +261,7 @@ export default function SupplierProductPanel({ productId, productCode, onClose }
           </div>
           <button
             onClick={handleAssign}
-            className="w-full rounded-md bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 sm:w-auto sm:py-1.5"
+            className="ui-button ui-button-primary ui-button-small w-full sm:w-auto"
           >
             Asignar
           </button>
@@ -274,9 +274,9 @@ export default function SupplierProductPanel({ productId, productCode, onClose }
         <p className="text-sm text-gray-500">No hay proveedores asignados a este producto.</p>
       ) : (
         <div className="overflow-x-auto rounded-md border bg-white">
-          <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+          <table className="ui-table min-w-max sm:min-w-0">
             <thead>
-              <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+              <tr>
                 <th className="px-3 py-2">Proveedor</th>
                 <th className="px-3 py-2">Ref.</th>
                 <th className="px-3 py-2">Precio (€ s/IVA)</th>

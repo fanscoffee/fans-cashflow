@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
+import SignInCard from "@/components/sign-in-card"
 import {
   startAuthentication,
   browserSupportsWebAuthn,
@@ -125,16 +125,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="rounded-lg border bg-white p-6 shadow-sm sm:p-8">
-      <div className="mb-6 flex flex-col items-center">
-        <Image src="/fans-logo-oscuro.png" alt="Fans" width={96} height={50} loading="eager" className="mb-3 h-auto rounded-lg" />
-        <h1 className="text-2xl font-bold text-gray-900">Fans Cashflow</h1>
-        <p className="mt-1 text-sm text-gray-500">Inicia sesión en tu cuenta</p>
-      </div>
-
+    <SignInCard>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {error && (
-          <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+          <div className="ui-notice ui-notice-error" role="alert">
             {error}
           </div>
         )}
@@ -147,7 +141,8 @@ export default function LoginPage() {
             id="email"
             type="email"
             {...register("email")}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.email)}
             placeholder="tu@email.com"
           />
           {errors.email && (
@@ -163,7 +158,8 @@ export default function LoginPage() {
             id="password"
             type="password"
             {...register("password")}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.password)}
             placeholder="••••••"
           />
           {errors.password && (
@@ -174,7 +170,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+          className="ui-button ui-button-primary w-full"
         >
           {loading ? "Entrando..." : "Iniciar sesión"}
         </button>
@@ -189,7 +185,7 @@ export default function LoginPage() {
           </div>
 
           {passkeyError && (
-            <div className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-600">
+            <div className="ui-notice ui-notice-error mb-3" role="alert">
               {passkeyError}
             </div>
           )}
@@ -197,7 +193,7 @@ export default function LoginPage() {
           <button
             onClick={handlePasskeyLogin}
             disabled={passkeyLoading}
-            className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+            className="ui-button w-full"
           >
             {passkeyLoading ? (
               "Verificando..."
@@ -213,6 +209,6 @@ export default function LoginPage() {
           </button>
         </>
       )}
-    </div>
+    </SignInCard>
   )
 }

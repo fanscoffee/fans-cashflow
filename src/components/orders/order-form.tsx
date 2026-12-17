@@ -86,7 +86,7 @@ export default function OrderForm({
   return (
     <form
       onSubmit={handleSubmit(handleFormSubmit)}
-      className="mb-6 rounded-md border border-gray-200 bg-gray-50 p-4"
+      className="ui-panel mb-6"
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
@@ -96,7 +96,8 @@ export default function OrderForm({
           <input
             type="text"
             {...register("clientName")}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.clientName)}
           />
           {errors.clientName && (
             <p className="mt-1 text-xs text-red-600">{errors.clientName.message}</p>
@@ -110,7 +111,8 @@ export default function OrderForm({
             type="tel"
             {...register("clientPhone")}
             placeholder="+34 600 000 000"
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.clientPhone)}
           />
           {errors.clientPhone && (
             <p className="mt-1 text-xs text-red-600">{errors.clientPhone.message}</p>
@@ -123,7 +125,8 @@ export default function OrderForm({
           <input
             type="date"
             {...register("deliveryDate")}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.deliveryDate)}
           />
           {errors.deliveryDate && (
             <p className="mt-1 text-xs text-red-600">{errors.deliveryDate.message}</p>
@@ -136,7 +139,8 @@ export default function OrderForm({
           <input
             type="time"
             {...register("deliveryTime")}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.deliveryTime)}
           />
           {errors.deliveryTime && (
             <p className="mt-1 text-xs text-red-600">{errors.deliveryTime.message}</p>
@@ -149,7 +153,8 @@ export default function OrderForm({
           <select
             id="deliveryLocation"
             {...register("deliveryLocation")}
-            className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
+            aria-invalid={Boolean(errors.deliveryLocation)}
           >
             <option value="">Selecciona un local</option>
             {ORDER_DELIVERY_LOCATIONS.map((location) => (
@@ -167,7 +172,7 @@ export default function OrderForm({
           <textarea
             {...register("comment")}
             rows={2}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 block w-full"
           />
         </div>
       </div>
@@ -175,14 +180,14 @@ export default function OrderForm({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           {saving ? "Guardando..." : isEditing ? "Actualizar" : "Crear"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+          className="ui-button w-full sm:w-auto"
         >
           Cancelar
         </button>

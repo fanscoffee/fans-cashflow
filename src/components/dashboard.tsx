@@ -59,7 +59,7 @@ import { MONTH_NAMES } from "@/lib/constants"
 import { toN } from "@/lib/money"
 import SalesInventoryDashboard from "@/components/sales-inventory-dashboard"
 
-const COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#ef4444", "#8b5cf6"]
+const SHIFT_COLORS = ["var(--color-blue-700)", "var(--color-amber-700)"]
 
 export default function Dashboard() {
   const { data: session } = useSession()
@@ -146,12 +146,13 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="ui-panel flex flex-wrap items-center justify-between gap-3">
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <select
             value={selectedMonth}
+            aria-label="Mes del dashboard"
             onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+            className="w-full sm:w-auto"
           >
             {MONTH_NAMES.map((name, i) => (
               <option key={i + 1} value={i + 1}>{name}</option>
@@ -159,8 +160,9 @@ export default function Dashboard() {
           </select>
           <select
             value={selectedYear}
+            aria-label="Año del dashboard"
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+            className="w-full sm:w-auto"
           >
             {[now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2].map((y) => (
               <option key={y} value={y}>{y}</option>
@@ -168,34 +170,34 @@ export default function Dashboard() {
           </select>
         </div>
         {canExport && (
-          <div className="grid w-full grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:w-auto">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={handleExport}
               disabled={!data.exportData || data.exportData.length === 0}
-              className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto sm:py-1.5"
+              className="ui-button"
             >
               Exportar Turnos
             </button>
             <button
               onClick={handleExportExpenses}
               disabled={!data.exportExpenses || data.exportExpenses.length === 0}
-              className="w-full rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50 sm:w-auto sm:py-1.5"
+              className="ui-button"
             >
               Exportar Gastos
             </button>
             <button
               onClick={handleExportAccounting}
               disabled={exportingAccounting}
-              className="w-full rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 disabled:opacity-50 sm:w-auto sm:py-1.5"
+              className="ui-button"
             >
               {exportingAccounting ? "Preparando..." : "Exportar Gestoria"}
             </button>
           </div>
         )}
-        {exportError && <p role="alert" className="text-sm text-red-600">{exportError}</p>}
+        {exportError && <p role="alert" className="ui-notice ui-notice-error w-full">{exportError}</p>}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 md:grid-cols-4">
         <Card label="Turnos" value={summary.totalShifts.toString()} />
         <Card label="Ingresos" value={`${summary.totalRevenue.toFixed(2)} €`} color="text-green-600" />
         <Card label="Gastos" value={`${summary.totalExpenses.toFixed(2)} €`} color="text-red-600" />
@@ -206,7 +208,7 @@ export default function Dashboard() {
         <SalesInventoryDashboard month={selectedMonth} year={selectedYear} />
       )}
 
-      <div className="min-w-0 overflow-hidden rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <div className="ui-panel overflow-hidden">
         <h3 className="mb-4 text-sm font-semibold text-gray-900">Ingresos vs Gastos por día</h3>
         <ResponsiveContainer width="100%" height={300}>
           <BarChart data={dailyData}>
@@ -215,14 +217,14 @@ export default function Dashboard() {
             <YAxis tick={{ fontSize: 12 }} />
             <Tooltip />
             <Legend />
-            <Bar dataKey="revenue" fill="#3b82f6" name="Ingresos" />
-            <Bar dataKey="expenses" fill="#ef4444" name="Gastos" />
+            <Bar dataKey="revenue" fill={SHIFT_COLORS[0]} name="Ingresos" />
+            <Bar dataKey="expenses" fill="var(--color-red-700)" name="Gastos" />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel overflow-hidden">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">Ingresos por turno</h3>
           <ResponsiveContainer width="100%" height={250}>
             <PieChart>
@@ -235,7 +237,7 @@ export default function Dashboard() {
                 label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
               >
                 {shiftData.map((_, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  <Cell key={`cell-${index}`} fill={SHIFT_COLORS[index % SHIFT_COLORS.length]} />
                 ))}
               </Pie>
               <Tooltip formatter={(value) => `${toN(value).toFixed(2)} €`} />
@@ -243,7 +245,7 @@ export default function Dashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel overflow-hidden">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">Ingresos mañana vs tarde</h3>
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={dailyData}>
@@ -252,22 +254,22 @@ export default function Dashboard() {
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip />
               <Legend />
-              <Bar dataKey="morning" fill="#3b82f6" name="Mañana" />
-              <Bar dataKey="afternoon" fill="#f59e0b" name="Tarde" />
+              <Bar dataKey="morning" fill={SHIFT_COLORS[0]} name="Mañana" />
+              <Bar dataKey="afternoon" fill={SHIFT_COLORS[1]} name="Tarde" />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
       {expenseData.length > 0 && (
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel overflow-hidden">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">Gastos por proveedor</h3>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+            <table className="ui-table min-w-max sm:min-w-0">
               <thead>
-                <tr className="border-b text-xs font-medium text-gray-500">
-                  <th className="pb-2">Proveedor</th>
-                  <th className="pb-2 text-right">Importe</th>
+                <tr>
+                  <th>Proveedor</th>
+                  <th className="text-right">Importe</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -288,9 +290,9 @@ export default function Dashboard() {
 
 function Card({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border bg-white p-3 shadow-sm sm:p-4">
-      <p className="text-xs font-medium text-gray-500">{label}</p>
-      <p className={`mt-1 break-words text-lg font-bold sm:text-xl ${color || "text-gray-900"}`}>
+    <div className="ui-card p-4">
+      <p className="text-sm text-gray-600">{label}</p>
+      <p className={`mt-1 break-words text-xl font-semibold tabular-nums sm:text-2xl ${color || "text-gray-900"}`}>
         {value}
       </p>
     </div>

@@ -407,10 +407,10 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
   return (
     <div className="space-y-4">
       {error && (
-        <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+        <div className="ui-notice ui-notice-error" role="alert">{error}</div>
       )}
       {success && (
-        <div className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+        <div className="ui-notice ui-notice-success" role="status">{success}</div>
       )}
 
       {view === "list" && (
@@ -418,43 +418,43 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
           <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               onClick={() => { setView("create"); setEditing(null) }}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              className="ui-button ui-button-primary w-full sm:w-auto"
             >
               + Nuevo producto
             </button>
             <button
               onClick={() => setView("catalogs")}
-              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Catálogos
             </button>
             <button
               onClick={() => setView("suppliers")}
-              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Proveedores
             </button>
             <button
               onClick={() => setView("receipts")}
-              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Recepciones
             </button>
             <button
               onClick={() => setView("physical-inventory")}
-              className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Inventario Físico
             </button>
             <button
               onClick={() => setView("recipes")}
-              className="w-full rounded-md border border-indigo-300 px-4 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Recetas
             </button>
             <button
               onClick={() => setView("operations")}
-              className="w-full rounded-md border border-amber-300 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Producción y mermas
             </button>
@@ -470,12 +470,12 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
               onChange={(e) => setSearch(e.target.value)}
               data-preserve-input="true"
               placeholder="Buscar por código o descripción..."
-              className="w-full min-w-0 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:min-w-[200px] sm:flex-1 lg:col-span-2"
+              className="w-full sm:min-w-[200px] sm:flex-1 lg:col-span-2"
             />
             <select
               value={typeFilter}
               onChange={(e) => { setTypeFilter(e.target.value); setPage(1) }}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               <option value="">Todos los tipos</option>
               <option value="MP">MP - Materia prima</option>
@@ -487,7 +487,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
             <select
               value={sectionFilter}
               onChange={(e) => { setSectionFilter(e.target.value); setPage(1) }}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               <option value="">Todas las secciones</option>
               <option value="Panadería">Panadería</option>
@@ -500,7 +500,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
             <select
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               <option value="">Todos los estados</option>
               <option value="Activo">Activo</option>
@@ -511,7 +511,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
               aria-label="Filtrar por proveedor"
               value={supplierFilter}
               onChange={(e) => { setSupplierFilter(e.target.value); setPage(1) }}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               <option value="">Todos los proveedores</option>
               {supplierOptions.map((supplier) => (
@@ -525,7 +525,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
               ref={showColumnsButtonRef}
               type="button"
               onClick={openColumnModal}
-              className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 sm:w-auto"
+              className="ui-button w-full sm:w-auto"
             >
               Mostrar columnas
             </button>
@@ -537,10 +537,10 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
             <p className="text-sm text-gray-500">No se encontraron productos.</p>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-md border bg-white">
-                <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+              <div className="ui-card overflow-x-auto">
+                <table className="ui-table min-w-max sm:min-w-0">
                   <thead>
-                    <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                    <tr>
                       {visibleColumns.has("code") && <th className="px-3 py-2">Código</th>}
                       <th className="px-3 py-2">Descripción</th>
                       {visibleColumns.has("type") && <th className="px-3 py-2">Tipo</th>}
@@ -625,7 +625,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
 
           {isColumnModalOpen && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+              className="ui-overlay flex items-center justify-center p-4"
               onMouseDown={(event) => {
                 if (event.target === event.currentTarget) closeColumnModal()
               }}
@@ -634,7 +634,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="column-modal-title"
-                className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-5 shadow-xl"
+                className="ui-dialog max-h-[90dvh] max-w-md overflow-y-auto p-4 sm:p-6"
               >
                 <div className="flex items-center justify-between gap-4">
                   <h2 id="column-modal-title" className="text-lg font-semibold text-gray-900">
@@ -677,7 +677,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
                   <button
                     type="button"
                     onClick={applyVisibleColumns}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                    className="ui-button ui-button-primary"
                   >
                     Aplicar
                   </button>
@@ -689,14 +689,14 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "create" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Nuevo producto</h2>
           <ProductForm onSubmit={handleCreate} onCancel={() => setView("list")} saving={saving} />
         </div>
       )}
 
       {view === "edit" && editing && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">
             Editar: {editing.code}
           </h2>
@@ -710,7 +710,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "catalogs" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Gestión de catálogos</h2>
             <button
@@ -725,7 +725,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "suppliers" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Gestión de proveedores</h2>
             <button
@@ -740,7 +740,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "product-suppliers" && selectedForSuppliers && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <SupplierProductPanel
             productId={selectedForSuppliers.id}
             productCode={selectedForSuppliers.code}
@@ -750,7 +750,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "receipts" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Recepciones de Inventario</h2>
             <button
@@ -765,7 +765,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "physical-inventory" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Inventario Físico</h2>
             <button
@@ -780,7 +780,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "recipes" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-gray-900">Gestión de recetas</h2>
@@ -793,7 +793,7 @@ export default function InventoryPage({ canDeleteProductsAndSuppliers = false }:
       )}
 
       {view === "operations" && (
-        <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <div className="ui-panel">
           <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-gray-900">Operaciones fuera de turno</h2>

@@ -30,7 +30,7 @@ export default function OrderCards({
         return (
           <div
             key={order.id}
-            className="min-w-0 rounded-md border border-gray-200 bg-gray-50 p-3 sm:p-4"
+            className="ui-card p-4"
           >
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -49,12 +49,12 @@ export default function OrderCards({
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <OrderLocationBadge location={order.deliveryLocation} />
               {order.isPaid && (
-                <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                <span className="ui-badge bg-green-50 text-green-700">
                   Pagado
                 </span>
               )}
               {order.isDelivered && (
-                <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                <span className="ui-badge bg-blue-50 text-blue-700">
                   Entregado
                 </span>
               )}

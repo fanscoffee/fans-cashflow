@@ -215,13 +215,13 @@ export default function AdminPage() {
                 onChange={(event) => setNewPassword(event.target.value)}
                 disabled={savingPassword}
                 placeholder="Nueva contraseña"
-                className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-40 sm:text-xs"
+                 className="w-full sm:w-40"
               />
               <div className="flex flex-wrap gap-2">
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-11 rounded-md bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:min-h-0"
+                  className="ui-button ui-button-primary ui-button-small"
                 >
                   {savingPassword ? "Guardando..." : user.accessRevoked ? "Confirmar reactivación" : "Guardar"}
                 </button>
@@ -284,26 +284,26 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Fans Cashflow"
         subtitle={`Admin — ${session?.user?.name || session?.user?.email}`}
       />
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         {error && (
-          <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div role="alert" className="ui-notice ui-notice-error">{error}</div>
         )}
         {success && (
-          <div role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+          <div role="status" className="ui-notice ui-notice-success">{success}</div>
         )}
 
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Empleados</h2>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+              className={`ui-button w-full sm:w-auto ${showForm ? "" : "ui-button-primary"}`}
             >
               {showForm ? "Cancelar" : "+ Nuevo empleado"}
             </button>
@@ -317,7 +317,7 @@ export default function AdminPage() {
                   <input
                     type="text"
                     {...register("name")}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="mt-1 block w-full"
                     placeholder="Nombre del empleado"
                   />
                   {errors.name && (
@@ -330,7 +330,7 @@ export default function AdminPage() {
                   <input
                     type="email"
                     {...register("email")}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="mt-1 block w-full"
                     placeholder="email@ejemplo.com"
                   />
                   {errors.email && (
@@ -343,7 +343,7 @@ export default function AdminPage() {
                   <input
                     type="password"
                     {...register("password")}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="mt-1 block w-full"
                     placeholder="Mínimo 6 caracteres"
                   />
                   {errors.password && (
@@ -355,7 +355,7 @@ export default function AdminPage() {
                   <label className="block text-sm font-medium text-gray-700">Rol</label>
                   <select
                     {...register("role")}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="mt-1 block w-full"
                   >
                     <option value={UserRole.EMPLOYEE}>Empleado</option>
                     <option value={UserRole.PARTNER}>Socio</option>
@@ -371,7 +371,7 @@ export default function AdminPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-4 w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                className="ui-button ui-button-primary mt-4 w-full"
               >
                 {isSubmitting ? "Creando..." : "Crear empleado"}
               </button>
@@ -402,9 +402,9 @@ export default function AdminPage() {
 
               {/* Desktop: table */}
               <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full text-left text-sm">
+                <table className="ui-table">
                   <thead>
-                    <tr className="border-b text-xs font-medium text-gray-500">
+                    <tr>
                       <th className="pb-2">Nombre</th>
                       <th className="pb-2">Email</th>
                       <th className="pb-2">Rol</th>

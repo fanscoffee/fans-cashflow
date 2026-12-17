@@ -324,47 +324,65 @@ export default function InvoicesPanel() {
   }
 
   if (view === "create" || (view === "edit" && selected)) {
-    return <div className="rounded-lg border bg-white p-6 shadow-sm"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold text-gray-900">{view === "edit" ? "Editar factura" : "Nueva factura"}</h2><button type="button" onClick={() => setView("list")} className="rounded-md border px-3 py-2 text-sm text-gray-700">Volver</button></div>{error && <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}<InvoiceForm invoiceId={view === "edit" ? selected?.id : undefined} initialValues={view === "edit" && selected ? toFormValues(selected) : undefined} onCancel={() => setView("list")} onSubmit={(data) => saveInvoice(data, view === "edit" ? selected?.id : undefined)} saving={saving} /></div>
+    return (
+      <section className="ui-panel">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-gray-900">{view === "edit" ? "Editar factura" : "Nueva factura"}</h2>
+          <button type="button" onClick={() => setView("list")} className="ui-button">Volver</button>
+        </div>
+        {error && <p className="ui-notice ui-notice-error mb-3" role="alert">{error}</p>}
+        <InvoiceForm invoiceId={view === "edit" ? selected?.id : undefined} initialValues={view === "edit" && selected ? toFormValues(selected) : undefined} onCancel={() => setView("list")} onSubmit={(data) => saveInvoice(data, view === "edit" ? selected?.id : undefined)} saving={saving} />
+      </section>
+    )
   }
 
   if (view === "detail" && selected) {
     const linkedCapture = selected.accountingInvoice
     const hasIncident = parseInvoiceWorkflowStatus(selected.workflowStatus) === InvoiceWorkflowStatus.ISSUE
-    return <div className="rounded-lg border bg-white p-6 text-black shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold text-gray-900">Factura {selected.series ? `${selected.series}/` : ""}{selected.number}</h2><p className="text-sm text-black">{selected.supplier.legalName} · {new Date(selected.issueDate).toLocaleDateString("es-ES")}</p></div><button type="button" onClick={() => { setSelected(null); setView("list") }} className="rounded-md border px-3 py-2 text-sm text-black">Volver</button></div>
+    return <section className="ui-panel">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="text-lg font-semibold text-gray-900 [overflow-wrap:anywhere]">Factura {selected.series ? `${selected.series}/` : ""}{selected.number}</h2><p className="text-sm text-gray-600">{selected.supplier.legalName} · {new Date(selected.issueDate).toLocaleDateString("es-ES")}</p></div><button type="button" onClick={() => { setSelected(null); setView("list") }} className="ui-button">Volver</button></div>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs"><span className="rounded-full bg-gray-100 px-2 py-1">Estado: {workflowLabel(selected.workflowStatus)}</span><span className="rounded-full bg-gray-100 px-2 py-1">Pago: {selected.paymentStatus}</span><span className="rounded-full bg-gray-100 px-2 py-1">Tipo: {selected.documentType === PaymentDocumentType.EXPENSE ? "Gasto / servicio" : "Compra de mercancía"}</span></div>
       {linkedCapture ? <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-900"><p className="font-semibold">Captura de gestoría vinculada</p><p className="mt-1">{linkedCapture.invoiceNumber || "Sin número"} · {reconciliationLabel(linkedCapture.reconciliationStatus)}</p><a href={`/gestoria?capturaId=${linkedCapture.id}`} className="mt-1 inline-block font-medium underline">Volver a la captura</a></div> : <div className="mb-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700"><p>Esta factura operativa no tiene captura de gestoría vinculada.</p><a href={`/gestoria?facturaId=${selected.id}`} className="mt-1 inline-block font-medium text-blue-700 underline">Vincular una captura existente</a></div>}
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5"><div><span className="text-black">Neto</span><p>{number(selected.netTotal)} €</p></div><div><span className="text-black">IVA</span><p>{number(selected.totalVat)} €</p></div><div><span className="text-black">Recargo</span><p>{number(selected.surchargeTotal)} €</p></div><div><span className="text-black">Retenciones</span><p>{number(selected.withholdingTotal)} €</p></div><div><span className="text-black">Total</span><p className="font-semibold">{number(selected.totalAmount)} €</p></div></div>
       <div className="mt-4 rounded-md border p-3 text-sm"><p><strong>Emisor:</strong> {selected.issuerLegalName} · {selected.issuerTaxId}</p><p><strong>Pago:</strong> {selected.paymentStatus} {selected.paymentMethod ? `· ${selected.paymentMethod}` : ""}</p><p><strong>Albaranes:</strong> {selected.deliveryNotes.length ? selected.deliveryNotes.map((deliveryNote) => deliveryNote.deliveryNoteCode).join(", ") : "Sin vínculo"}</p></div>
       {(hasIncident || (Array.isArray(selected.alerts) && selected.alerts.length > 0)) && <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{hasIncident ? "Incidencia" : "Alertas"}</strong>{hasIncident && canResolveIncident && <button type="button" onClick={() => void resolveIncident(selected.id)} disabled={saving} className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">Resolver incidencia</button>}</div>{Array.isArray(selected.alerts) && selected.alerts.length > 0 ? selected.alerts.map((alert, index) => <p key={index} className="mt-1">{String(alert)}</p>) : <p className="mt-1">La factura está marcada con incidencia, pero no tiene alertas detalladas.</p>}{hasIncident && <p className="mt-2 text-xs text-amber-900/80">La resolución quedará registrada y no modificará los importes ni los pagos.</p>}</div>}
-      <div className="mt-4 overflow-x-auto rounded-md border"><table className="w-full text-left text-sm"><thead className="bg-gray-50 text-xs text-black"><tr><th className="px-3 py-2">Descripción</th><th className="px-3 py-2">Tipo</th><th className="px-3 py-2 text-right">Cantidad</th><th className="px-3 py-2 text-right">Base</th><th className="px-3 py-2 text-right">IVA</th><th className="px-3 py-2 text-right">Total</th></tr></thead><tbody className="divide-y">{selected.lines.map((line) => <tr key={line.id}><td className="px-3 py-2">{line.description}</td><td className="px-3 py-2 text-xs">{line.lineType === "PRODUCTO_GENERICO" ? GENERIC_RECEIPT_PRODUCT_LABEL : line.lineType}</td><td className="px-3 py-2 text-right">{line.quantity}</td><td className="px-3 py-2 text-right">{number(line.taxableBase)} €</td><td className="px-3 py-2 text-right">{number(line.vatAmount)} €</td><td className="px-3 py-2 text-right font-medium">{number(line.lineTotal)} €</td></tr>)}</tbody></table></div>
-      <div className="mt-4 flex justify-end gap-2">{!linkedCapture && <button type="button" onClick={() => void showDetail(selected.id, "edit")} className="rounded-md border px-3 py-2 text-sm text-gray-700">Editar</button>}{!linkedCapture && canDelete && <button type="button" onClick={() => void deleteInvoice(selected.id)} className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-700">Eliminar</button>}</div>
-    </div>
+      <div className="mt-4 overflow-x-auto rounded-lg border"><table className="ui-table min-w-max"><thead><tr><th>Descripción</th><th>Tipo</th><th className="text-right">Cantidad</th><th className="text-right">Base</th><th className="text-right">IVA</th><th className="text-right">Total</th></tr></thead><tbody className="divide-y">{selected.lines.map((line) => <tr key={line.id}><td>{line.description}</td><td className="text-xs">{line.lineType === "PRODUCTO_GENERICO" ? GENERIC_RECEIPT_PRODUCT_LABEL : line.lineType}</td><td className="text-right">{line.quantity}</td><td className="text-right">{number(line.taxableBase)} €</td><td className="text-right">{number(line.vatAmount)} €</td><td className="text-right font-medium">{number(line.lineTotal)} €</td></tr>)}</tbody></table></div>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">{!linkedCapture && <button type="button" onClick={() => void showDetail(selected.id, "edit")} className="ui-button">Editar</button>}{!linkedCapture && canDelete && <button type="button" onClick={() => void deleteInvoice(selected.id)} className="ui-button border-red-200 text-red-700 hover:bg-red-50">Eliminar</button>}</div>
+    </section>
   }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   return <div className="space-y-4">
-    {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    {success && <p className="rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
-    <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => { setError(""); setView("create") }} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white">+ Nueva factura</button><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar número, serie, NIF..." className="min-w-56 rounded-md border px-3 py-2 text-sm text-gray-900" /><span className="ml-auto text-sm text-gray-500">{total} factura(s)</span></div>
+    {error && <p className="ui-notice ui-notice-error" role="alert">{error}</p>}
+    {success && <p className="ui-notice ui-notice-success" role="status">{success}</p>}
+    <section className="ui-panel space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-gray-900">Facturas operativas</h2>
+        <button type="button" onClick={() => { setError(""); setView("create") }} className="ui-button ui-button-primary">+ Nueva factura</button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input aria-label="Buscar facturas operativas" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar número, serie, NIF..." className="w-full sm:w-72" />
+        <span className="text-sm text-gray-500">{total} factura(s)</span>
+      </div>
+    </section>
     {loading ? (
       <p className="text-sm text-gray-500">Cargando...</p>
     ) : invoices.length === 0 ? (
-      <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No hay facturas.</p>
+      <p className="ui-panel text-center text-sm text-gray-500">No hay facturas.</p>
     ) : (
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-        <table className="w-full min-w-[1050px] text-left text-sm text-black">
-          <thead className="border-b border-gray-200 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
+      <div className="ui-card overflow-x-auto">
+          <table className="ui-table min-w-[960px]">
+          <thead>
             <tr>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Factura</th>
-              <th scope="col" className="px-4 py-3">Proveedor</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Fecha</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Estado</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Gestoría</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Albaranes</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3">Pago</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3 text-right">Total</th>
-              <th scope="col" className="whitespace-nowrap px-4 py-3 text-right">Acciones</th>
+              <th scope="col">Factura</th>
+              <th scope="col" className="min-w-36">Proveedor</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Gestoría</th>
+              <th scope="col">Albaranes</th>
+              <th scope="col">Pago</th>
+              <th scope="col" className="text-right">Total</th>
+              <th scope="col" className="text-right">Acciones</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
@@ -373,15 +391,15 @@ export default function InvoicesPanel() {
               const invoiceAlerts = Array.isArray(invoice.alerts) ? invoice.alerts.length : 0
               return (
                 <tr key={invoice.id} className="transition-colors even:bg-gray-50/40 hover:bg-blue-50/40">
-                  <td className="px-4 py-4 align-middle"><div className="flex flex-wrap items-center gap-1.5"><span className="font-semibold text-gray-900">{invoice.series ? `${invoice.series}/` : ""}{invoice.number}</span>{invoice.status === "ANULADA" && <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">Anulada</span>}{invoiceAlerts > 0 && <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700" title={`${invoiceAlerts} alerta(s)`}>⚠ {invoiceAlerts}</span>}</div></td>
-                  <td className="px-4 py-4 align-middle font-medium text-gray-900"><div className="max-w-[240px] break-words">{invoice.supplier.legalName}</div></td>
-                  <td className="whitespace-nowrap px-4 py-4 align-middle text-gray-700">{new Date(invoice.issueDate).toLocaleDateString("es-ES")}</td>
-                  <td className="px-4 py-4 align-middle text-xs"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${workflowClass(invoice.workflowStatus)}`}>{workflowLabel(invoice.workflowStatus)}</span></td>
-                  <td className="px-4 py-4 align-middle text-xs">{invoice.accountingInvoice ? <a href={`/gestoria?capturaId=${invoice.accountingInvoice.id}`} className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-medium underline decoration-transparent underline-offset-2 hover:decoration-current ${reconciliationClass(invoice.accountingInvoice.reconciliationStatus)}`}>{reconciliationLabel(invoice.accountingInvoice.reconciliationStatus)}</a> : <a href={`/gestoria?facturaId=${invoice.id}`} className="font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">Vincular captura</a>}</td>
-                  <td className="px-4 py-4 align-middle"><span className="inline-flex min-w-8 justify-center rounded-full bg-gray-100 px-2 py-1 font-medium text-gray-700">{invoice._count.deliveryNotes}</span></td>
-                  <td className="px-4 py-4 align-middle text-xs"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${paymentStatusClass(invoice.paymentStatus)}`}>{paymentStatusLabel(invoice.paymentStatus)}</span></td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right align-middle text-base font-semibold tabular-nums text-gray-900">{number(invoice.totalAmount)} €</td>
-                  <td className="px-4 py-4 text-right align-middle"><InvoiceActions canEdit={!invoice.accountingInvoice && isAdmin} canDelete={!invoice.accountingInvoice && canDelete} canResolve={hasIncident && canResolveIncident} onView={() => void showDetail(invoice.id)} onEdit={() => void showDetail(invoice.id, "edit")} onDelete={() => void deleteInvoice(invoice.id)} onResolve={() => void resolveIncident(invoice.id)} /></td>
+                  <td><div className="flex flex-wrap items-center gap-1.5"><span className="font-semibold [overflow-wrap:anywhere]">{invoice.series ? `${invoice.series}/` : ""}{invoice.number}</span>{invoice.status === "ANULADA" && <span className="ui-badge bg-red-100 text-red-700">Anulada</span>}{invoiceAlerts > 0 && <span className="ui-badge bg-amber-50 text-amber-800" title={`${invoiceAlerts} alerta(s)`}>⚠ {invoiceAlerts}</span>}</div></td>
+                  <td className="font-medium"><div className="max-w-60 [overflow-wrap:anywhere]">{invoice.supplier.legalName}</div></td>
+                  <td className="whitespace-nowrap text-gray-700">{new Date(invoice.issueDate).toLocaleDateString("es-ES")}</td>
+                  <td><span className={`ui-badge ${workflowClass(invoice.workflowStatus)}`}>{workflowLabel(invoice.workflowStatus)}</span></td>
+                  <td className="text-xs">{invoice.accountingInvoice ? <a href={`/gestoria?capturaId=${invoice.accountingInvoice.id}`} className={`ui-badge underline decoration-transparent underline-offset-2 hover:decoration-current ${reconciliationClass(invoice.accountingInvoice.reconciliationStatus)}`}>{reconciliationLabel(invoice.accountingInvoice.reconciliationStatus)}</a> : <a href={`/gestoria?facturaId=${invoice.id}`} className="font-medium text-primary underline decoration-blue-300 underline-offset-2 hover:text-primary-hover">Vincular captura</a>}</td>
+                  <td><span className="ui-badge min-w-8 justify-center bg-gray-100 text-gray-700">{invoice._count.deliveryNotes}</span></td>
+                  <td><span className={`ui-badge ${paymentStatusClass(invoice.paymentStatus)}`}>{paymentStatusLabel(invoice.paymentStatus)}</span></td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{number(invoice.totalAmount)} €</td>
+                  <td className="text-right"><InvoiceActions canEdit={!invoice.accountingInvoice && isAdmin} canDelete={!invoice.accountingInvoice && canDelete} canResolve={hasIncident && canResolveIncident} onView={() => void showDetail(invoice.id)} onEdit={() => void showDetail(invoice.id, "edit")} onDelete={() => void deleteInvoice(invoice.id)} onResolve={() => void resolveIncident(invoice.id)} /></td>
                 </tr>
               )
             })}
@@ -389,6 +407,6 @@ export default function InvoicesPanel() {
         </table>
       </div>
     )}
-    {totalPages > 1 && <div className="flex items-center justify-between text-sm text-gray-600"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="rounded-md border px-3 py-2 disabled:opacity-40">Anterior</button><span>Página {page} de {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)} className="rounded-md border px-3 py-2 disabled:opacity-40">Siguiente</button></div>}
+    {totalPages > 1 && <div className="flex items-center justify-between gap-2 text-sm text-gray-600"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="ui-button">Anterior</button><span>Página {page} de {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)} className="ui-button">Siguiente</button></div>}
   </div>
 }

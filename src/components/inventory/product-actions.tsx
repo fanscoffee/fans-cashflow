@@ -49,7 +49,7 @@ export default function ProductActions({ onEdit, onSuppliers, onDelete, canDelet
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="min-h-11 min-w-11 rounded p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+        className="ui-button ui-button-subtle ui-button-icon"
         aria-label="Acciones"
         aria-expanded={open}
       >
@@ -63,17 +63,17 @@ export default function ProductActions({ onEdit, onSuppliers, onDelete, canDelet
       {open && (
         <div
           ref={menuRef}
-          className="fixed z-50 w-48 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+          className="ui-card fixed z-50 w-48 max-w-[calc(100vw-1rem)] overflow-y-auto p-1 shadow-lg"
           style={{ top: menuPos.top, left: menuPos.left }}
         >
-          <button type="button" onClick={() => runAction(onEdit)} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50">
+          <button type="button" onClick={() => runAction(onEdit)} className="ui-menu-item">
             Editar
           </button>
-          <button type="button" onClick={() => runAction(onSuppliers)} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50">
+          <button type="button" onClick={() => runAction(onSuppliers)} className="ui-menu-item">
             Proveedores
           </button>
           {canDelete && (
-            <button type="button" onClick={() => runAction(onDelete)} className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50">
+            <button type="button" onClick={() => runAction(onDelete)} className="ui-menu-item text-red-700 hover:bg-red-50">
               Eliminar
             </button>
           )}

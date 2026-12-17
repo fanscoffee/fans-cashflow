@@ -50,7 +50,7 @@ export default function AccountingInvoiceActions({ linked, reviewLabel, onReview
         ref={triggerRef}
         type="button"
         onClick={toggleMenu}
-        className="min-h-9 min-w-9 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="ui-button ui-button-subtle ui-button-icon"
         aria-label="Acciones"
         aria-expanded={open}
         aria-haspopup="menu"
@@ -66,19 +66,19 @@ export default function AccountingInvoiceActions({ linked, reviewLabel, onReview
         <div
           ref={menuRef}
           role="menu"
-          className="fixed z-50 w-56 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+          className="ui-card fixed z-50 w-56 max-w-[calc(100vw-1rem)] overflow-y-auto p-1 shadow-lg"
           style={{ top: menuPos.top, left: menuPos.left }}
         >
-          <button type="button" role="menuitem" onClick={() => runAction(onReview)} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50">
+          <button type="button" role="menuitem" onClick={() => runAction(onReview)} className="ui-menu-item">
             {linked ? "Ver factura operativa" : reviewLabel}
           </button>
           {!linked && (
             <>
-              <button type="button" role="menuitem" onClick={() => runAction(onEdit)} className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50">
+              <button type="button" role="menuitem" onClick={() => runAction(onEdit)} className="ui-menu-item">
                 Editar
               </button>
               <div className="my-1 border-t border-gray-100" />
-              <button type="button" role="menuitem" onClick={() => runAction(onDelete)} className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50">
+              <button type="button" role="menuitem" onClick={() => runAction(onDelete)} className="ui-menu-item text-red-700 hover:bg-red-50">
                 Eliminar
               </button>
             </>

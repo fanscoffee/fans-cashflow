@@ -3,10 +3,10 @@ import ReceiptsPanel from "@/components/inventory/receipts-panel"
 
 export default function EmployeeReceiptsPage() {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader title="Fans Cashflow" subtitle="Recepción de mercancía" />
 
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         <section className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 sm:p-5">
           <h2 className="font-semibold">Registrar una entrega</h2>
           <p className="mt-1">

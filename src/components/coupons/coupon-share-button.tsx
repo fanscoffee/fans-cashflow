@@ -129,7 +129,7 @@ export default function CouponShareButton({
           type="button"
           onClick={() => void handleShare()}
           disabled={busy}
-          className="min-h-10 rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="ui-button ui-button-primary ui-button-small"
         >
           {busy ? "Procesando..." : "Compartir código"}
         </button>
@@ -138,7 +138,7 @@ export default function CouponShareButton({
           target="_blank"
           rel="noreferrer"
           onClick={handleWhatsAppOpen}
-          className="inline-flex min-h-10 items-center justify-center rounded-md border border-green-300 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-50"
+          className="ui-button ui-button-small"
         >
           Abrir WhatsApp
         </a>
@@ -147,7 +147,7 @@ export default function CouponShareButton({
             type="button"
             onClick={() => void markShared()}
             disabled={busy}
-            className="min-h-10 rounded-md border border-green-300 px-3 py-2 text-xs font-medium text-green-700 hover:bg-green-50 disabled:opacity-50"
+            className="ui-button ui-button-small"
           >
             Marcar como compartido
           </button>
@@ -156,7 +156,7 @@ export default function CouponShareButton({
       {feedback && (
         <p
           role={feedback.tone === "error" ? "alert" : "status"}
-          className={`rounded-md border px-3 py-2 text-xs font-medium ${feedback.tone === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-800"}`}
+          className={`ui-notice ${feedback.tone === "error" ? "ui-notice-error" : "ui-notice-success"}`}
         >
           {feedback.message}
         </p>

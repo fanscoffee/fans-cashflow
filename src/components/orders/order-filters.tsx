@@ -44,7 +44,7 @@ export default function OrderFilters({
       <select
         value={selectedMonth}
         onChange={(e) => onMonthChange(parseInt(e.target.value))}
-        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+        className="w-full sm:w-auto"
       >
         {MONTH_NAMES.map((name, i) => (
           <option key={i + 1} value={i + 1}>
@@ -55,7 +55,7 @@ export default function OrderFilters({
       <select
         value={selectedYear}
         onChange={(e) => onYearChange(parseInt(e.target.value))}
-        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+        className="w-full sm:w-auto"
       >
         {[
           new Date().getFullYear(),
@@ -70,7 +70,7 @@ export default function OrderFilters({
       <button
         onClick={handleExport}
         disabled={orders.length === 0}
-        className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto sm:py-1.5"
+        className="ui-button w-full sm:w-auto"
       >
         Exportar
       </button>
