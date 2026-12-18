@@ -6,9 +6,9 @@ import PendingCoupons from "@/components/coupons/pending-coupons"
 
 export default function CouponsPage() {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader title="Fans Cashflow" subtitle="Cupones" />
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:py-8">
+      <main className="app-container app-content">
         <PendingCoupons />
         <CouponVerifier />
       </main>

@@ -93,21 +93,21 @@ export default function PasskeyManager() {
   }
 
   return (
-    <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+    <div className="ui-panel">
       <h2 className="mb-4 text-lg font-semibold text-gray-900">Face ID / Biometría</h2>
 
       {!supportsPasskeys ? (
-        <div className="rounded-md bg-amber-50 p-4 text-sm text-amber-700">
+        <div className="ui-notice ui-notice-warning">
           <p className="font-medium">Tu navegador no soporta Face ID</p>
           <p className="mt-1">Para registrar tu Face ID o huella digital, abrí esta app en <strong>Safari</strong> (iPhone) o <strong>Chrome</strong> (Android).</p>
         </div>
       ) : (
         <>
           {error && (
-            <div className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+            <div className="ui-notice ui-notice-error mb-3" role="alert">{error}</div>
           )}
           {success && (
-            <div className="mb-3 rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+            <div className="ui-notice ui-notice-success mb-3" role="status">{success}</div>
           )}
 
           <p className="mb-4 text-sm text-gray-600">
@@ -142,7 +142,7 @@ export default function PasskeyManager() {
               <button
                 onClick={handleRegister}
                 disabled={registering}
-                className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+                className="ui-button w-full sm:w-auto"
               >
                 {registering ? "Registrando..." : "Registrar Face ID"}
               </button>

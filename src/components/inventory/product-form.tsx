@@ -745,7 +745,7 @@ export default function ProductForm({
           {!isPrepared && <CalculatedField label="Coste por unidad base sin IVA (€)" value={productUnitCost} />}
           <NumberField label="Merma estándar (%)" name="standardWastePercentage" register={register} placeholder="1.0" error={errors.standardWastePercentage?.message} />
         </div>
-        {isPrepared && <p className="mt-3 text-xs text-indigo-700">El coste se calculará automáticamente al activar la receta y quedará congelado en esa versión.</p>}
+        {isPrepared && <p className="mt-3 text-xs text-gray-600">El coste se calculará automáticamente al activar la receta y quedará congelado en esa versión.</p>}
       </Section>
 
       <Section title="Fiscal y precios">
@@ -801,7 +801,7 @@ export default function ProductForm({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           {saving ? "Guardando..." : isEditing ? "Actualizar" : "Crear producto"}
         </button>

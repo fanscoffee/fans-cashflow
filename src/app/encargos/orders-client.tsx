@@ -50,19 +50,16 @@ function FilterBar({
           placeholder="Buscar por nombre o teléfono..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full rounded-md border border-gray-300 py-2 pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="w-full pl-9"
         />
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-2">
         {statusOptions.map((opt) => (
           <button
             key={opt.value}
             onClick={() => setStatusFilter(opt.value)}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              statusFilter === opt.value
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
+            aria-pressed={statusFilter === opt.value}
+            className={`ui-button ui-button-small ${statusFilter === opt.value ? "ui-button-primary" : ""}`}
           >
             {opt.label}
           </button>
@@ -73,7 +70,7 @@ function FilterBar({
               setSearchTerm("")
               setStatusFilter("all")
             }}
-            className="rounded-full px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+            className="ui-button ui-button-small ui-button-subtle"
           >
             Limpiar
           </button>
@@ -172,21 +169,21 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader title="Fans Cashflow" subtitle="Encargos" />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         {error && (
-          <div className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div className="ui-notice ui-notice-error" role="alert">{error}</div>
         )}
         {success && (
-          <div className="mb-4 rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+          <div className="ui-notice ui-notice-success" role="status">{success}</div>
         )}
 
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Encargos</h2>
-            <div className="grid w-full grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:flex sm:w-auto">
+            <div className="grid w-full grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:flex sm:w-auto sm:flex-wrap">
               {showFilters && (
                 <OrderFilters
                   selectedMonth={selectedMonth}
@@ -201,7 +198,7 @@ export default function OrdersPage() {
                   handleCancel()
                   setShowForm(!showForm)
                 }}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+                className={`ui-button w-full sm:w-auto ${showForm ? "" : "ui-button-primary"}`}
               >
                 {showForm ? "Cancelar" : "+ Nuevo"}
               </button>
@@ -251,9 +248,10 @@ export default function OrdersPage() {
         </section>
 
         {showFilters && pastOrders.length > 0 && (
-          <section className="mt-4 rounded-lg border bg-white shadow-sm">
+          <section className="ui-card">
             <button
               onClick={() => setShowPast(!showPast)}
+              aria-expanded={showPast}
               className="flex w-full items-center justify-between p-4 text-left"
             >
               <span className="text-sm font-medium text-gray-700">

@@ -17,13 +17,13 @@ export default function PartnerPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Fans Cashflow"
         subtitle={`Socio — ${session?.user?.name || session?.user?.email}`}
       />
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         <Dashboard />
         <PasskeyManager />
       </main>

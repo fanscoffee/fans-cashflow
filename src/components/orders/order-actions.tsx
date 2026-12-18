@@ -115,8 +115,9 @@ export default function OrderActions({
       <button
         ref={triggerRef}
         onClick={handleOpen}
-        className="min-h-11 min-w-11 rounded p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+        className="ui-button ui-button-subtle ui-button-icon"
         aria-label="Acciones"
+        aria-expanded={open}
       >
         <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
           <circle cx="12" cy="5" r="1.5" />
@@ -128,13 +129,13 @@ export default function OrderActions({
       {open && (
         <div
           ref={menuRef}
-          className="fixed z-50 max-h-[calc(100dvh-1rem)] w-48 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+          className="ui-card fixed z-50 max-h-[calc(100dvh-1rem)] w-48 max-w-[calc(100vw-1rem)] overflow-y-auto p-1 shadow-lg"
           style={{ top: menuPos.top, left: menuPos.left }}
         >
           {canEdit && (
             <button
               onClick={handleEdit}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+              className="ui-menu-item"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4 text-gray-500">
                 <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -145,7 +146,7 @@ export default function OrderActions({
           {canDelete && (
             <button
               onClick={handleDelete}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
+              className="ui-menu-item text-red-700 hover:bg-red-50"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
                 <path d="M3 6h18" />
@@ -158,14 +159,14 @@ export default function OrderActions({
           {(canEdit || canDelete) && <div className="my-1 border-t border-gray-100" />}
           <button
             onClick={handleTogglePaid}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+            className="ui-menu-item"
           >
             <PaidIcon active={order.isPaid} />
             Pagado
           </button>
           <button
             onClick={handleToggleDelivered}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+            className="ui-menu-item"
           >
             <DeliveredIcon active={order.isDelivered} />
             Entregado

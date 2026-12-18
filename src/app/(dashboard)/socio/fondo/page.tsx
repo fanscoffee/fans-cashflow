@@ -133,21 +133,21 @@ export default function FundPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Fans Cashflow"
         subtitle="Gestión del Fondo"
       />
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         {error && (
-          <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div className="ui-notice ui-notice-error" role="alert">{error}</div>
         )}
         {success && (
-          <div className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+          <div className="ui-notice ui-notice-success" role="status">{success}</div>
         )}
 
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Depósito al Fondo</h2>
           <form onSubmit={handleSubmit(onSubmitFund)} className="grid grid-cols-1 gap-3 sm:flex sm:items-end sm:gap-4">
             <div className="flex items-center gap-2 rounded-md bg-blue-50 px-3 py-2 sm:hidden">
@@ -162,7 +162,7 @@ export default function FundPage() {
                 type="number"
                 step="0.01"
                 {...register("amount", { valueAsNumber: true })}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="mt-1 block w-full"
               />
               {errors.amount && (
                 <p className="mt-1 text-xs text-red-500">{errors.amount.message}</p>
@@ -174,7 +174,7 @@ export default function FundPage() {
                 type="text"
                 {...register("description")}
                 placeholder="Opcional..."
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="mt-1 block w-full"
               />
             </div>
             <div className="hidden items-center gap-2 rounded-md bg-blue-50 px-3 py-2 sm:flex">
@@ -186,14 +186,14 @@ export default function FundPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full rounded-md bg-blue-600 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 sm:w-auto sm:px-6"
+              className="ui-button ui-button-primary w-full sm:w-auto"
             >
               {isSubmitting ? "Guardando..." : "Depositar"}
             </button>
           </form>
         </section>
 
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Historial de Depósitos</h2>
 
           {/* Filters */}
@@ -205,7 +205,7 @@ export default function FundPage() {
                   type="date"
                   value={dateFrom}
                   onChange={(e) => { setDateFrom(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <div className="min-w-0 sm:min-w-[140px]">
@@ -214,7 +214,7 @@ export default function FundPage() {
                   type="date"
                   value={dateTo}
                   onChange={(e) => { setDateTo(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <div className="min-w-0 sm:min-w-[180px]">
@@ -224,12 +224,12 @@ export default function FundPage() {
                   value={searchText}
                   onChange={(e) => { setSearchText(e.target.value); setPage(1) }}
                   placeholder="Descripción o persona..."
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <button
                 onClick={resetFilters}
-                className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 sm:w-auto sm:py-1.5"
+                className="ui-button w-full sm:w-auto"
               >
                 Limpiar
               </button>
@@ -270,7 +270,7 @@ export default function FundPage() {
               {hasMore && (
                 <button
                   onClick={() => setPage((p) => p + 1)}
-                  className="mt-4 w-full rounded-md border border-gray-300 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                  className="ui-button mt-4 w-full"
                 >
                   Mostrar más ({filtered.length - visibleCount} restantes)
                 </button>

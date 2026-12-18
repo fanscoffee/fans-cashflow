@@ -34,9 +34,9 @@ interface CouponResult {
 }
 
 function resultStyle(result: CouponResult) {
-  if (result.status === "VALID") return "border-green-200 bg-green-50 text-green-800"
-  if (result.status === "USED" || result.status === "EXPIRED") return "border-amber-200 bg-amber-50 text-amber-900"
-  return "border-red-200 bg-red-50 text-red-800"
+  if (result.status === "VALID") return "ui-notice-success"
+  if (result.status === "USED" || result.status === "EXPIRED") return "ui-notice-warning"
+  return "ui-notice-error"
 }
 
 function formatDateTime(value: string | null | undefined) {
@@ -88,16 +88,16 @@ export default function CouponVerifier() {
   const canRedeem = result?.valid && result.status === "VALID"
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
+    <section className="ui-panel">
       <div className="max-w-xl">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Promociones</p>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-950">Verificar cupón</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-600">
+        <p className="text-xs font-semibold tracking-wide text-gray-500 uppercase">Promociones</p>
+        <h2 className="mt-1 text-lg font-semibold text-gray-900">Verificar cupón</h2>
+        <p className="mt-1 text-sm text-gray-600">
           Introduce el código que trae el cliente. Comprueba que siga vigente y márcalo como usado al aplicarlo.
         </p>
 
         <form
-          className="mt-6 flex flex-col gap-3 sm:flex-row"
+          className="mt-4 flex flex-col gap-3 sm:flex-row"
           onSubmit={(event) => {
             event.preventDefault()
             if (code.trim() && !checking) void checkCoupon()
@@ -115,19 +115,19 @@ export default function CouponVerifier() {
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
-            className="min-h-12 min-w-0 flex-1 rounded-xl border border-gray-300 bg-gray-50 px-4 font-mono text-base tracking-wide text-gray-950 placeholder:font-sans placeholder:tracking-normal placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
+            className="flex-1 font-mono tracking-wide placeholder:font-sans placeholder:tracking-normal"
           />
           <button
             type="submit"
             disabled={!code.trim() || checking || redeeming}
-            className="min-h-12 rounded-xl bg-gray-950 px-5 text-sm font-semibold text-white transition-colors hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="ui-button ui-button-primary"
           >
             {checking ? "Comprobando..." : "Comprobar"}
           </button>
         </form>
 
         {result && (
-          <div className={`mt-5 rounded-xl border p-4 ${resultStyle(result)}`} aria-live="polite">
+          <div className={`ui-notice mt-4 ${resultStyle(result)}`} aria-live="polite">
             <p className="font-semibold">{result.message}</p>
             {result.coupon && (
               <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
@@ -244,7 +244,7 @@ export default function CouponVerifier() {
                 type="button"
                 onClick={() => void redeemCoupon()}
                 disabled={redeeming}
-                className="mt-4 rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+                className="ui-button ui-button-success mt-4"
               >
                 {redeeming ? "Marcando..." : "Marcar como usado"}
               </button>

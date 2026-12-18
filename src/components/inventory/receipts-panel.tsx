@@ -363,7 +363,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
 
   if (view === "create" || view === "edit") {
     return (
-      <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <div className="ui-panel">
         <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900">{view === "edit" ? "Modificar recepción" : "Nueva recepción"}</h2>
           <button
@@ -396,7 +396,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
       0,
     )
     return (
-      <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <div className="ui-panel">
         <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900">
             Albarán: {selectedReceipt.deliveryNoteCode}
@@ -406,7 +406,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
               <button
                 onClick={() => setView("edit")}
                 disabled={savingReview}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+                className="ui-button ui-button-primary w-full sm:w-auto"
               >
                 Modificar
               </button>
@@ -472,9 +472,9 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
           <p className="text-sm text-gray-500">Cargando líneas...</p>
         ) : (
           <div className="overflow-x-auto rounded-md border bg-white">
-            <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+            <table className="ui-table min-w-max sm:min-w-0">
               <thead>
-                <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                <tr>
                   <th className="px-3 py-2">Código</th>
                   <th className="px-3 py-2">Producto</th>
                   <th className="px-3 py-2">Tipo</th>
@@ -609,7 +609,7 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
         <button
           onClick={() => setView("create")}
           disabled={savingReview}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           + Nueva recepción
         </button>
@@ -686,9 +686,9 @@ export default function ReceiptsPanel({ canDelete = true, canEdit = false, canRe
       ) : (
         <>
           <div aria-busy={loading} className="overflow-x-auto rounded-md border bg-white [scrollbar-width:thin]">
-            <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+            <table className="ui-table min-w-max sm:min-w-0">
               <thead>
-                <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                <tr>
                   <th className="px-3 py-2">Fecha</th>
                   <th className="px-3 py-2">Albarán</th>
                   {canReview && <th className="px-3 py-2">Revisión</th>}

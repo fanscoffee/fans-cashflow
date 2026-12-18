@@ -32,7 +32,7 @@ const receiptTypes: readonly DatabaseExpenseReceiptType[] = [
   ExpenseReceiptType.CONTRACT,
   ExpenseReceiptType.INTERNAL_VOUCHER,
 ]
-const inputClass = "mt-1 w-full rounded-md border bg-white px-2 py-2 text-sm text-gray-900"
+const inputClass = "mt-1 w-full"
 
 function expenseValues(expense: CurrentExpense | undefined, defaultEntity: DatabasePaymentEntity, defaultSelection?: ExpenseSelection) {
   return {
@@ -245,7 +245,7 @@ export default function CurrentExpenseForm({
           />
         </label>
         <div className="sm:col-span-2 lg:col-span-3">
-          <button type="submit" disabled={saving || loading || !values.categoryId} className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
+          <button type="submit" disabled={saving || loading || !values.categoryId} className="ui-button ui-button-primary">
             {saving ? "Guardando..." : expense ? "Guardar cambios" : isShiftRegistration ? "Guardar gasto" : "Guardar gasto extra"}
           </button>
         </div>

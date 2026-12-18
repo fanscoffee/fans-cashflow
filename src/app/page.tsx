@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { signIn } from "next-auth/react"
+import SignInCard from "@/components/sign-in-card"
 import { navigateWithReload } from "@/lib/browser-navigation"
 import { normalizeRole, ROLE_REDIRECT } from "@/lib/roles"
 
@@ -64,16 +65,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm rounded-lg border bg-white p-6 shadow-sm sm:p-8">
-        <div className="mb-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900">Fans Cashflow</h1>
-          <p className="mt-1 text-sm text-gray-500">Inicia sesión en tu cuenta</p>
-        </div>
-
+    <div className="auth-frame">
+      <SignInCard>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {error && (
-            <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">
+            <div className="ui-notice ui-notice-error" role="alert">
               {error}
             </div>
           )}
@@ -86,7 +82,8 @@ export default function LoginPage() {
               id="email"
               type="email"
               {...register("email")}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="mt-1 block w-full"
+              aria-invalid={Boolean(errors.email)}
               placeholder="tu@email.com"
             />
             {errors.email && (
@@ -102,7 +99,8 @@ export default function LoginPage() {
               id="password"
               type="password"
               {...register("password")}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="mt-1 block w-full"
+              aria-invalid={Boolean(errors.password)}
               placeholder="••••••"
             />
             {errors.password && (
@@ -113,12 +111,12 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+            className="ui-button ui-button-primary w-full"
           >
             {loading ? "Entrando..." : "Iniciar sesión"}
           </button>
         </form>
-      </div>
+      </SignInCard>
     </div>
   )
 }

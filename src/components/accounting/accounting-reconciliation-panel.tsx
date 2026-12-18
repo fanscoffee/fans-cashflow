@@ -196,13 +196,13 @@ export default function AccountingReconciliationPanel({ captureId, canUnlink, on
     }
   }
 
-  if (loading) return <section className="rounded-lg border bg-white p-6 shadow-sm"><p className="text-sm text-gray-500">Cargando sugerencias...</p></section>
-  if (!data) return <section className="rounded-lg border bg-white p-6 shadow-sm"><p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{error || "No se pudo cargar la conciliación"}</p><button type="button" onClick={onBack} className="rounded-md border px-3 py-2 text-sm text-gray-700">Volver</button></section>
+  if (loading) return <section className="ui-panel"><p className="text-sm text-gray-500">Cargando sugerencias...</p></section>
+  if (!data) return <section className="ui-panel"><p className="ui-notice ui-notice-error mb-4" role="alert">{error || "No se pudo cargar la conciliación"}</p><button type="button" onClick={onBack} className="ui-button">Volver</button></section>
 
-  return <section className="space-y-4 rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+  return <section className="ui-panel space-y-4">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div><p className="text-xs font-medium uppercase tracking-wide text-gray-500">Conciliación de gestoría</p><h2 className="text-lg font-semibold text-gray-900">Factura {data.capture.invoiceNumber || "sin número"}</h2><p className="text-sm text-gray-600">{data.capture.supplierOrCreditor || "Proveedor no identificado"} · NIF {data.capture.taxId || "no informado"}</p></div>
-      <button type="button" onClick={onBack} className="rounded-md border px-3 py-2 text-sm text-gray-700">Volver</button>
+      <button type="button" onClick={onBack} className="ui-button">Volver</button>
     </div>
     <div className="flex flex-wrap items-center gap-2 text-xs"><span className={`rounded-full px-2 py-1 font-medium ${data.status === AccountingReconciliationStatus.ISSUE ? "bg-amber-100 text-amber-800" : data.status === AccountingReconciliationStatus.LINKED ? "bg-green-100 text-green-800" : "bg-blue-100 text-blue-800"}`}>{statusLabel(data.status)}</span><span className="rounded-full bg-gray-100 px-2 py-1 text-gray-700">{isExpense ? "Gasto / servicio" : data.capture.documentType ? "Compra de mercancía" : "Tipo pendiente de clasificar"}</span></div>
     {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -214,7 +214,7 @@ export default function AccountingReconciliationPanel({ captureId, canUnlink, on
         <div className="rounded-md border p-4"><h3 className="mb-2 text-sm font-semibold text-gray-900">Proveedor del catálogo</h3><select aria-label="Proveedor para vincular" value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className="w-full rounded-md border px-3 py-2 text-sm text-gray-900"><option value="">Selecciona proveedor</option>{data.supplierCandidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.legalName} · {candidate.taxId} · {candidate.score} puntos</option>)}</select>{selectedSupplier && <p className="mt-2 text-xs text-gray-600">{selectedSupplier.legalName} · {selectedSupplier.taxId}</p>}{providerMismatch && <><p className="mt-2 text-xs text-amber-800">El NIF no coincide o falta en la captura. La excepción debe quedar justificada.</p><textarea aria-label="Motivo de excepción de proveedor" value={providerExceptionReason} onChange={(event) => setProviderExceptionReason(event.target.value)} placeholder="Motivo de la confirmación manual" className="mt-2 min-h-20 w-full rounded-md border px-3 py-2 text-sm text-gray-900" /></>}</div>
         <div className="rounded-md border p-4 text-black">
           <h3 className="mb-2 text-sm font-semibold">Resumen de importes</h3>
-          <table className="w-full text-xs tabular-nums sm:text-sm">
+          <table className="ui-table text-xs tabular-nums sm:text-sm">
             <thead>
               <tr className="border-b text-gray-700">
                 <th scope="col" className="pb-2 text-left">Concepto</th>
@@ -264,7 +264,7 @@ export default function AccountingReconciliationPanel({ captureId, canUnlink, on
           </label>
         ))}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4"><span className="mr-auto text-sm text-gray-600">{selectedReceiptIds.length} albarán(es) seleccionado(s)</span><button type="button" onClick={() => void loadSuggestions()} disabled={saving} className="rounded-md border px-3 py-2 text-sm text-gray-700 disabled:opacity-50">Actualizar sugerencias</button><button type="button" onClick={() => void link()} disabled={saving || selectedReceiptIds.length === 0 || !supplierId || (providerMismatch && !providerExceptionReason.trim())} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Vinculando..." : "Confirmar vinculación"}</button></div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4"><span className="mr-auto text-sm text-gray-600">{selectedReceiptIds.length} albarán(es) seleccionado(s)</span><button type="button" onClick={() => void loadSuggestions()} disabled={saving} className="ui-button">Actualizar sugerencias</button><button type="button" onClick={() => void link()} disabled={saving || selectedReceiptIds.length === 0 || !supplierId || (providerMismatch && !providerExceptionReason.trim())} className="ui-button ui-button-primary">{saving ? "Vinculando..." : "Confirmar vinculación"}</button></div>
     </>}
   </section>
 }

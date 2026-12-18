@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import type { Shift } from "@/types/shift"
@@ -94,7 +94,7 @@ describe("ShiftCloseModal", () => {
       recognize: vi.fn().mockResolvedValue({ data: { text: "Número de cierre de caja 1692" } }),
       terminate: vi.fn().mockResolvedValue(undefined),
     }
-    vi.mocked(createWorker).mockResolvedValue(worker as any)
+    vi.mocked(createWorker, { partial: true }).mockResolvedValue(worker)
 
     render(
       <ShiftCloseModal
@@ -140,7 +140,7 @@ describe("ShiftCloseModal", () => {
       recognize: vi.fn().mockResolvedValue({ data: { text: ticketText } }),
       terminate: vi.fn().mockResolvedValue(undefined),
     }
-    vi.mocked(createWorker).mockResolvedValue(worker as any)
+    vi.mocked(createWorker, { partial: true }).mockResolvedValue(worker)
 
     render(
       <ShiftCloseModal
@@ -168,5 +168,66 @@ describe("ShiftCloseModal", () => {
     await user.type(ticketCash, "425")
     expect(ticketCash).toHaveValue(425)
     expect(shiftCash).toHaveValue(137.5)
+  })
+
+  it("reports an unreadable camera image and releases the OCR worker", async () => {
+    const user = userEvent.setup()
+    const onCancel = vi.fn()
+    const worker = {
+      setParameters: vi.fn().mockResolvedValue(undefined),
+      recognize: vi.fn().mockRejectedValue(new Error("Imagen ilegible")),
+      terminate: vi.fn().mockResolvedValue(undefined),
+    }
+    vi.mocked(createWorker, { partial: true }).mockResolvedValue(worker)
+    const { container } = render(<ShiftCloseModal shift={shift} onCancel={onCancel} onSubmit={vi.fn()} saving={false} />)
+
+    await user.upload(container.querySelector<HTMLInputElement>('input[capture="environment"]')!, new File(["photo"], "ticket.jpg", { type: "image/jpeg" }))
+    expect(await screen.findByText(/No se pudo leer la imagen/)).toBeInTheDocument()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    expect(screen.getByRole("button", { name: "Confirmar y cerrar turno" })).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Cancelar" }))
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it("requires a note for the corrected amounts of a reopened shift before confirming the ticket", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    render(<ShiftCloseModal
+      shift={shift}
+      initialClose={{
+        id: "close-1", shiftId: shift.id, cashCloseNumber: "1682",
+        openingDateTime: "2026-08-27T08:00:00Z", closingDateTime: "2026-08-27T12:00:00Z", confirmedAt: "2026-08-27T12:05:00Z",
+        grossSales: 175, refunds: 0, discounts: 0, netSales: 175, cashSales: 100, cardSales: 75,
+        breadVat4Base: 0, breadVat4Amount: 0, vat10Base: 159.09, vat10Amount: 15.91, varianceNote: null,
+      }}
+      requirePhoto={false}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+      saving={false}
+    />)
+    expect(screen.getByLabelText(/^Número de cierre/)).toHaveValue("1682")
+    const submit = screen.getByRole("button", { name: "Confirmar y cerrar turno" })
+    expect(submit).toBeDisabled()
+    await user.click(screen.getByRole("checkbox", { name: "Producción revisada" }))
+    await user.click(screen.getByRole("checkbox", { name: "Mermas revisadas" }))
+    expect(submit).toBeEnabled()
+    const changes = {
+      "Número de cierre *": "1683", "Cierre ticket *": "2026-08-27T14:15", "Ventas brutas *": "187",
+      "Descuentos *": "2", "Ventas netas *": "185", "Por tarjeta ticket *": "85",
+      "IVA 10% — base *": "168.18", "IVA 10% — cuota *": "16.82", "Caixa *": "55", "Santander *": "25",
+    }
+    for (const [label, value] of Object.entries(changes)) {
+      fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } })
+    }
+    expect(screen.getByText("Efectivo: 0.00 € · Tarjeta: -5.00 €")).toBeInTheDocument()
+    expect(submit).toBeDisabled()
+    expect(onSubmit).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText("Observación obligatoria"), "Pendiente de abono de tarjeta")
+    await user.click(submit)
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      cashCloseNumber: "1683", closingDateTime: "2026-08-27T14:15", grossSales: "187", discounts: "2", netSales: "185",
+      cardSales: "85", vat10Base: "168.18", vat10Amount: "16.82", cash: "100", caixaBankAmount: "55", santanderAmount: "25",
+      productionReviewed: true, wasteReviewed: true, varianceNote: "Pendiente de abono de tarjeta",
+    }))
   })
 })

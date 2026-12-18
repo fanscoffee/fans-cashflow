@@ -16,7 +16,7 @@ function SortableHeader({ field, label, sortField, sortDirection, onSort }: Sort
   const isActive = sortField === field
   return (
     <th
-      className="cursor-pointer select-none pb-2 hover:text-gray-700"
+      className="cursor-pointer select-none hover:text-primary"
       onClick={() => onSort(field)}
     >
       <div className="flex items-center gap-1">
@@ -68,18 +68,18 @@ export default function OrderTable({
   showCouponBadge = false,
 }: OrderTableProps) {
   return (
-    <div className="hidden overflow-x-auto sm:block">
-      <table className="w-full text-left text-sm">
+    <div className="hidden overflow-x-auto rounded-lg border sm:block">
+      <table className="ui-table">
         <thead>
-          <tr className="border-b text-xs font-medium text-gray-500">
+          <tr>
             <SortableHeader field="createdAt" label="Creado" sortField={sortField} sortDirection={sortDirection} onSort={onSort} />
             <SortableHeader field="deliveryDate" label="Entrega" sortField={sortField} sortDirection={sortDirection} onSort={onSort} />
-            <th className="pb-2">Destino</th>
+            <th>Destino</th>
             <SortableHeader field="clientName" label="Cliente" sortField={sortField} sortDirection={sortDirection} onSort={onSort} />
             <SortableHeader field="clientPhone" label="Teléfono" sortField={sortField} sortDirection={sortDirection} onSort={onSort} />
-            <th className="pb-2">Comentario</th>
-            <th className="pb-2">Creado por</th>
-            <th className="pb-2 text-right">Acciones</th>
+            <th>Comentario</th>
+            <th>Creado por</th>
+            <th className="text-right">Acciones</th>
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -88,10 +88,10 @@ export default function OrderTable({
             const created = new Date(order.createdAt)
             return (
               <tr key={order.id} className="hover:bg-gray-50">
-                <td className="py-3 text-gray-900">
+                <td className="whitespace-nowrap py-3">
                   {created.toLocaleDateString("es-ES")}
                 </td>
-                <td className="py-3 text-gray-900">
+                <td className="whitespace-nowrap py-3">
                   {delivery.toLocaleDateString("es-ES")}{" "}
                   {delivery.toLocaleTimeString("es-ES", {
                     hour: "2-digit",
@@ -102,7 +102,7 @@ export default function OrderTable({
                   <OrderLocationBadge location={order.deliveryLocation} />
                 </td>
                 <td className="py-3 font-medium text-gray-900">{order.clientName}</td>
-                <td className="py-3 text-gray-900">{order.clientPhone}</td>
+                <td className="whitespace-nowrap py-3">{order.clientPhone}</td>
                 <td className="max-w-[200px] truncate py-3 text-gray-600">
                   {order.comment || "—"}
                 </td>
@@ -112,12 +112,12 @@ export default function OrderTable({
                 <td className="py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
                     {order.isPaid && (
-                      <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                      <span className="ui-badge bg-green-50 text-green-700">
                         Pagado
                       </span>
                     )}
                     {order.isDelivered && (
-                      <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                      <span className="ui-badge bg-blue-50 text-blue-700">
                         Entregado
                       </span>
                     )}

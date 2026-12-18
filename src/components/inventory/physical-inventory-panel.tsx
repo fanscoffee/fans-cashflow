@@ -247,7 +247,7 @@ export default function PhysicalInventoryPanel() {
 
   if (view === "create" || view === "edit") {
     return (
-      <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <div className="ui-panel">
         <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900">{view === "edit" ? "Modificar inventario" : "Nuevo conteo de inventario"}</h2>
           <button
@@ -287,9 +287,9 @@ export default function PhysicalInventoryPanel() {
         </div>
 
         <div className="overflow-x-auto rounded-md border bg-white">
-          <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+          <table className="ui-table min-w-max sm:min-w-0">
             <thead>
-              <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+              <tr>
                 <th className="px-3 py-2">Producto</th>
                 <th scope="col" className="px-3 py-2">Proveedor</th>
                 <th className="px-3 py-2 w-24">UoM Compra</th>
@@ -352,7 +352,7 @@ export default function PhysicalInventoryPanel() {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+            className="ui-button ui-button-primary w-full sm:w-auto"
           >
             {saving ? "Guardando..." : view === "edit" ? "Guardar cambios" : "Guardar conteo"}
           </button>
@@ -369,7 +369,7 @@ export default function PhysicalInventoryPanel() {
 
   if (view === "detail" && selectedInventory) {
     return (
-      <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <div className="ui-panel">
         <div className="mb-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-gray-900">
             Conteo: {new Date(selectedInventory.countedAt).toLocaleDateString("es-ES")}
@@ -378,7 +378,7 @@ export default function PhysicalInventoryPanel() {
             <button
               onClick={() => void handleStartEdit(selectedInventory.id)}
               disabled={detailLoading}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+              className="ui-button ui-button-primary w-full sm:w-auto"
             >
               {detailLoading ? "Cargando..." : "Modificar inventario"}
             </button>
@@ -418,9 +418,9 @@ export default function PhysicalInventoryPanel() {
           <p className="text-sm text-gray-500">Cargando comparaci&oacute;n...</p>
         ) : comparison && comparison.length > 0 ? (
           <div className="overflow-x-auto rounded-md border bg-white">
-            <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+            <table className="ui-table min-w-max sm:min-w-0">
               <thead>
-                <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                <tr>
                   <th className="px-3 py-2">C&oacute;digo</th>
                   <th className="px-3 py-2">Producto</th>
                   <th className="px-3 py-2">Proveedor</th>
@@ -491,7 +491,7 @@ export default function PhysicalInventoryPanel() {
       <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <button
           onClick={handleStartCreate}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           + Nuevo conteo
         </button>
@@ -507,9 +507,9 @@ export default function PhysicalInventoryPanel() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-md border bg-white">
-            <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+            <table className="ui-table min-w-max sm:min-w-0">
               <thead>
-                <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+                <tr>
                   <th className="px-3 py-2">Fecha</th>
                   <th className="px-3 py-2">Creado por</th>
                   <th className="px-3 py-2 text-center">Productos</th>

@@ -91,14 +91,14 @@ export default function HistorialShiftsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Historial de Turnos"
         subtitle="Fans Cashflow"
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:pb-6">
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <main className="app-container app-content">
+        <section className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Historial de Turnos</h2>
 
           {/* Filters */}
@@ -110,7 +110,7 @@ export default function HistorialShiftsPage() {
                   type="date"
                   value={dateFrom}
                   onChange={(e) => { setDateFrom(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <div className="min-w-0 sm:min-w-[140px]">
@@ -119,7 +119,7 @@ export default function HistorialShiftsPage() {
                   type="date"
                   value={dateTo}
                   onChange={(e) => { setDateTo(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <div className="min-w-0 sm:min-w-[100px]">
@@ -127,7 +127,7 @@ export default function HistorialShiftsPage() {
                 <select
                   value={filterShift}
                   onChange={(e) => { setFilterShift(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 >
                   <option value="todos">Todos</option>
                   <option value="mañana">Mañana</option>
@@ -139,7 +139,7 @@ export default function HistorialShiftsPage() {
                 <select
                   value={filterStatus}
                   onChange={(e) => { setFilterStatus(e.target.value); setPage(1) }}
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 >
                   <option value="todos">Todos</option>
                   <option value="ABIERTO">Abierto</option>
@@ -153,12 +153,12 @@ export default function HistorialShiftsPage() {
                   value={filterPersona}
                   onChange={(e) => { setFilterPersona(e.target.value); setPage(1) }}
                   placeholder="Nombre o email..."
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="mt-1 block w-full"
                 />
               </div>
               <button
                 onClick={resetFilters}
-                className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 sm:w-auto sm:py-1.5"
+                className="ui-button w-full sm:w-auto"
               >
                 Limpiar
               </button>
@@ -291,7 +291,7 @@ export default function HistorialShiftsPage() {
               {hasMore && (
                 <button
                   onClick={() => setPage((p) => p + 1)}
-                  className="mt-4 w-full rounded-md border border-gray-300 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+                  className="ui-button mt-4 w-full"
                 >
                   Mostrar más ({filtered.length - visibleCount} restantes)
                 </button>

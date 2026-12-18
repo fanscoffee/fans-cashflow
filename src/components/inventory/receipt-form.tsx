@@ -392,7 +392,7 @@ export default function ReceiptForm({
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
       <div className="rounded-md border border-blue-100 bg-blue-50 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">Leer foto / PDF del albarán</button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="ui-button ui-button-small">Leer foto / PDF del albarán</button>
           <input ref={fileInputRef} type="file" accept=".pdf,application/pdf,image/*" className="hidden" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void handleFile(file) }} />
           {documentRead && <span className="text-xs font-medium text-green-800">Documento leído</span>}
         </div>
@@ -765,7 +765,7 @@ export default function ReceiptForm({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           {saving ? "Guardando..." : initialValues ? "Guardar cambios" : "Registrar recepcion"}
         </button>

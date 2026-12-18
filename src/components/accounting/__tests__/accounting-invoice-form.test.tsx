@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import AccountingInvoiceForm from "../accounting-invoice-form"
@@ -166,5 +166,61 @@ describe("AccountingInvoiceForm", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(await screen.findByRole("option", { name: /Cafés Candelas, SLU.*B27013713/ })).toBeInTheDocument()
+  })
+
+  it("allows manual capture after unreadable OCR and requires a complete custom VAT row before saving", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    vi.mocked(extractDocument).mockResolvedValueOnce(" ")
+    const { container } = render(<AccountingInvoiceForm onCancel={vi.fn()} onSubmit={onSubmit} saving={false} />)
+    await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(["foto"], "factura.png", { type: "image/png" }))
+    expect(await screen.findByText(/No se pudo leer el documento/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /Añadir otro IVA/ }))
+    const save = screen.getByRole("button", { name: "Guardar factura" })
+    await user.click(save)
+    expect(screen.getByRole("alert")).toHaveTextContent("Fecha, Porcentaje y base de otros tipos de IVA")
+    expect(screen.getByLabelText("Otro IVA (%)")).toBeInvalid()
+    expect(screen.getByLabelText("Base imponible (€)")).toBeInvalid()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: "2026-10-04" } })
+    await user.selectOptions(screen.getByLabelText("Entidad de la factura"), "COFFEE_SHOP")
+    fireEvent.change(screen.getByLabelText("Forma pago"), { target: { value: "Transferencia" } })
+    fireEvent.change(screen.getByLabelText("Base exenta / 0%"), { target: { value: "20" } })
+    fireEvent.change(screen.getByLabelText("Otro IVA (%)"), { target: { value: "18" } })
+    fireEvent.change(screen.getByLabelText("Base imponible (€)"), { target: { value: "50" } })
+    await user.click(save)
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      date: "2026-10-04", entity: "COFFEE_SHOP", source: "MANUAL", paymentMethod: "Transferencia",
+      totalBase: "70.00", totalVat: "9.00", invoiceTotal: "79.00",
+      otherVatTaxes: [{ percentage: "18", taxableBase: "50", taxAmount: "9.00" }],
+    }))
+  })
+
+  it("keeps the OCR VAT quota editable and lets users retry a failed clipboard copy", async () => {
+    const user = userEvent.setup()
+    const recognizedText = "Factura F-23 · IVA 21%: 21,00"
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Permiso denegado"))
+    try {
+      renderForm({
+        ...emptyAccountingInvoice(), base21: "100.00", vat21: "21.00", source: "OCR", ocrText: recognizedText,
+        otherVatTaxes: [{ percentage: "20", taxableBase: "50.00", taxAmount: "10.00" }],
+      })
+      fireEvent.change(screen.getByLabelText("Base 21%"), { target: { value: "101" } })
+      expect(screen.getByLabelText("IVA 21%")).toHaveValue(21)
+      fireEvent.change(screen.getByLabelText("IVA 21%"), { target: { value: "21.21" } })
+      fireEvent.change(screen.getByLabelText("Cuota IVA (€)"), { target: { value: "10.02" } })
+      expect(screen.getByLabelText(/Total factura/)).toHaveValue(182.23)
+
+      await user.click(screen.getByText("Texto OCR guardado"))
+      const copy = screen.getByRole("button", { name: "Copiar texto" })
+      await user.click(copy)
+      expect(await screen.findByText("No se pudo copiar el texto OCR")).toBeInTheDocument()
+      await user.click(copy)
+      expect(await screen.findByRole("button", { name: "Copiado" })).toBeInTheDocument()
+      expect(await navigator.clipboard.readText()).toBe(recognizedText)
+    } finally {
+      write.mockRestore()
+    }
   })
 })

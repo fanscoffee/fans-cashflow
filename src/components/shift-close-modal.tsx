@@ -77,7 +77,7 @@ function InputField({
         min={type === "number" && !allowNegative ? "0" : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        className="w-full"
       />
     </label>
   )
@@ -223,8 +223,8 @@ export default function ShiftCloseModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:p-4">
-      <div className="mx-auto max-w-5xl rounded-lg bg-white p-4 shadow-xl sm:p-5">
+    <div className="ui-overlay overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div className="ui-dialog mx-auto max-w-5xl p-4 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">Cierre de turno</h2>
@@ -232,18 +232,18 @@ export default function ShiftCloseModal({
               {new Date(shift.date).toLocaleDateString("es-ES")} — {shift.shift}
             </p>
           </div>
-          <button type="button" onClick={onCancel} className="min-h-11 shrink-0 rounded-md px-2 text-gray-500 hover:text-gray-800">Cerrar</button>
+          <button type="button" onClick={onCancel} className="ui-button shrink-0">Cerrar</button>
         </div>
 
         {requirePhoto ? (
-          <div className="mb-4 rounded-md border border-blue-100 bg-blue-50 p-3">
+          <div className="ui-notice ui-notice-info mb-4">
             <p className="text-sm font-medium text-blue-900">Carga el ticket de cierre</p>
             <p className="mt-1 text-xs text-blue-800">La imagen se procesa en este dispositivo y no se conserva.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => cameraInputRef.current?.click()} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">
+              <button type="button" onClick={() => cameraInputRef.current?.click()} className="ui-button ui-button-small">
                 Tomar foto
               </button>
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-md border border-blue-300 px-3 py-2 text-xs font-medium text-blue-800 hover:bg-blue-100">
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="ui-button ui-button-small">
                 Seleccionar imagen
               </button>
               <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => event.target.files?.[0] && handleImage(event.target.files[0])} />
@@ -254,23 +254,23 @@ export default function ShiftCloseModal({
             {ocrError && <p className="mt-2 text-xs text-red-600">{ocrError}</p>}
           </div>
         ) : (
-          <div className="mb-4 rounded-md border border-amber-100 bg-amber-50 p-3 text-xs text-amber-800">
+          <div className="ui-notice ui-notice-warning mb-4">
             Turno reabierto por un socio. Puedes corregir los datos confirmados sin volver a cargar la foto.
           </div>
         )}
 
         <div className="space-y-4">
-          <section className="rounded-md border border-indigo-200 bg-indigo-50 p-3">
-            <h3 className="text-sm font-semibold text-indigo-950">Revisión operativa</h3>
-            <p className="mt-1 text-xs text-indigo-800">
+          <section className="ui-notice ui-notice-info">
+            <h3 className="text-sm font-semibold">Revisión operativa</h3>
+            <p className="mt-1 text-xs">
               {shift._count?.productionEntries || 0} elaboraciones · {shift._count?.wasteEntries || 0} mermas registradas. Puedes confirmar aunque ambos valores sean cero.
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <label className="flex items-center gap-2 text-sm text-indigo-950">
+              <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={fields.productionReviewed} onChange={(event) => setFields((current) => ({ ...current, productionReviewed: event.target.checked }))} />
                 Producción revisada
               </label>
-              <label className="flex items-center gap-2 text-sm text-indigo-950">
+              <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={fields.wasteReviewed} onChange={(event) => setFields((current) => ({ ...current, wasteReviewed: event.target.checked }))} />
                 Mermas revisadas
               </label>
@@ -316,12 +316,12 @@ export default function ShiftCloseModal({
               <InputField label="Santander" type="number" value={fields.santanderAmount} onChange={(value) => updateField("santanderAmount", value)} />
             </div>
             {hasPaymentDifference && (
-              <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="ui-notice ui-notice-warning mt-3">
                 <p className="font-medium">Hay un descuadre con el ticket.</p>
                 <p>Efectivo: {cashDifference.toFixed(2)} € · Tarjeta: {tarjetaDifference.toFixed(2)} €</p>
                 <label className="mt-2 block text-xs font-medium">
                   Observación obligatoria
-                  <textarea value={fields.varianceNote} onChange={(event) => updateField("varianceNote", event.target.value)} className="mt-1 min-h-20 w-full rounded-md border border-amber-300 px-2 py-1.5 text-sm text-gray-900" />
+                  <textarea value={fields.varianceNote} onChange={(event) => updateField("varianceNote", event.target.value)} className="mt-1 min-h-20 w-full" />
                 </label>
               </div>
             )}
@@ -329,17 +329,17 @@ export default function ShiftCloseModal({
         </div>
 
         {missingFields.length > 0 && ocrCompleted && (
-          <p className="mt-4 rounded-md bg-red-50 p-3 text-xs text-red-700">Completa todos los campos pendientes antes de confirmar.</p>
+          <p className="ui-notice ui-notice-error mt-4">Completa todos los campos pendientes antes de confirmar.</p>
         )}
-        {!ocrCompleted && requirePhoto && <p className="mt-4 rounded-md bg-amber-50 p-3 text-xs text-amber-800">La foto es obligatoria. Carga el ticket para rellenar los datos automáticamente.</p>}
-        {submitError && <p role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
+        {!ocrCompleted && requirePhoto && <p className="ui-notice ui-notice-warning mt-4">La foto es obligatoria. Carga el ticket para rellenar los datos automáticamente.</p>}
+        {submitError && <p role="alert" className="ui-notice ui-notice-error mt-4">{submitError}</p>}
 
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onCancel} className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto">Cancelar</button>
-          <button type="button" onClick={handleQuickClose} disabled={saving || !operationalReviewComplete} className="w-full rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+          <button type="button" onClick={onCancel} className="ui-button w-full sm:w-auto">Cancelar</button>
+          <button type="button" onClick={handleQuickClose} disabled={saving || !operationalReviewComplete} className="ui-button w-full border-red-300 text-red-700 hover:bg-red-50 sm:w-auto">
             {saving ? "Cerrando..." : "Cerrar turno sin información"}
           </button>
-          <button type="button" onClick={handleSubmit} disabled={!canConfirm || saving} className="w-full rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+          <button type="button" onClick={handleSubmit} disabled={!canConfirm || saving} className="ui-button ui-button-danger w-full sm:w-auto">
             {saving ? "Guardando..." : "Confirmar y cerrar turno"}
           </button>
         </div>

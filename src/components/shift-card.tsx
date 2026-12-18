@@ -107,13 +107,13 @@ export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, 
   }
 
   return (
-    <div className={`rounded-md border p-3 sm:p-4 ${isOpen ? "border-amber-300 bg-amber-50" : "border-gray-200"}`}>
+    <div className={`ui-card p-4 ${isOpen ? "border-amber-200 bg-amber-50" : ""}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <p className="font-medium text-gray-900">
             {new Date(shift.date).toLocaleDateString("es-ES")} — {shift.shift}
           </p>
-          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${isOpen ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>
+          <span className={`ui-badge ${isOpen ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>
             {isOpen ? "Abierto" : "Cerrado"}
           </span>
           {shift.createdBy && (
@@ -126,24 +126,24 @@ export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, 
             {/* Desktop buttons */}
             <div className="hidden gap-2 sm:flex">
               {canEditShift && !isEditing && (
-                <button onClick={startEditing} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200">Editar</button>
+                 <button onClick={startEditing} className="ui-button ui-button-small">Editar</button>
               )}
               {canEditShift && isEditing && (
                 <>
-                  <button onClick={saveEditing} className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700">Guardar</button>
-                  <button onClick={cancelEditing} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200">Cancelar</button>
+                   <button onClick={saveEditing} className="ui-button ui-button-primary ui-button-small">Guardar</button>
+                   <button onClick={cancelEditing} className="ui-button ui-button-small">Cancelar</button>
                 </>
               )}
               {isOpen && (
                 <>
-                  <button type="button" onClick={() => openCurrentExpenseForm()} disabled={Boolean(currentExpenseForm)} className="rounded-md bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50">+ Gasto corriente</button>
-                  <button onClick={() => { setCloseError(""); setShowCloseModal(true) }} disabled={closingShift === shift.id} className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50">
+                   <button type="button" onClick={() => openCurrentExpenseForm()} disabled={Boolean(currentExpenseForm)} className="ui-button ui-button-small">+ Gasto corriente</button>
+                   <button onClick={() => { setCloseError(""); setShowCloseModal(true) }} disabled={closingShift === shift.id} className="ui-button ui-button-danger ui-button-small">
                     {closingShift === shift.id ? "Cerrando..." : "Cerrar Turno"}
                   </button>
                 </>
               )}
               {!isOpen && canReopen && isRole(userRole, UserRole.PARTNER) && (
-                <button onClick={() => onReopen(shift.id)} className="rounded-md bg-amber-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-600">Reabrir</button>
+                 <button onClick={() => onReopen(shift.id)} className="ui-button ui-button-small">Reabrir</button>
               )}
             </div>
 
@@ -296,8 +296,8 @@ export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, 
                       onChange={(e) => setEditExpenseValues({ ...editExpenseValues, amount: parseFloat(e.target.value) || 0 })}
                       className="w-full rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-900 sm:w-20"
                     />
-                    <button onClick={() => handleEditExpense(expense.id)} className="rounded bg-green-600 px-2 py-1 text-xs text-white hover:bg-green-700">OK</button>
-                    <button onClick={() => setEditingExpense(null)} className="rounded bg-gray-200 px-2 py-1 text-xs text-gray-700 hover:bg-gray-300">X</button>
+                     <button onClick={() => handleEditExpense(expense.id)} className="ui-button ui-button-primary ui-button-small">OK</button>
+                     <button onClick={() => setEditingExpense(null)} className="ui-button ui-button-small" aria-label="Cancelar edición del gasto">X</button>
                   </div>
                 ) : (
                   <>
