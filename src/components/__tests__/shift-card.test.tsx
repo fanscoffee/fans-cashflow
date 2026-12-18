@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import Providers from "@/app/providers"
@@ -87,4 +87,38 @@ describe("ShiftCard current expenses", () => {
 
     expect(screen.queryByRole("button", { name: "Reabrir" })).not.toBeInTheDocument()
   })
+})
+
+it("lets partners edit and delete a legacy expense from the shift", async () => {
+  const user = userEvent.setup()
+  const fetchExpenses = vi.fn(async () => Response.json({}))
+  vi.stubGlobal("fetch", fetchExpenses)
+  const onRefresh = vi.fn().mockResolvedValue(undefined)
+  const props = {
+    shift: { ...shift, expenses: [{ id: "expense-1", supplier: "Caja menor", amount: 25 }] },
+    onSave: vi.fn(), onClose: vi.fn(), onReopen: vi.fn(), closingShift: null, onRefresh,
+  }
+  try {
+    const component = render(<ShiftCard {...props} userRole="EMPLOYEE" />)
+    const row = screen.getByText("Caja menor").parentElement!
+    expect(within(row).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument()
+    component.rerender(<ShiftCard {...props} userRole="PARTNER" />)
+    await user.click(within(row).getByRole("button", { name: "Editar" }))
+    await user.click(within(row).getByRole("button", { name: "Cancelar edición del gasto" }))
+    expect(fetchExpenses).not.toHaveBeenCalled()
+    await user.click(within(row).getByRole("button", { name: "Editar" }))
+    fireEvent.change(within(row).getByRole("textbox"), { target: { value: "Material de turno" } })
+    fireEvent.change(within(row).getByRole("spinbutton"), { target: { value: "19.5" } })
+    await user.click(within(row).getByRole("button", { name: "OK" }))
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce())
+    expect(fetchExpenses).toHaveBeenNthCalledWith(1, "/api/shifts/shift-1/expenses", expect.objectContaining({
+      method: "PATCH", body: JSON.stringify({ expenseId: "expense-1", supplier: "Material de turno", amount: 19.5 }),
+    }))
+    await user.click(within(row).getByRole("button", { name: "X" }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(2))
+    expect(fetchExpenses).toHaveBeenNthCalledWith(2, "/api/shifts/shift-1/expenses", expect.objectContaining({
+      method: "DELETE", body: JSON.stringify({ expenseId: "expense-1" }),
+    }))
+  } finally { vi.unstubAllGlobals() }
 })

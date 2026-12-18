@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { unzipSync, strFromU8 } from "fflate"
 import { readSheet } from "read-excel-file/node"
-import { buildCapturedAccountingRows, buildAccountingRows, buildAccountingWorkbook } from "../accounting-export"
+import { buildCapturedAccountingRows, buildAccountingRows, buildAccountingWorkbook, type AccountingInvoiceSource } from "../accounting-export"
 
 const invoice = {
   series: "",
@@ -126,5 +126,70 @@ describe("accounting-export", () => {
     })
 
     expect(rows[0]).toMatchObject({ voided: true, concept: "ANULADA" })
+  })
+
+  it("exports each VAT rate, withholding and mixed payment methods for operational invoices", async () => {
+    const mixedInvoice = {
+      ...invoice,
+      series: "A", number: "100", documentType: "GASTO", entity: "COFFEE_SHOP",
+      supplier: { legalName: "", taxId: "" },
+      issuerLegalName: "Servicios Alba", issuerTaxId: "A99999999",
+      creditor: { name: "Servicios Alba", taxId: "A99999999", type: "SERVICES" },
+      applications: ["BANK_TRANSFER", "CASH", "CASH"].map((type) => ({ payment: { paymentMethod: { type } } })),
+      netTotal: 295, totalVat: 38, totalAmount: 323.20,
+      taxes: [
+        ...invoice.taxes,
+        { type: "IVA", percentage: 10, taxableBase: 40, taxAmount: 4 },
+        { type: "IVA", percentage: 4, taxableBase: 25, taxAmount: 1 },
+        { type: "IVA", percentage: 2, taxableBase: 50, taxAmount: 1 },
+        { type: "IVA", percentage: 0, taxableBase: 20, taxAmount: 0 },
+        { type: "IVA", percentage: 18, taxableBase: 50, taxAmount: 9 },
+        { type: "IVA", percentage: 20, taxableBase: 10, taxAmount: 2 },
+        { type: "IRPF", percentage: 15, taxableBase: 100, taxAmount: 15 },
+        { type: "RECARGO_EQUIVALENCIA", percentage: 5.2, taxableBase: 100, taxAmount: 5.2 },
+      ],
+    }
+    const rows = buildAccountingRows({ invoices: [mixedInvoice, invoice], expenses: [], expensesLegacy: [] })
+    expect(rows.map((row) => row.invoiceNumber)).toEqual(["F-100", "A/100"])
+    expect(rows[1]).toMatchObject({
+      supplier: "Servicios Alba", taxId: "A99999999", concept: "SERVICIOS", paymentMethod: "BANCO Y EFECTIVO",
+      exemptBase: 20, base21: 100, vat21: 21, base10: 40, vat10: 4, base4: 25, vat4: 1,
+      base2: 50, vat2: 1, totalBase: 295, totalVat: 38, withholdingTax: 15, invoiceTotal: 323.20,
+    })
+    const [header, , mixed, totals] = await readSheet(await buildAccountingWorkbook(rows), "Gastos y Compras Fans")
+    expect(header[22]).toBe("OTROS TIPOS DE IVA")
+    expect(mixed[5]).toBe("Cafetería")
+    expect(mixed[22]).toBe("18%: base 50,00 €, cuota 9,00 €\n20%: base 10,00 €, cuota 2,00 €")
+    expect(totals.slice(16, 20)).toEqual([395, 59, 15, 444.20])
+  })
+
+  it.each([
+    [" transferencia SEPA ", "BANCO"],
+    ["Banco", "BANCO"],
+    ["pago en efectivo", "EFECTIVO"],
+    ["tarjeta regalo", "TARJETA REGALO"],
+    [null, "TARJETA, VALE"],
+  ])("preserves the accounting payment label for %s", (explicit, label) => {
+    const olderInvoice: AccountingInvoiceSource = {
+      ...invoice,
+      documentType: "GASTO", creditor: null, taxes: [], netTotal: 35, totalVat: 0, totalAmount: 35,
+      entity: null, paymentMethod: explicit,
+      applications: ["CARD", "VALE", "CARD"].map((type) => ({ payment: { paymentMethod: { type } } })),
+    }
+    const [row] = buildAccountingRows({ invoices: [olderInvoice], expenses: [], expensesLegacy: [] })
+    expect(row).toMatchObject({ concept: "GASTO", exemptBase: 35, entity: null, paymentMethod: label })
+  })
+
+  it("uses the current expense category or concept when no creditor is linked", () => {
+    const expense = { accrualDate: invoice.issueDate, amount: 25, creditor: null, applications: [], receipt: "", concept: "Caja menor" }
+    const rows = buildAccountingRows({
+      invoices: [],
+      expenses: [{ ...expense, category: { name: "Material" } }, { ...expense, category: { name: "" } }],
+      expensesLegacy: [],
+    })
+    expect(rows).toMatchObject([
+      { supplier: "Gasto corriente", taxId: "", concept: "CAJA MENOR", exemptBase: 25 },
+      { supplier: "Material", taxId: "", concept: "MATERIAL", exemptBase: 25 },
+    ])
   })
 })

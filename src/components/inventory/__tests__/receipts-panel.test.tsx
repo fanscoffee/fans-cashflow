@@ -1,9 +1,141 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ReceiptsPanel from "../receipts-panel"
 
 afterEach(() => vi.unstubAllGlobals())
+
+const supplier = { id: "supplier-1", legalName: "Molino Norte" }
+const product = { id: "flour", code: "HAR-001", posDescription: "Harina", purchaseUnit: "kg", baseUnitCost: 2, purchaseVatPercentage: 10 }
+const receipt = {
+  id: "receipt-1", deliveryNoteCode: "ALB-001", receivedAt: "2026-10-04T12:00:00Z", transportCost: 0,
+  supplier, receivedBy: null, _count: { lines: 1 },
+}
+
+it("registers a reception with the selected supplier and line and keeps it editable after a failed save", async () => {
+  const user = userEvent.setup()
+  const save = vi.fn()
+    .mockReturnValueOnce(Response.json({}, { status: 409 }))
+    .mockReturnValueOnce(Response.json(receipt, { status: 201 }))
+  let saved = false
+  const fetchReceipts = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/proveedores")) return Response.json({ suppliers: [supplier] })
+    if (url.includes("/recepciones/productos")) return Response.json({ products: [product] })
+    if (init?.method === "POST") {
+      const response = save()
+      saved = response.ok
+      return response
+    }
+    return Response.json({ receipts: saved ? [receipt] : [], total: saved ? 1 : 0, page: 1 })
+  })
+  vi.stubGlobal("fetch", fetchReceipts)
+  render(<ReceiptsPanel />)
+  expect(await screen.findByText("No se encontraron recepciones.")).toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "+ Nueva recepción" }))
+  await screen.findByRole("option", { name: supplier.legalName })
+  await user.selectOptions(screen.getByLabelText("Proveedor *"), supplier.id)
+  fireEvent.change(screen.getByPlaceholderText("Ej: ALB-2026-00123"), { target: { value: receipt.deliveryNoteCode } })
+  await user.click(await screen.findByPlaceholderText("Buscar producto..."))
+  await user.click(await screen.findByRole("option", { name: /HAR-001 Harina/ }))
+  expect(screen.getByText("Total albarán: 2.20 EUR")).toBeInTheDocument()
+
+  const submit = screen.getByRole("button", { name: "Registrar recepcion" })
+  await user.click(submit)
+  expect(await screen.findByText("Error al crear recepción")).toBeInTheDocument()
+  expect(screen.getByDisplayValue(receipt.deliveryNoteCode)).toBeInTheDocument()
+  await user.click(submit)
+  expect(await screen.findByRole("status")).toHaveTextContent("Recepción registrada correctamente")
+  expect(await screen.findByText(receipt.deliveryNoteCode)).toBeInTheDocument()
+  const request = fetchReceipts.mock.calls.filter(([, init]) => init?.method === "POST").at(-1)
+  expect(request?.[0]).toBe("/api/inventario/recepciones")
+  expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
+    supplierId: supplier.id, deliveryNoteCode: receipt.deliveryNoteCode, lines: [{ productId: product.id, receivedQuantity: 1, unitPrice: 2 }],
+  })
+})
+
+it("combines listing filters and resets pagination when a filter changes", async () => {
+  const user = userEvent.setup()
+  const fetchReceipts = vi.fn(async (url: string) => {
+    if (url.includes("/proveedores")) return Response.json({ suppliers: [supplier] })
+    const { searchParams } = new URL(url, "http://localhost")
+    const page = Number(searchParams.get("page"))
+    return Response.json({ receipts: [{ ...receipt, deliveryNoteCode: `ALB-00${page}` }], total: 25, page })
+  })
+  vi.stubGlobal("fetch", fetchReceipts)
+  render(<ReceiptsPanel />)
+  await screen.findByText("ALB-001")
+  await user.click(screen.getByRole("button", { name: "Siguiente" }))
+  await screen.findByText("ALB-002")
+  await user.click(screen.getByRole("button", { name: "Anterior" }))
+  await screen.findByText("ALB-001")
+  await user.click(screen.getByRole("button", { name: "Siguiente" }))
+  await screen.findByText("ALB-002")
+
+  await user.selectOptions(screen.getByRole("combobox"), supplier.id)
+  fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-10-01" } })
+  fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-10-31" } })
+  fireEvent.change(screen.getByPlaceholderText("Buscar por albarán..."), { target: { value: "ALB" } })
+  expect(await screen.findByText("Página 1 de 2")).toBeInTheDocument()
+  expect(fetchReceipts).toHaveBeenLastCalledWith(
+    "/api/inventario/recepciones?page=1&pageSize=20&search=ALB&supplierId=supplier-1&startDate=2026-10-01&endDate=2026-10-31",
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  )
+})
+
+it("shows the linked invoice and rounded VAT rates without allowing changes to the reception", async () => {
+  const linked = {
+    ...receipt,
+    invoice: { id: "invoice-1", series: "A", number: "42", workflowStatus: "IN_REVIEW", accountingInvoice: { id: "capture-1" } },
+    lines: [
+      { id: "goods", product: { ...product, purchaseVatPercentage: 5.5 }, receivedQuantity: 2, unitPrice: 100, dueDate: "2026-10-18" },
+      { id: "generic", product: null, genericDescription: "Envase", genericVatPercentage: 0, receivedQuantity: 1, unitPrice: 10 },
+    ],
+  }
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.includes("/proveedores")) return Response.json({ suppliers: [supplier] })
+    if (url.endsWith("/receipt-1")) return Response.json(linked)
+    return Response.json({ receipts: [linked], total: 1, page: 1 })
+  }))
+  render(<ReceiptsPanel canEdit canDelete />)
+  expect(await screen.findByRole("link", { name: "Ver captura" })).toHaveAttribute("href", "/gestoria?capturaId=capture-1")
+  expect(screen.queryByRole("button", { name: /Modificar|Eliminar/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Ver" }))
+  expect(await screen.findByText("A/42 · estado En cotejo")).toBeInTheDocument()
+  expect(screen.getByRole("link", { name: "Ver captura de gestoría" })).toHaveAttribute("href", "/gestoria?capturaId=capture-1")
+  expect(screen.queryByRole("button", { name: "Modificar" })).not.toBeInTheDocument()
+  expect(screen.getByRole("row", { name: /HAR-001.*IVA 5.5%.*211.00 €/ })).toBeInTheDocument()
+  expect(screen.getByRole("row", { name: /Envase.*Sin IVA.*10.00 €/ })).toBeInTheDocument()
+  expect(screen.getByRole("row", { name: /Total albarán:.*221.00 €/ })).toBeInTheDocument()
+})
+
+it("keeps a reception if deletion is canceled or rejected, then reloads on success", async () => {
+  const user = userEvent.setup()
+  const remove = vi.fn()
+    .mockReturnValueOnce(Response.json({}, { status: 409 }))
+    .mockReturnValueOnce(Response.json({}))
+  let removed = false
+  const fetchReceipts = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/proveedores")) return Response.json({ suppliers: [supplier] })
+    if (init?.method === "DELETE") {
+      const response = remove()
+      removed = response.ok
+      return response
+    }
+    return Response.json({ receipts: removed ? [] : [receipt], total: removed ? 0 : 1, page: 1 })
+  })
+  vi.stubGlobal("confirm", vi.fn().mockReturnValueOnce(false).mockReturnValue(true))
+  vi.stubGlobal("fetch", fetchReceipts)
+  render(<ReceiptsPanel canDelete />)
+  const button = await screen.findByRole("button", { name: "Eliminar" })
+  await user.click(button)
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(button)
+  expect(await screen.findByRole("alert")).toHaveTextContent("Error al eliminar recepción")
+  await user.click(button)
+  expect(await screen.findByRole("status")).toHaveTextContent("Recepción eliminada")
+  expect(await screen.findByText("No se encontraron recepciones.")).toBeInTheDocument()
+  expect(fetchReceipts).toHaveBeenCalledWith("/api/inventario/recepciones/receipt-1", { method: "DELETE" })
+})
 
 describe("ReceiptsPanel", () => {
   it("opens a saved reception in edit mode", async () => {
