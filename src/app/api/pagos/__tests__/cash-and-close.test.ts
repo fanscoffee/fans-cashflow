@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server"
 import { beforeEach, expect, it, vi } from "vitest"
+import { Prisma } from "@/generated/prisma/client"
 import { getIndicators } from "@/lib/payments"
 import { GET as listCash, POST as recordCash } from "../caja/route"
 import { GET as listCloses, POST as closeMonth } from "../cierres/route"
@@ -146,7 +147,7 @@ function closePeriodWithPayments() {
     { totalAmount: 30, excessAuthorizedById: null },
   ])
   db.payment.aggregate.mockResolvedValue({ _sum: { totalAmount: 30 } })
-  db.currentExpense.aggregate.mockResolvedValueOnce({ _sum: { amount: 8 } }).mockResolvedValueOnce({ _sum: {} })
+  db.currentExpense.aggregate.mockResolvedValueOnce({ _sum: { amount: new Prisma.Decimal("8.25") } }).mockResolvedValueOnce({ _sum: {} })
   db.invoice.count.mockResolvedValue(2)
   db.advance.count.mockResolvedValue(1)
   return closeMonth(request("cierres", { ...period, notes: "Revisado" }))
@@ -162,13 +163,13 @@ it("replaces the monthly close's recorded expense and authorization metrics", as
   expect(db.closeMetric.deleteMany).toHaveBeenCalledWith({ where: { closeId: "close-1" } })
   expect(db.closeMetric.createMany).toHaveBeenCalledWith({ data: expect.arrayContaining([
     { closeId: "close-1", code: "P1", amount: 80, quantity: 1, percentage: null },
-    { closeId: "close-1", code: "P4", amount: 8, quantity: null, percentage: null },
+    { closeId: "close-1", code: "P4", amount: 8.25, quantity: null, percentage: null },
   ]) })
 })
 
-// The close currently treats the P3 object as a scalar because it has no quantity.
-it.fails("persists the P3 cash amount and its percentage of total payments", async () => {
-  await closePeriodWithPayments()
+it("persists the P3 cash amount and its percentage of total payments", async () => {
+  const close = await closePeriodWithPayments()
+  expect(close.status).toBe(200)
   expect(db.closeMetric.createMany).toHaveBeenCalledWith({ data: expect.arrayContaining([
     { closeId: "close-1", code: "P3", amount: 30, percentage: 25, quantity: null },
   ]) })
