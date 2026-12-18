@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import RecipeEditor from "../recipe-editor"
@@ -97,4 +97,62 @@ describe("RecipeEditor", () => {
     expect(lineCosts[1]).toHaveTextContent("Coste de esta cantidad: 0.3000 €")
     expect(lineCosts[2]).toHaveTextContent("Coste de esta cantidad: 0.4000 €")
   })
+})
+
+it("saves a semielaborado draft without a sale price, retaining inputs if creation fails", async () => {
+  const user = userEvent.setup()
+  const onSaved = vi.fn().mockResolvedValue(undefined)
+  const fetchRecipe = vi.fn()
+    .mockResolvedValueOnce(Response.json({}, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ recipe: { product: { code: "SE-SEM-001" } } }, { status: 201 }))
+  vi.stubGlobal("fetch", fetchRecipe)
+  render(<RecipeEditor
+    products={[{ id: "flour", code: "HAR-001", posDescription: "Harina", baseStockUnit: "kg", status: "Activo", stockControl: "SI", baseUnitCost: 25, purchaseToBaseFactor: 25 }]}
+    catalogs={{
+      ...catalogs, FAMILIA: [...catalogs.FAMILIA, { id: "family-2", type: "FAMILIA", value: "Semielaborados", codePrefix: "SEM" }],
+      SUBFAMILIA: [{ id: "subfamily", type: "SUBFAMILIA", value: "Masas" }],
+      UBICACION: [{ id: "shelf", type: "UBICACION", value: "Cámara" }],
+      CONSERVACION: [{ id: "cold", type: "CONSERVACION", value: "Refrigerado" }],
+    }}
+    onCancel={vi.fn()} onSaved={onSaved}
+  />)
+  const save = screen.getByRole("button", { name: "Guardar borrador" })
+  expect(save).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText("Tipo *"), "SE")
+  const family = screen.getByLabelText("Familia *")
+  expect(within(family).queryByRole("option", { name: "Salados" })).not.toBeInTheDocument()
+  await user.selectOptions(family, "Semielaborados")
+  await user.selectOptions(screen.getByLabelText("Subfamilia"), "Masas")
+  await user.selectOptions(screen.getByLabelText("Sección *"), "Cafetería")
+  await user.selectOptions(screen.getByLabelText("Código IVA *"), "RD10")
+  await user.selectOptions(screen.getByLabelText("Ubicación"), "Cámara")
+  await user.selectOptions(screen.getByLabelText("Conservación"), "Refrigerado")
+  await user.selectOptions(screen.getByLabelText("Unidad base *"), "ud")
+  await user.selectOptions(screen.getByLabelText("Control lote *"), "SI")
+  for (const [label, value] of [
+    ["Nombre TPV *", "Masa madre"], ["Descripción completa *", "Masa madre de trigo"],
+    ["Vida útil días", "2"], ["Alérgenos", "Gluten"], ["Stock mínimo", "1"],
+    ["Stock máximo", "20"], ["Punto pedido", "5"], ["Merma estándar %", "3"], ["Notas", "Refrigerar"],
+  ]) fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  await user.click(screen.getByRole("combobox", { name: "Componente 1" }))
+  await user.click(screen.getByRole("option", { name: /HAR-001 Harina/ }))
+  expect(save).toBeDisabled()
+  fireEvent.change(screen.getByLabelText("Cantidad componente 1"), { target: { value: "1,5" } })
+  expect(screen.queryByLabelText("Precio venta con IVA *")).not.toBeInTheDocument()
+  await user.click(save)
+  expect(await screen.findByText("No se pudo guardar la receta")).toBeInTheDocument()
+  expect(screen.getByLabelText("Cantidad componente 1")).toHaveValue("1,5")
+  await user.click(save)
+
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Receta y producto SE-SEM-001 creados en borrador"))
+  const submitted = JSON.parse(fetchRecipe.mock.calls[1][1].body)
+  expect(submitted).toMatchObject({
+    mode: "NEW_RECIPE", activate: false, components: [{ componentProductId: "flour", quantityPerUnit: 1.5 }],
+    product: {
+      itemType: "SE", family: "Semielaborados", subfamily: "Masas",
+      minimumStock: 1, maximumStock: 20, reorderPoint: 5, shelfLifeDays: 2,
+      location: "Cámara", storageConditions: "Refrigerado", allergens: "Gluten",
+    },
+  })
+  expect(submitted.product).not.toHaveProperty("salePriceIncludingVat")
 })

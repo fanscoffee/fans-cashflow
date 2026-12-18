@@ -46,8 +46,15 @@ export const POST = withAuth(async (req, session) => {
       })
       await tx.closeMetric.deleteMany({ where: { closeId: created.id } })
       const entries = Object.entries(indicators).map(([code, value]) => {
-        const record = value && typeof value === "object" && "quantity" in value ? value as { quantity?: unknown; amount?: unknown; percentage?: unknown } : { amount: value }
-        return { closeId: created.id, code, quantity: record.quantity == null ? null : Number(record.quantity), amount: record.amount == null ? null : Number(record.amount), percentage: record.percentage == null ? null : Number(record.percentage) }
+        const record: { amount: unknown; quantity?: unknown; percentage?: unknown } =
+          typeof value === "object" && value !== null && "amount" in value ? value : { amount: value }
+        return {
+          closeId: created.id,
+          code,
+          quantity: record.quantity == null ? null : Number(record.quantity),
+          amount: record.amount == null ? null : Number(record.amount),
+          percentage: record.percentage == null ? null : Number(record.percentage),
+        }
       })
       await tx.closeMetric.createMany({ data: entries })
       const close = await tx.monthlyClose.findUnique({ where: { id: created.id }, include: { metrics: true } })

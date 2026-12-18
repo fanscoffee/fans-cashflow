@@ -181,18 +181,18 @@ export default function EmployeePage() {
   const isReadOnly = isRole(session?.user?.role, UserRole.ADMIN)
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Fans Cashflow"
         subtitle={isReadOnly ? "Turnos" : `Hola, ${session?.user?.name || session?.user?.email}`}
       />
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
         {error && (
-          <div className="rounded-md bg-red-50 p-3 text-sm text-red-600">{error}</div>
+          <div className="ui-notice ui-notice-error" role="alert">{error}</div>
         )}
         {success && (
-          <div className="rounded-md bg-green-50 p-3 text-sm text-green-600">{success}</div>
+          <div className="ui-notice ui-notice-success" role="status">{success}</div>
         )}
 
         {isReadOnly && hasOpenShift && (
@@ -218,7 +218,7 @@ export default function EmployeePage() {
           />
         )}
 
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+        <section className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">{isReadOnly ? "Todos los Turnos" : "Mis Turnos"}</h2>
           {shifts.length === 0 ? (
             <p className="text-sm text-gray-500">{isReadOnly ? "No hay turnos registrados." : "No tienes turnos registrados."}</p>

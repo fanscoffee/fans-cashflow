@@ -103,18 +103,18 @@ export default function CashPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader title="Fans Cashflow" subtitle="Tracking de Efectivo" />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:pb-6">
-        <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <main className="app-container app-content">
+        <section className="ui-panel">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold text-gray-900">Efectivo por Turno</h2>
             <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <select
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+                className="w-full sm:w-auto"
               >
                 {MONTH_NAMES.map((name, i) => (
                   <option key={i + 1} value={i + 1}>{name}</option>
@@ -123,7 +123,7 @@ export default function CashPage() {
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 sm:w-auto sm:py-1.5"
+                className="w-full sm:w-auto"
               >
                 {[selectedYear, selectedYear - 1, selectedYear - 2].map((y) => (
                   <option key={y} value={y}>{y}</option>
@@ -132,7 +132,7 @@ export default function CashPage() {
               <button
                 onClick={handleExport}
                 disabled={shifts.length === 0}
-                className="col-span-2 w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:col-span-1 sm:w-auto sm:py-1.5"
+                className="ui-button col-span-2 w-full sm:col-span-1 sm:w-auto"
               >
                 Exportar
               </button>
@@ -181,9 +181,9 @@ export default function CashPage() {
 
               {/* Desktop: table */}
               <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full text-left text-sm">
+                <table className="ui-table">
                   <thead>
-                    <tr className="border-b text-xs font-medium text-gray-500">
+                    <tr>
                       <th className="pb-2">Fecha</th>
                       <th className="pb-2">Turno</th>
                       <th className="pb-2 text-right">Efectivo</th>

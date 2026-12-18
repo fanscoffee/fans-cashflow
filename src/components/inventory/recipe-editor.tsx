@@ -222,7 +222,7 @@ export default function RecipeEditor({
   const invalidComponents = components.some((component) => !component.componentProductId || !((optionalNumber(component.quantityPerUnit) ?? 0) > 0))
 
   return (
-    <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-4">
+    <div className="rounded-lg border bg-background p-4">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="font-semibold text-gray-900">{isNewRecipe ? "Nueva receta" : `Editar receta · ${source.product.code}`}</h3>
@@ -250,7 +250,7 @@ export default function RecipeEditor({
             </div>
           </section>
 
-          <section className="mt-5 border-t border-indigo-100 pt-4">
+          <section className="mt-4 border-t pt-4">
             <h4 className="text-sm font-semibold text-gray-900">Unidades, precio e inventario</h4>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="text-xs text-gray-700">Unidad base *<select value={output.baseStockUnit} onChange={(event) => setProductField("baseStockUnit", event.target.value)} className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm">{(catalogs.UNIDAD_MEDIDA || []).map((item) => <option key={item.id} value={item.value}>{item.value}</option>)}</select></label>
@@ -271,7 +271,7 @@ export default function RecipeEditor({
             </div>
           </section>
 
-          <section className="mt-5 border-t border-indigo-100 pt-4">
+          <section className="mt-4 border-t pt-4">
             <h4 className="text-sm font-semibold text-gray-900">Trazabilidad</h4>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="text-xs text-gray-700">Control lote *<select value={output.batchControl} onChange={(event) => setProductField("batchControl", event.target.value)} className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm">{(catalogs.SI_NO || []).map((item) => <option key={item.id} value={item.value}>{item.value}</option>)}</select></label>
@@ -286,7 +286,7 @@ export default function RecipeEditor({
       )}
 
       {!isNewRecipe && (
-        <section className="mt-4 border-t border-indigo-100 pt-4">
+        <section className="mt-4 border-t pt-4">
           <h4 className="text-sm font-semibold text-gray-900">Producto y precio</h4>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-gray-700">Nombre TPV *<input value={output.posDescription} onChange={(event) => setProductField("posDescription", event.target.value)} className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" /></label>
@@ -298,7 +298,7 @@ export default function RecipeEditor({
         </section>
       )}
 
-      <section className="mt-5 border-t border-indigo-100 pt-4 text-gray-900">
+      <section className="mt-4 border-t pt-4 text-gray-900">
         <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
           <h4 className="text-sm font-semibold text-gray-900">Componentes por una unidad producida</h4>
           <label className="text-xs text-gray-700">Tolerancia %<input type="number" min="0" max="100" step="0.01" value={tolerance} onChange={(event) => setTolerance(event.target.value)} className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm" /></label>
@@ -324,16 +324,16 @@ export default function RecipeEditor({
                })()}
              </div>
            ))}
-          <button type="button" onClick={() => setComponents((current) => [...current, { componentProductId: "", quantityPerUnit: "" }])} className="text-xs font-medium text-indigo-700">+ Añadir componente</button>
+          <button type="button" onClick={() => setComponents((current) => [...current, { componentProductId: "", quantityPerUnit: "" }])} className="ui-button ui-button-small">+ Añadir componente</button>
         </div>
       </section>
 
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700">Cancelar</button>
-        {isNewRecipe && <button type="button" disabled={saving || requiredOutputMissing || invalidComponents} onClick={() => void submit(false)} className="rounded-md border border-indigo-300 bg-white px-4 py-2 text-sm font-medium text-indigo-700 disabled:opacity-50">Guardar borrador</button>}
-        <button type="button" disabled={saving || requiredOutputMissing || invalidComponents || (!isNewRecipe && (salesVatPercentage == null || salePriceIncludingVat == null || salePriceIncludingVat <= 0))} onClick={() => void submit(isNewRecipe)} className="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? "Guardando..." : isNewRecipe ? "Crear y activar" : "Guardar cambios"}</button>
+        {isNewRecipe && <button type="button" disabled={saving || requiredOutputMissing || invalidComponents} onClick={() => void submit(false)} className="ui-button">Guardar borrador</button>}
+        <button type="button" disabled={saving || requiredOutputMissing || invalidComponents || (!isNewRecipe && (salesVatPercentage == null || salePriceIncludingVat == null || salePriceIncludingVat <= 0))} onClick={() => void submit(isNewRecipe)} className="ui-button ui-button-primary">{saving ? "Guardando..." : isNewRecipe ? "Crear y activar" : "Guardar cambios"}</button>
          </div>
-         <div className="mt-3 rounded-md border border-indigo-200 bg-white p-3 text-sm text-gray-900">
+         <div className="ui-notice ui-notice-info mt-3">
            <div className="flex items-center justify-between gap-3">
              <span className="font-medium">Coste total de una unidad producida</span>
              <strong>{estimatedCost == null ? "Pendiente" : `${estimatedCost.toFixed(4)} €`}</strong>

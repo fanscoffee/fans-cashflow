@@ -151,14 +151,11 @@ export default function CatalogManager() {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {CATALOG_TYPES.map((ct) => (
-          <button
+            <button
             key={ct.type}
             onClick={() => setSelectedType(ct.type)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-              selectedType === ct.type
-                ? "bg-gray-900 text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}
+              aria-pressed={selectedType === ct.type}
+              className={`ui-button ui-button-small ${selectedType === ct.type ? "ui-button-primary" : ""}`}
           >
             {ct.label}
           </button>
@@ -178,7 +175,7 @@ export default function CatalogManager() {
         </p>
         <button
           onClick={() => setShowAdd(!showAdd)}
-          className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 sm:w-auto sm:py-1.5"
+           className={`ui-button ui-button-small w-full sm:w-auto ${showAdd ? "" : "ui-button-primary"}`}
         >
           {showAdd ? "Cancelar" : "+ Añadir valor"}
         </button>
@@ -212,7 +209,7 @@ export default function CatalogManager() {
           />
           <button
             onClick={handleAdd}
-            className="w-full rounded-md bg-green-600 px-3 py-2 text-xs font-medium text-white hover:bg-green-700 sm:w-auto sm:py-1.5"
+            className="ui-button ui-button-primary ui-button-small w-full sm:w-auto"
           >
             Guardar
           </button>
@@ -225,9 +222,9 @@ export default function CatalogManager() {
         <p className="text-sm text-gray-500">No hay valores en este catálogo.</p>
       ) : (
         <div className="overflow-x-auto rounded-md border bg-white">
-          <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+          <table className="ui-table min-w-max sm:min-w-0">
             <thead>
-              <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+              <tr>
                 <th className="px-3 py-2">Valor</th>
                 {selectedType === "FAMILIA" && <th className="px-3 py-2">Prefijo</th>}
                 <th className="px-3 py-2">Descripción</th>

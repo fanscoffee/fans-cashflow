@@ -354,7 +354,7 @@ export default function SupplierForm({
         <button
           type="submit"
           disabled={saving}
-          className="w-full rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50 sm:w-auto"
+          className="ui-button ui-button-primary w-full sm:w-auto"
         >
           {saving ? "Guardando..." : isEditing ? "Actualizar" : "Crear proveedor"}
         </button>

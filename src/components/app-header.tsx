@@ -159,8 +159,8 @@ export default function AppHeader({
   }
 
   return (
-    <header className="relative border-b border-gray-200 bg-white/95 shadow-sm">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-3 py-2 sm:px-4 sm:py-3">
+    <header className="relative border-b border-gray-200 bg-white">
+      <div className="app-container flex items-center justify-between gap-4 py-2 md:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <Image
             src="/fans-logo-oscuro.png"
@@ -176,7 +176,7 @@ export default function AppHeader({
           </div>
         </div>
 
-        <div ref={desktopNavRef} className="hidden items-center gap-1 sm:flex">
+        <div ref={desktopNavRef} className="hidden items-center gap-1 md:flex">
           <nav aria-label="Navegación principal" className="flex items-center gap-1">
             {navigation.primary.map((link) => (
               <Link
@@ -184,11 +184,7 @@ export default function AppHeader({
                 href={link.href}
                 onClick={closeMenus}
                 aria-current={isActive(link.href) ? "page" : undefined}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  isActive(link.href)
-                    ? "bg-gray-900 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                }`}
+                className={`ui-button px-3 ${isActive(link.href) ? "ui-button-primary" : "ui-button-subtle"}`}
               >
                 {link.label}
               </Link>
@@ -204,11 +200,7 @@ export default function AppHeader({
                     onClick={() => setOpenMenu((current) => current === group.id ? null : group.id)}
                     aria-expanded={expanded}
                     aria-controls={`${group.id}-menu`}
-                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                      active || expanded
-                        ? "bg-gray-100 text-gray-900"
-                        : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                    }`}
+                    className={`ui-button ui-button-subtle px-3 ${active || expanded ? "bg-gray-100 text-gray-900" : ""}`}
                   >
                     {group.label}
                     <svg aria-hidden="true" className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -217,8 +209,8 @@ export default function AppHeader({
                   </button>
 
                   {expanded && (
-                    <div id={`${group.id}-menu`} className="absolute right-0 top-full z-40 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-2 shadow-xl shadow-gray-900/10">
-                      <p className="px-3 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-gray-400">{group.label}</p>
+                    <div id={`${group.id}-menu`} className="ui-card absolute right-0 top-full z-40 mt-2 w-56 p-2 shadow-lg">
+                      <p className="px-3 pb-2 pt-1 text-xs font-semibold tracking-wide text-gray-500 uppercase">{group.label}</p>
                       <div className="space-y-1">
                         {group.links.map((link) => (
                           <Link
@@ -226,11 +218,7 @@ export default function AppHeader({
                             href={link.href}
                             onClick={closeMenus}
                             aria-current={isActive(link.href) ? "page" : undefined}
-                            className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                              isActive(link.href)
-                                ? "bg-gray-900 font-semibold text-white"
-                                : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                            }`}
+                            className={`ui-button w-full justify-between px-3 ${isActive(link.href) ? "ui-button-primary" : "ui-button-subtle"}`}
                           >
                             {link.label}
                             {isActive(link.href) && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -249,11 +237,7 @@ export default function AppHeader({
                 href={link.href}
                 onClick={closeMenus}
                 aria-current={isActive(link.href) ? "page" : undefined}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  isActive(link.href)
-                    ? "bg-gray-900 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                }`}
+                className={`ui-button px-3 ${isActive(link.href) ? "ui-button-primary" : "ui-button-subtle"}`}
               >
                 {link.label}
               </Link>
@@ -264,7 +248,7 @@ export default function AppHeader({
             <button
               type="button"
               onClick={handleSignOut}
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+              className="ui-button ui-button-subtle px-3"
             >
               Salir
             </button>
@@ -274,7 +258,7 @@ export default function AppHeader({
         <button
           type="button"
           onClick={() => { setMenuOpen((current) => !current); setOpenMenu(null) }}
-          className="min-h-11 min-w-11 shrink-0 rounded-lg border border-gray-200 p-2 text-gray-600 transition-colors hover:bg-gray-100 sm:hidden"
+          className="ui-button min-h-11 min-w-11 shrink-0 p-2 md:hidden"
           aria-label="Menú"
           aria-expanded={menuOpen}
           aria-controls="fans-main-navigation"
@@ -290,7 +274,7 @@ export default function AppHeader({
       </div>
 
       {menuOpen && (
-        <div id="fans-main-navigation" className="border-t border-gray-100 bg-gray-50/80 px-4 py-4 sm:hidden">
+        <div id="fans-main-navigation" className="border-t bg-background p-4 md:hidden">
           <nav aria-label="Navegación móvil" className="space-y-4">
             {navigation.primary.length > 0 && (
               <div className="grid grid-cols-2 gap-2">
@@ -300,11 +284,7 @@ export default function AppHeader({
                     href={link.href}
                     onClick={closeMenus}
                     aria-current={isActive(link.href) ? "page" : undefined}
-                    className={`flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-semibold transition-colors ${
-                      isActive(link.href)
-                        ? "bg-gray-900 text-white shadow-sm"
-                        : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
-                    }`}
+                    className={`ui-button min-h-11 px-2 ${isActive(link.href) ? "ui-button-primary" : ""}`}
                   >
                     {link.label}
                   </Link>
@@ -314,7 +294,7 @@ export default function AppHeader({
 
             {navigation.groups.map((group) => (
               <section key={group.id}>
-                <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.16em] text-gray-400">{group.label}</h2>
+                <h2 className="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase">{group.label}</h2>
                 <div className="grid grid-cols-2 gap-2">
                   {group.links.map((link) => (
                     <Link
@@ -322,11 +302,7 @@ export default function AppHeader({
                       href={link.href}
                       onClick={closeMenus}
                       aria-current={isActive(link.href) ? "page" : undefined}
-                      className={`flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors ${
-                        isActive(link.href)
-                          ? "bg-gray-900 text-white shadow-sm"
-                          : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
-                      }`}
+                      className={`ui-button min-h-11 px-2 ${isActive(link.href) ? "ui-button-primary" : ""}`}
                     >
                       {link.label}
                     </Link>
@@ -337,7 +313,7 @@ export default function AppHeader({
 
             {navigation.utility.length > 0 && (
               <section>
-                <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.16em] text-gray-400">Administración</h2>
+                <h2 className="mb-2 text-xs font-semibold tracking-wide text-gray-500 uppercase">Administración</h2>
                 <div className="grid grid-cols-2 gap-2">
                   {navigation.utility.map((link) => (
                     <Link
@@ -345,11 +321,7 @@ export default function AppHeader({
                       href={link.href}
                       onClick={closeMenus}
                       aria-current={isActive(link.href) ? "page" : undefined}
-                      className={`flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-center text-sm font-medium transition-colors ${
-                        isActive(link.href)
-                          ? "bg-gray-900 text-white shadow-sm"
-                          : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
-                      }`}
+                      className={`ui-button min-h-11 px-2 ${isActive(link.href) ? "ui-button-primary" : ""}`}
                     >
                       {link.label}
                     </Link>
@@ -362,7 +334,7 @@ export default function AppHeader({
           <button
             type="button"
             onClick={handleSignOut}
-            className="mt-4 min-h-11 w-full rounded-lg border border-gray-200 bg-white py-2 text-sm font-semibold text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-900"
+            className="ui-button mt-4 min-h-11 w-full"
           >
             Cerrar sesión
           </button>

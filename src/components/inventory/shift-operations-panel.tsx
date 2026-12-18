@@ -249,7 +249,7 @@ export function ShiftOperationsPanel({ shiftId, isOpen, userRole, onChanged }: {
 
               {isOpen && !data.shift?.operationalReview && !form && (
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <button type="button" onClick={() => setForm("production")} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">+ Registrar producción</button>
+                  <button type="button" onClick={() => setForm("production")} className="ui-button ui-button-primary ui-button-small">+ Registrar producción</button>
                   <button type="button" onClick={() => setForm("waste")} className="rounded-md bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-700">+ Registrar merma</button>
                   {!shiftId && <button type="button" onClick={() => setForm("stock")} className="rounded-md bg-emerald-700 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-800">Ajustar existencia</button>}
                 </div>
@@ -334,7 +334,7 @@ export function ShiftOperationsPanel({ shiftId, isOpen, userRole, onChanged }: {
 
                   <div className="mt-3 flex justify-end gap-2">
                     <button type="button" onClick={resetForm} className="rounded-md border border-gray-300 px-3 py-2 text-xs text-gray-700">Cancelar</button>
-                    <button type="button" disabled={saving || !productId || (form === "stock" ? !(Number(quantity) >= 0) : !(Number(quantity) > 0)) || (form === "waste" && !reasonId) || (!shiftId && !standaloneReason.trim())} onClick={() => void (form === "production" ? submitProduction() : form === "waste" ? submitWaste() : submitStockAdjustment())} className="rounded-md bg-gray-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{saving ? "Guardando..." : "Confirmar"}</button>
+                    <button type="button" disabled={saving || !productId || (form === "stock" ? !(Number(quantity) >= 0) : !(Number(quantity) > 0)) || (form === "waste" && !reasonId) || (!shiftId && !standaloneReason.trim())} onClick={() => void (form === "production" ? submitProduction() : form === "waste" ? submitWaste() : submitStockAdjustment())} className="ui-button ui-button-primary ui-button-small">{saving ? "Guardando..." : "Confirmar"}</button>
                   </div>
                 </div>
               )}
@@ -346,7 +346,7 @@ export function ShiftOperationsPanel({ shiftId, isOpen, userRole, onChanged }: {
                       <p><strong>Producción:</strong> {item.product.code} · {Number(item.quantity).toFixed(4)} {item.product.baseStockUnit} · {item.status}</p>
                       {canOverrideStock && item.status !== "REVERSED" && (
                         <div className="flex gap-1">
-                          {item.status === "REVIEW_REQUIRED" && <button type="button" disabled={saving} onClick={() => void runRecordAction(`/api/inventario/produccion/${item.id}/aprobar`)} className="rounded bg-green-700 px-2 py-1 text-white disabled:opacity-50">Aprobar</button>}
+                          {item.status === "REVIEW_REQUIRED" && <button type="button" disabled={saving} onClick={() => void runRecordAction(`/api/inventario/produccion/${item.id}/aprobar`)} className="ui-button ui-button-success ui-button-small">Aprobar</button>}
                           <button type="button" disabled={saving} onClick={() => reverseRecord("produccion", item.id)} className="rounded border border-red-200 px-2 py-1 text-red-700 disabled:opacity-50">Reversar</button>
                         </div>
                       )}

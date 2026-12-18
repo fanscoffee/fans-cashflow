@@ -155,7 +155,7 @@ export default function RecipeManager() {
       {success && <p className="rounded-md bg-green-50 p-3 text-sm text-green-700">{success}</p>}
 
       {editorSource === null ? (
-        <button type="button" onClick={() => setEditorSource("new")} className="rounded-md bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800">+ Nueva receta</button>
+        <button type="button" onClick={() => setEditorSource("new")} className="ui-button ui-button-primary">+ Nueva receta</button>
       ) : (
         <RecipeEditor
           products={products}
@@ -172,9 +172,9 @@ export default function RecipeManager() {
 
       {loading ? <p className="text-sm text-gray-500">Cargando recetas...</p> : recipes.length === 0 ? <p className="text-sm text-gray-500">No hay recetas registradas.</p> : (
         <div className="overflow-x-auto rounded-md border bg-white">
-          <table className="w-full min-w-max text-left text-sm sm:min-w-0">
+          <table className="ui-table min-w-max sm:min-w-0">
             <thead>
-              <tr className="border-b bg-gray-50 text-xs font-medium text-gray-500">
+              <tr>
                 <th className="px-3 py-2">Nombre</th>
                 <th className="px-3 py-2">Coste</th>
                 <th className="px-3 py-2">Precio</th>
@@ -204,7 +204,7 @@ export default function RecipeManager() {
                       {margin == null ? "Pendiente" : `${margin.toFixed(2)} %`}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      <button type="button" disabled={saving} onClick={() => setEditorSource(recipe)} className="mr-3 text-xs font-medium text-indigo-700 hover:text-indigo-900 disabled:opacity-50">Editar</button>
+                      <button type="button" disabled={saving} onClick={() => setEditorSource(recipe)} className="mr-3 text-xs font-medium text-primary hover:text-primary-hover disabled:opacity-50">Editar</button>
                       <button type="button" disabled={saving} onClick={() => void removeRecipe(recipe)} className="text-xs font-medium text-red-600 hover:text-red-800 disabled:opacity-50">Eliminar</button>
                     </td>
                   </tr>

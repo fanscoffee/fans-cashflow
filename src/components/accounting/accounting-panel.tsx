@@ -400,7 +400,7 @@ export default function AccountingPanel() {
 
   if (view === "form")
     return (
-      <section className="rounded-lg border bg-white p-4 shadow-sm sm:p-6">
+      <section className="ui-panel">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">
@@ -419,13 +419,13 @@ export default function AccountingPanel() {
               setEditing(undefined);
               setEditingId(undefined);
             }}
-            className="rounded-md border px-3 py-2 text-sm text-gray-700"
+            className="ui-button"
           >
             Volver
           </button>
         </div>
         {error && (
-          <p className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-700">
+          <p className="ui-notice ui-notice-error mb-3" role="alert">
             {error}
           </p>
         )}
@@ -446,14 +446,14 @@ export default function AccountingPanel() {
   return (
     <section className="space-y-4">
       {error && (
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>
+        <p className="ui-notice ui-notice-error" role="alert">{error}</p>
       )}
       {success && (
-        <p className="rounded-md bg-green-50 p-3 text-sm text-green-700">
+        <p className="ui-notice ui-notice-success" role="status">
           {success}
         </p>
       )}
-      <div className="rounded-lg border bg-white p-4 shadow-sm sm:p-5">
+      <div className="ui-panel">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">
@@ -467,7 +467,7 @@ export default function AccountingPanel() {
             <button
               type="button"
               onClick={startCreate}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="ui-button ui-button-primary"
             >
               Leer factura
             </button>
@@ -481,7 +481,7 @@ export default function AccountingPanel() {
               value={exportFrom}
               max={exportTo || undefined}
               onChange={(event) => setExportFrom(event.target.value)}
-              className="rounded-md border px-3 py-2 text-sm text-gray-900"
+              className="w-full sm:w-auto"
             />
           </label>
           <label className="text-xs text-gray-600">
@@ -491,7 +491,7 @@ export default function AccountingPanel() {
               value={exportTo}
               min={exportFrom || undefined}
               onChange={(event) => setExportTo(event.target.value)}
-              className="rounded-md border px-3 py-2 text-sm text-gray-900"
+              className="w-full sm:w-auto"
             />
           </label>
           <button
@@ -500,7 +500,7 @@ export default function AccountingPanel() {
             disabled={
               exporting || !exportFrom || !exportTo || exportFrom > exportTo
             }
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 disabled:opacity-60"
+            className="ui-button"
           >
             {exporting ? "Generando..." : "Exportar Excel"}
           </button>
@@ -510,7 +510,7 @@ export default function AccountingPanel() {
           vinculadas aparecen una sola vez en la exportación operativa.
         </p>
       </div>
-      <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 shadow-sm">
+      <div className="ui-panel">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
           <label className="text-xs font-medium text-gray-700">
             <span className="mb-1 block">Filtrar por mes</span>
@@ -520,7 +520,7 @@ export default function AccountingPanel() {
                 setFilterMonth(event.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 sm:w-48"
+              className="w-full sm:w-48"
             >
               <option value="">Todos los meses</option>
               {MONTH_NAMES.map((monthName, index) => (
@@ -553,14 +553,14 @@ export default function AccountingPanel() {
                 setFilterYear(event.target.value);
                 setPage(1);
               }}
-              className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 sm:w-32"
+              className="w-full disabled:bg-gray-100 disabled:text-gray-500 sm:w-32"
             />
           </label>
           <button
             type="button"
             onClick={clearDateFilters}
             disabled={!filterMonth && !filterYearEnabled}
-            className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="ui-button"
           >
             Limpiar filtro
           </button>
@@ -578,54 +578,54 @@ export default function AccountingPanel() {
             setPage(1);
           }}
           placeholder="Buscar factura, proveedor, NIF..."
-          className="min-w-0 flex-1 rounded-md border px-3 py-2 text-sm text-gray-900"
+          className="flex-1"
         />
         <span className="text-sm text-gray-500">{total} registro(s)</span>
       </div>
       {loading ? (
         <p className="text-sm text-gray-500">Cargando...</p>
       ) : invoices.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+        <div className="ui-panel text-center text-sm text-gray-500">
           No hay facturas capturadas.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-          <table className="w-full min-w-[1050px] text-left text-sm text-black">
-            <thead className="border-b border-gray-200 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
+        <div className="ui-card overflow-x-auto">
+          <table className="ui-table min-w-[960px]">
+            <thead>
               <tr>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Fecha
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Subida
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Factura Nº
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="min-w-36">
                   Proveedor / acreedor
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   NIF
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Entidad
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Tipo
                 </th>
-                <th scope="col" className="whitespace-nowrap px-4 py-3">
+                <th scope="col" className="whitespace-nowrap">
                   Vinculación
                 </th>
                 <th
                   scope="col"
-                  className="whitespace-nowrap px-4 py-3 text-right"
+                  className="whitespace-nowrap text-right"
                 >
                   Total
                 </th>
                 <th
                   scope="col"
-                  className="whitespace-nowrap px-4 py-3 text-right"
+                  className="whitespace-nowrap text-right"
                 >
                   Acciones
                 </th>
@@ -639,48 +639,48 @@ export default function AccountingPanel() {
                     key={invoice.id}
                     className="transition-colors even:bg-gray-50/40 hover:bg-blue-50/40"
                   >
-                    <td className="whitespace-nowrap px-4 py-4 align-middle font-medium text-gray-900">
+                    <td className="whitespace-nowrap font-medium">
                       {new Date(invoice.date).toLocaleDateString("es-ES")}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 align-middle text-xs text-gray-500">
+                    <td className="whitespace-nowrap text-xs text-gray-500">
                       {timestamp(invoice.createdAt)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 align-middle font-semibold text-gray-900">
+                    <td className="font-semibold [overflow-wrap:anywhere]">
                       {invoice.invoiceNumber || "Sin número"}
                     </td>
-                    <td className="px-4 py-4 align-middle font-medium text-gray-900">
-                      <div className="max-w-[230px] break-words">
+                    <td className="font-medium">
+                      <div className="max-w-60 [overflow-wrap:anywhere]">
                         {invoice.supplierOrCreditor || "—"}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 align-middle font-mono text-xs text-gray-700">
+                    <td className="font-mono text-xs text-gray-700 [overflow-wrap:anywhere]">
                       {invoice.taxId || "-"}
                     </td>
-                    <td className="px-4 py-4 align-middle text-xs">
+                    <td>
                       <span
-                        className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${invoice.entity === PaymentEntity.COFFEE_SHOP ? "bg-purple-100 text-purple-800" : "bg-orange-100 text-orange-800"}`}
+                        className={`ui-badge ${invoice.entity === PaymentEntity.COFFEE_SHOP ? "bg-purple-100 text-purple-800" : "bg-orange-100 text-orange-800"}`}
                       >
                         {entityLabel(invoice.entity)}
                       </span>
                     </td>
-                    <td className="px-4 py-4 align-middle text-xs">
-                      <span className="inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700">
+                    <td>
+                      <span className="ui-badge bg-gray-100 text-gray-700">
                         {documentTypeLabel(invoice.documentType)}
                       </span>
                     </td>
-                    <td className="min-w-[180px] px-4 py-4 align-middle text-xs">
+                    <td>
                       <span
-                        className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${reconciliationStatusClass(invoice.reconciliationStatus)}`}
+                        className={`ui-badge ${reconciliationStatusClass(invoice.reconciliationStatus)}`}
                       >
                         {reconciliationStatusLabel(
                           invoice.reconciliationStatus,
                         )}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-right align-middle text-base font-semibold tabular-nums text-gray-900">
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
                       {number(invoice.invoiceTotal)} €
                     </td>
-                    <td className="px-4 py-4 text-right align-middle">
+                    <td className="text-right">
                       <AccountingInvoiceActions
                         linked={linked}
                         reviewLabel={
@@ -709,7 +709,7 @@ export default function AccountingPanel() {
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((value) => value - 1)}
-            className="rounded-md border px-3 py-2 disabled:opacity-40"
+            className="ui-button"
           >
             Anterior
           </button>
@@ -720,7 +720,7 @@ export default function AccountingPanel() {
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage((value) => value + 1)}
-            className="rounded-md border px-3 py-2 disabled:opacity-40"
+            className="ui-button"
           >
             Siguiente
           </button>

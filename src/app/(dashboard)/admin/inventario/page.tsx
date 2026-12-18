@@ -17,12 +17,12 @@ export default function AdminInventoryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-dvh">
       <AppHeader
         title="Fans Cashflow"
         subtitle={`Inventario — ${session?.user?.name || session?.user?.email}`}
       />
-      <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:pb-6">
+      <main className="app-container app-content">
          <InventoryPage canDeleteProductsAndSuppliers={canDeleteInventoryItems(session?.user)} />
       </main>
     </div>

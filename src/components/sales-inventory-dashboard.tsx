@@ -48,9 +48,9 @@ function money(value: number | string | null) {
 
 function Card({ label, value, tone = "text-gray-900" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border bg-white p-4 shadow-sm">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`mt-1 break-words text-2xl font-semibold ${tone}`}>{value}</p>
+    <div className="ui-card p-4">
+      <p className="text-sm text-gray-600">{label}</p>
+      <p className={`mt-1 break-words text-xl font-semibold tabular-nums sm:text-2xl ${tone}`}>{value}</p>
     </div>
   )
 }
@@ -88,7 +88,7 @@ export default function SalesInventoryDashboard({ month, year }: { month: number
       {loading ? (
         <p className="text-sm text-gray-500">Cargando valoración de inventario...</p>
       ) : !data ? (
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">No se pudo cargar la valoración mensual.</p>
+        <p className="ui-notice ui-notice-error">No se pudo cargar la valoración mensual.</p>
       ) : (() => {
         const state = data.state ?? (data.status === "INCOMPLETO" ? "INCOMPLETE" : "OK")
         const counts = data.counts ?? {
@@ -119,7 +119,7 @@ export default function SalesInventoryDashboard({ month, year }: { month: number
             />
           </div>
 
-          <div className="rounded-lg border bg-white p-4 shadow-sm">
+          <div className="ui-panel">
             <div className="grid grid-cols-1 gap-3 text-sm min-[360px]:grid-cols-2 sm:grid-cols-4">
               <div>
                 <span className="text-gray-500">Desviación</span>
@@ -148,12 +148,12 @@ export default function SalesInventoryDashboard({ month, year }: { month: number
           </div>
 
           {state === "INCOMPLETE" && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="ui-notice ui-notice-warning">
               {data.warnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
           )}
           {state === "OK" && data.warnings.length > 0 && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="ui-notice ui-notice-warning">
               {data.warnings.map((warning) => <p key={warning}>{warning}</p>)}
             </div>
           )}

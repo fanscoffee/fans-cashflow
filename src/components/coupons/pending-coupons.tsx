@@ -26,7 +26,7 @@ export default function PendingCoupons() {
   if (loading || !canManageCoupons || coupons.length === 0) return null
 
   return (
-    <section className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 shadow-sm sm:p-6">
+    <section className="ui-panel border-amber-200 bg-amber-50">
       <div className="mb-4">
         <h2 className="text-lg font-semibold text-amber-950">Cupones por compartir</h2>
         <p className="mt-1 text-sm text-amber-800">Comparte cada código con el cliente. El cupón se activa después de compartirlo.</p>
