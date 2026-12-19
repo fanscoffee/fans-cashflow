@@ -1,0 +1,61 @@
+# Pruebas y verificación
+
+## Resultado observado
+
+**19-12-2026**, revisión `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`: Vitest completó **1.080 pruebas aprobadas, 0 fallos, 0 pendientes**. Hay **148 archivos** `src/**/*.test.{ts,tsx}`. El reporte JSON contabiliza 303 suites (incluye agrupaciones internas), no 303 archivos.
+
+Se revisó el aislamiento de tests y se ejecutó:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/documentation_test_disabled DIRECT_URL=postgresql://localhost:1/documentation_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/fans-vitest.json
+```
+
+Las conexiones se sustituyeron por un destino local no operativo y se vació configuración Storage. No se ejecutaron operaciones contra base o servicios de la aplicación. El informe temporal no se incorpora al repositorio.
+
+## Infraestructura
+
+[vitest.config.ts](../vitest.config.ts): jsdom, setup con Testing Library/jest-dom y alias `@`; incluye tests bajo src. Cobertura V8 configurada **sin umbral mínimo**. No se ejecutó cobertura; no se declara porcentaje.
+
+## Cobertura funcional observada por lectura
+
+- Librerías: dinero, aliases/enums, mayúsculas, precios/códigos/productos, albaranes y sus importes, conteos, recetas/costes/consumos, fondo, OCR/parsers, capturas/cotejo/exportación, validación de cupones y reglas de pagos.
+- Rutas con Prisma/auth/storage simulados: login/passkeys/usuarios, turnos y gastos, CRUD catálogo/recepciones/conteos/facturas, gestoría/vínculos, producción/mermas, pagos/autorizaciones/periodos/conciliación.
+- Componentes y hooks: formularios, paneles, menús, encargos, cierre/OCR, filtros y carga de datos.
+- Algunos contratos se comprueban con fixtures o inspección del código. Pasar una prueba simulada **no demuestra** restricciones SQL remotas, bloqueo concurrente real o políticas RLS.
+
+Para localizar pruebas concretas: buscar el nombre de módulo en `src/**/__tests__` o `src/**/*.test.*`; las fichas enlazan la fuente de implementación y el flujo para orientar la búsqueda.
+
+## Puntos de entrada a las pruebas
+
+| Área | Archivos representativos verificables |
+|---|---|
+| Fondo y propagación | [fund](../src/lib/__tests__/fund.test.ts), [shift-fund](../src/lib/__tests__/shift-fund.test.ts) |
+| Pagos/permisos/errores | [payments](../src/lib/__tests__/payments.test.ts), [payments-http](../src/lib/__tests__/payments-http.test.ts), [PaymentsPanel](../src/components/payments/__tests__/payments-panel.test.tsx) |
+| Catálogo y fórmulas | [product-pricing](../src/lib/__tests__/product-pricing.test.ts), [product-code](../src/lib/__tests__/product-code.test.ts), [ProductForm](../src/components/inventory/__tests__/product-form.test.tsx) |
+| Recetas/producción | [recipe-control](../src/lib/__tests__/recipe-control.test.ts), [recipe-costing](../src/lib/__tests__/recipe-costing.test.ts), [production-calculations](../src/lib/__tests__/production-calculations.test.ts) |
+| Documentos y conciliación | [invoices](../src/lib/__tests__/invoices.test.ts), [accounting-invoices](../src/lib/__tests__/accounting-invoices.test.ts), [accounting-reconciliation](../src/lib/__tests__/accounting-reconciliation.test.ts) |
+| OCR | [document-ocr](../src/lib/__tests__/document-ocr.test.ts), [delivery-note-ocr](../src/lib/__tests__/delivery-note-ocr.test.ts), [shift-close-ticket](../src/lib/__tests__/shift-close-ticket.test.ts) |
+| Exportación | [accounting-export](../src/lib/__tests__/accounting-export.test.ts), [csv](../src/lib/__tests__/csv.test.ts) |
+| Cupones/acceso | [coupons](../src/lib/__tests__/coupons.test.ts), [coupon-validation](../src/lib/__tests__/coupon-validation.test.ts), [auth-passkey](../src/lib/__tests__/auth-passkey.test.ts) |
+
+Son accesos representativos, no una afirmación de cobertura integral por archivo. El inventario de 148 incluye también handlers, hooks e infraestructura.
+
+## No verificado en esta revisión
+
+- Build, lint, typecheck independiente, servidor Next o despliegue.
+- E2E de navegador, móviles, lectura de cámara o hardware WebAuthn.
+- OCR con documentos reales ni exactitud fiscal de cada proveedor.
+- Rendimiento, concurrencia real PostgreSQL, estado/aplicación de migraciones.
+- Bucket, permisos RLS/Data API, envío real WhatsApp o cuentas bancarias.
+
+## Regresión prioritaria
+
+1. No duplicar fondo al aportar con turno abierto; propagación de gasto histórico; reapertura/revisión.
+2. Gasto propio no autorizable; edición invalida autorización; periodo cerrado y aplicaciones bloquean cambios.
+3. Pago concurrente sin sobreaplicar ni saldo efectivo insuficiente; conciliación/anulación segregadas.
+4. Producción pendiente de revisión publica una sola vez; reversa no se duplica; receta con historia crea versión.
+5. Recepción/conteo no actualizan libro accidentalmente; OCR no fuerza datos no revisados.
+6. Vinculación simultánea/idempotente, número+NIF, desvinculación conserva factura; exportación sin duplicar captura vinculada.
+7. Canje simultáneo único y compartir repetido no prolonga vigencia.
+
+Volver: [índice](README.md) · [desarrollo](development.md).
