@@ -1,0 +1,68 @@
+# Contexto inicial para un LLM
+
+## Producto y alcance confirmado
+
+Fans CashFlow es una aplicación interna de caja y gestión operativa para un negocio de cafetería y obrador. Gestiona turnos, ingresos declarados por efectivo/Caixa/Santander, fondo, gastos, encargos y cupones; además catálogo de productos/proveedores, recepciones, conteos físicos, recetas, producción/mermas, facturas operativas, capturas contables y pagos documentados.
+
+No es una pasarela bancaria: registrar un pago crea apuntes internos, **no ordena una transferencia**. La venta teórica no viene de un TPV integrado: se calcula con conteos y recepciones; los tickets se leen por OCR local y se confirman manualmente.
+
+## Stack y organización
+
+Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](../prisma/schema.prisma).
+
+- Next.js **16.3.4**, App Router; React/React DOM **19.2.4**, TypeScript estricto.
+- Auth.js/NextAuth **5.0.0-beta.32**, sesiones JWT, credenciales y rutas WebAuthn propias con SimpleWebAuthn 14.
+- Prisma 7 con adaptador PostgreSQL `@prisma/adapter-pg`; PostgreSQL asociado a Supabase. Storage privado separado.
+- Tailwind CSS 4, Recharts; React Hook Form + Zod 4.
+- OCR en navegador: Tesseract.js 7 y PDF.js 6. Excel con `write-excel-file`; CSV propio.
+- Vitest 4 + Testing Library + jsdom. pnpm fijado; Node fijado en `mise.toml`.
+
+| Directorio | Responsabilidad |
+|---|---|
+| `src/app` | 19 páginas, 2 layouts, proveedor y cliente de encargos; 94 Route Handlers |
+| `src/components` | 47 módulos UI; algunos incluyen varios componentes |
+| `src/hooks` | `useOrders`, `useOrderFilters`, `useAutoLogout` |
+| `src/lib` | 50 módulos de reglas, esquemas, persistencia, OCR y compatibilidad |
+| `src/types` | Contratos de turnos/encargos y ampliación de Auth.js |
+| `src/utils/supabase` | Factories SSR/browser sin uso observado en el circuito principal |
+| `prisma` | 58 modelos, 28 enums, 40 migraciones SQL y seed |
+| `scripts` | Informes, preparación legacy, demo y reparaciones puntuales |
+| `public` | Logos y workers/modelos OCR locales; no inventariar librerías minificadas como componentes |
+
+## Puntos de entrada
+
+- [RootLayout](../src/app/layout.tsx) → [Providers](../src/app/providers.tsx): `SessionProvider` y captura global de inputs.
+- [proxy.ts](../src/proxy.ts): redirecciones de pantallas. **No cubre `/api`**.
+- [auth.ts](../src/lib/auth.ts), [withAuth](../src/lib/with-auth.ts), [roles.ts](../src/lib/roles.ts): identidad y autorización.
+- [prisma.ts](../src/lib/prisma.ts): cliente compartido, adaptador y extensión de mayúsculas.
+- [payments.ts](../src/lib/payments.ts): autorización funcional, segregación, pagos/gastos y periodos.
+- [recipe-control.ts](../src/lib/recipe-control.ts), [production-control.ts](../src/lib/production-control.ts), [inventory-ledger.ts](../src/lib/inventory-ledger.ts).
+- [accounting-reconciliation.ts](../src/lib/accounting-reconciliation.ts): construir factura desde captura/albaranes; las transacciones viven en sus [rutas API](api/README.md).
+
+## Conceptos que no se deben confundir
+
+1. **`Invoice` ≠ `AccountingInvoice`**: factura operativa pagable frente a captura independiente de gestoría. Relación opcional 1:1, confirmada por humanos.
+2. **`Expense` ≠ `CurrentExpense`**: gasto histórico simple frente a solicitud actual autorizable y auditable.
+3. **Fondo de turno ≠ `FundsAccount`**: el primero se hereda entre turnos; las segundas tienen un libro de movimientos para pagos. `CashTracking` solo clasifica efectivo.
+4. **Conteo físico ≠ libro de existencias**: guardar una recepción o un conteo no publica movimientos en `InventoryBalance`. Producción/mermas usan el libro; comparación mensual usa conteos/recepciones.
+5. **Rol ≠ entidad ≠ función de pago**: `BAKERY` puede ser rol (interfaz de encargos), entidad (Obrador) o valor de enum según el campo.
+6. **`status`, `workflowStatus`, `paymentStatus`** de factura son ejes distintos. Un `status: "CONFIRMADA"` no significa conformidad para pagos.
+
+## Invariantes y precauciones
+
+- Leer [AGENTS.md](../AGENTS.md) y las guías **instaladas** de Next antes de cambiar convenciones. Aquí existe `src/proxy.ts`, no un middleware Next activo. `params` en handlers es una promesa.
+- `withAuth` solo comprueba sesión con `user.id`; cada endpoint debe mantener sus controles de rol/función/propiedad. Ocultar un botón no autoriza la operación.
+- Enums de Prisma en inglés, valores SQL históricos en español mediante `@map`. [database-enums.ts](../src/lib/database-enums.ts) acepta aliases en entradas concretas. No traducir indiscriminadamente strings ni retirar compatibilidad sin revisar consumidores.
+- La extensión Prisma convierte texto persistido a mayúsculas recursivamente salvo excepciones; el proveedor hace algo parecido con inputs. `data-preserve-input` solo evita la transformación de interfaz.
+- No sustituir `Decimal` por sumas flotantes en pagos. Preservar bloqueos transaccionales y restricciones SQL no representadas en Prisma.
+- Un solo turno abierto globalmente; fecha/franja única; reapertura solo `PARTNER` y último turno por **creación**.
+- Fondo final = apertura − gastos legacy − gastos corrientes no anulados. Cambiar un gasto histórico puede propagar diferencias a turnos posteriores.
+- No autorizar el gasto propio ni ejecutar un pago autorizado por uno mismo. Ver matices reales de `confirmedById` en [maintenance.md](maintenance.md).
+- Recetas con producción histórica conservan sus versiones/costes. No reescribir consumos antiguos ni borrar movimientos: se reversan.
+- OCR propone datos, no demuestra exactitud fiscal. Factura operativa, adjunto y conformidad son **tres peticiones**, con éxito parcial posible.
+- No ejecutar seeds, migraciones, reparaciones ni handlers —ni siquiera asumir que todo GET es de solo lectura— sobre un entorno real durante una investigación.
+- No copiar `.env`, fixtures con datos de identificación ni seeds de cuentas a documentación.
+
+## Continuar
+
+[Arquitectura](architecture.md) · [Reglas](business-rules.md) · [Datos](data-model.md) · [Pantallas](pages/README.md) · [Componentes](components/README.md) · [Flujos](flows/README.md) · [Pruebas y límites](testing.md) · [Incidencias verificadas](maintenance.md).
