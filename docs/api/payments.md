@@ -1,0 +1,38 @@
+# API — pagos y exportación contable
+
+24 archivos. Las funciones se comprueban con asignaciones/entidad/vigencia y fallback, no equivalen a rol directo. [Pagos](../flows/payments.md) · [convenciones](README.md).
+
+| URL | Métodos / función | Contrato y efecto | Fuente |
+|---|---|---|---|
+| `/api/pagos` | GET REQUEST, POST EXECUTE en servicio | Dashboard por entity/entidad; alta con fecha/medio/cuenta/acreedor/aplicaciones, locks, Payment ORDERED, movimiento negativo y saldos/documentos | [route](../../src/app/api/pagos/route.ts) |
+| `/api/pagos/[id]` | GET EXECUTE, PATCH AUTHORIZE | Detalle; `{action:"ANULAR",reason}` exige otro actor/periodo, no conciliado/cerrado; compensación y recalcular documentos | [route](../../src/app/api/pagos/[id]/route.ts) |
+| `/api/pagos/configuracion` | GET REQUEST | Categorías/acreedores/cuentas/medios activos y entidades para formularios | [route](../../src/app/api/pagos/configuracion/route.ts) |
+| `/api/pagos/documentos` | GET EXECUTE | Documentos pagables por entidad, estado y pendiente | [route](../../src/app/api/pagos/documentos/route.ts) |
+| `/api/pagos/gastos` | GET G + REQUEST; POST REQUEST | Mes AAAA-MM/búsqueda/paginación; POST gasto extra sin turno, categoría/concepto/importe/justificante/acreedor, pendiente | [route](../../src/app/api/pagos/gastos/route.ts) |
+| `/api/pagos/gastos/[id]` | PATCH, DELETE servicio | Cambios parciales + updatedAt opcional, estado/periodo/propiedad/aplicaciones; editar vuelve pendiente; borrar VOID, audit/fondo | [route](../../src/app/api/pagos/gastos/[id]/route.ts) |
+| `/api/pagos/gastos/[id]/autorizar` | PATCH AUTHORIZE | authorizerId sesión/approve/rejectionReason/updatedAt; segregación solicitante/último editor, regla de importe y auditoría | [route](../../src/app/api/pagos/gastos/[id]/autorizar/route.ts) |
+| `/api/pagos/anticipos` | GET REQUEST; POST servicio | Lista por entidad; alta acreedor no mercancía/importe/fecha/concepto, pendiente y auditoría | [route](../../src/app/api/pagos/anticipos/route.ts) |
+| `/api/pagos/anticipos/[id]/autorizar` | PATCH servicio AUTHORIZE | Autorizar/rechazar anticipo, actor distinto solicitante y reglas | [route](../../src/app/api/pagos/anticipos/[id]/autorizar/route.ts) |
+| `/api/pagos/acreedores` | GET REGISTER, POST ADMINISTER | Lista saneada; alta código/tipo/nombre/NIF/entidad/últimos 4, estado y auditoría | [route](../../src/app/api/pagos/acreedores/route.ts) |
+| `/api/pagos/acreedores/[id]/cuenta` | GET/POST ADMINISTER, PATCH AUTHORIZE | Historial; solicitar cambio de 4 dígitos/motivo; autorizar por segunda persona con canal externo declarado | [route](../../src/app/api/pagos/acreedores/[id]/cuenta/route.ts) |
+| `/api/pagos/cuentas` | GET REQUEST, POST ADMINISTER | Cuenta ID/tipo/entidad/responsable/apertura y fondo fijo para caja chica; saldo/movimiento apertura auditable | [route](../../src/app/api/pagos/cuentas/route.ts) |
+| `/api/pagos/medios` | GET REQUEST, POST ADMINISTER | Medio ID/tipo/límite/flags; no credenciales de banco | [route](../../src/app/api/pagos/medios/route.ts) |
+| `/api/pagos/categorias` | GET REQUEST, POST ADMINISTER | Categorías código/nombre/descripcion; alta auditada | [route](../../src/app/api/pagos/categorias/route.ts) |
+| `/api/pagos/asignaciones` | GET, POST ADMINISTER | Asigna usuario/función/entidad opcional, activa y audita | [route](../../src/app/api/pagos/asignaciones/route.ts) |
+| `/api/pagos/parametros` | GET, POST ADMINISTER | PARAMETRO versiona/desactiva anteriores por entidad/código; REGLA crea un tramo/función, no versiona automáticamente otros tramos | [route](../../src/app/api/pagos/parametros/route.ts) |
+| `/api/pagos/adjuntos` | POST REGISTER | multipart invoiceId/file; no gasto; PDF/JPEG/PNG >0 hasta 6 MiB, MIME real, sube Storage + metadata/audit, compensa error | [route](../../src/app/api/pagos/adjuntos/route.ts) |
+| `/api/pagos/adjuntos/[id]` | GET REGISTER | URL privada firmada 300 s, 503 sin Storage, 502 fallo externo | [route](../../src/app/api/pagos/adjuntos/[id]/route.ts) |
+| `/api/pagos/conciliacion/importar` | POST RECONCILE | Cuenta/archivo/movimientos JSON 1–2000, fechas/dirección/importes; hash por contenido, rechazo duplicado, persiste extracto/movimientos | [route](../../src/app/api/pagos/conciliacion/importar/route.ts) |
+| `/api/pagos/conciliacion` | GET, POST RECONCILE | Lista; casar movementId/paymentId por cuenta/entidad/importe exactos y otro actor; marca ambos conciliados/audita | [route](../../src/app/api/pagos/conciliacion/route.ts) |
+| `/api/pagos/caja` | GET RECONCILE, POST según acción | ARQUEO exige custodio responsable distinto verificador; REPONER EXECUTE exige arqueo validado/único e importe justificado, aumenta saldo | [route](../../src/app/api/pagos/caja/route.ts) |
+| `/api/pagos/cierres` | GET, POST RECONCILE | Entidad/año/mes; rechaza salidas sin conciliar y periodo cerrado, guarda cierre/métricas | [route](../../src/app/api/pagos/cierres/route.ts) |
+| `/api/pagos/indicadores` | GET RECONCILE | Periodo validado, métricas calculadas sin cerrar | [route](../../src/app/api/pagos/indicadores/route.ts) |
+| `/api/gestoria/export` | GET G | from/to fechas reales, filtra **createdAt** y solo capturas sin vínculo; XLSX, no-store | [route](../../src/app/api/gestoria/export/route.ts) |
+
+Fuentes de filas cuyo path se deriva del nombre:
+
+- [medios](../../src/app/api/pagos/medios/route.ts), [parámetros](../../src/app/api/pagos/parametros/route.ts).
+- [importar](../../src/app/api/pagos/conciliacion/importar/route.ts), [conciliación](../../src/app/api/pagos/conciliacion/route.ts).
+- [caja](../../src/app/api/pagos/caja/route.ts), [cierres](../../src/app/api/pagos/cierres/route.ts), [indicadores](../../src/app/api/pagos/indicadores/route.ts), [export gestoría](../../src/app/api/gestoria/export/route.ts).
+
+Las capacidades sin UI están disponibles únicamente por contrato API, no por controles inventados. `createPayment` prohíbe exceso, aplicaciones duplicadas y autoejecución del documento autorizado por el mismo usuario; solo efectivo requiere saldo suficiente en esa comprobación. [payments.ts](../../src/lib/payments.ts), [payments-http.ts](../../src/lib/payments-http.ts).

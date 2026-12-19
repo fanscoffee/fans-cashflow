@@ -1,0 +1,144 @@
+# Modelo de datos y persistencia
+
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [40 migraciones](../prisma/migrations). Lo descrito es el esquema versionado, **no una introspección de producción**. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts).
+
+## Relaciones por dominio
+
+```mermaid
+erDiagram
+  User ||--o{ Shift : crea
+  Shift ||--o| ShiftClose : ticket
+  Shift ||--o| ShiftOperationalReview : revisa
+  Shift ||--o{ CurrentExpense : gastos
+  Supplier ||--o{ Receipt : entrega
+  Receipt ||--|{ ReceiptLine : contiene
+  Invoice o|--o{ Receipt : agrupa
+  Invoice ||--o{ InvoiceLine : detalla
+  Invoice ||--o{ InvoiceTax : tributa
+  Invoice o|--o| AccountingInvoice : vinculo
+  Supplier ||--o{ SupplierProduct : asocia
+  Product ||--o{ SupplierProduct : asocia
+  Product ||--o| Recipe : resultado
+  Recipe ||--|{ RecipeVersion : versiona
+  RecipeVersion ||--|{ RecipeComponent : componentes
+  RecipeVersion o|--o{ ProductionEntry : utiliza
+  InventoryTransaction ||--|{ InventoryMovement : publica
+  FundsAccount ||--o{ Payment : financia
+  Payment ||--|{ PaymentApplication : aplica
+  Order ||--o| Coupon : genera
+```
+
+La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restricciones exactas están en Prisma/SQL. No inferir del diagrama que siempre existe al menos una línea en una tabla.
+
+## Diccionario completo de modelos
+
+### Identidad y caja
+
+| Modelo | Datos, relaciones y restricciones relevantes |
+|---|---|
+| `User` | ID cuid, email único, hash contraseña, nombre, rol y `authVersion`; origen de registros/auditoría. No exponer hash ni passkeys desde listados |
+| `Passkey` | Credencial única, clave pública, contador BigInt, transportes serializados y usuario; cascade al eliminar usuario |
+| `WebAuthnChallenge` | Challenge único, propósito, usuario opcional, caducidad/consumo y token de acceso opcional; índices propósito/usuario/expiración |
+| `Shift` | Fecha/franja única; ingresos efectivo/bancos, gasto agregado legacy, apertura/cierre, estado y creador. SQL parcial: un ABIERTO global |
+| `ShiftClose` | Uno por turno; número/TPV, fechas de apertura/cierre, ventas brutas/netas, devoluciones/descuentos, medios e IVA 4/10, observación y confirmador. Identidad de cierre TPV/número única en SQL |
+| `Expense` | Gasto legacy de turno: proveedor e importe; alta retirada de API, edición/borrado siguen |
+| `FundAddition` | Aportación positiva, descripción, autor/fecha; forma parte del cálculo de apertura |
+| `CashTracking` | Uno por turno; destino de efectivo y autor. No es movimiento de cuenta ni depósito externo |
+| `Order` | Cliente, teléfono, entrega, observaciones/destino, pagado/entregado, fecha de entrega efectiva y creador; sin importe |
+| `Coupon` | Código y orderId únicos, descuento, envío/reintentos, activación/caducidad, uso/usuario; cascade con encargo |
+
+### Catálogo, compras y contabilidad
+
+| Modelo | Datos, relaciones y restricciones relevantes |
+|---|---|
+| `Catalog` | Tipo/valor únicos, descripción, activo y prefijo único nullable; no es enum PostgreSQL |
+| `Supplier` | NIF único, denominaciones/contacto/dirección, IBAN y condiciones, categoría/rating/estado, creador |
+| `SupplierProduct` | Relación proveedor/producto única, referencia/coste/plazo/pedido mínimo, principal y activa; cascade de ambos |
+| `Product` | Código único; tipo/familia/sección/unidades, flags derivados, factores compra/venta, costes y precios/márgenes, IVA separado, stock/lotes, conservación/alérgenos, estado y ejemplo |
+| `Receipt` | Proveedor/código únicos, fecha recepción, transporte, notas, receptor; factura opcional y revisión/usuario. Editar contenido elimina revisión |
+| `ReceiptLine` | Producto opcional o descripción/IVA genérico, cantidad, precio, envases, lote/vencimiento. Cascade de recepción; producto restrict |
+| `Invoice` | Proveedor/serie/número únicos y acreedor/número únicos; datos fiscales, líneas/impuestos, totales/descuentos, entidad/tipo, workflow, conformado/retenido, pago legacy/actual y alertas |
+| `InvoiceLine` | Tipo PRODUCTO/PRODUCTO_GENERICO/CARGO, producto opcional, descripción, cantidad/precios/descuento/base/IVA/total; cascade de factura |
+| `InvoiceTax` | Tipo, porcentaje, base/cuota; cascade de factura; no asumir que todo es IVA |
+| `AccountingInvoice` | Fecha/proveedor/NIF/número/concepto, bases/cuotas exenta/21/10/4/2 y JSON otros IVA, IRPF/total, origen/ocrText/alertas; entidad/tipo y conciliación. `inventoryInvoiceId` único nullable; supplier/vínculo/usuario de vínculo SetNull |
+| `PhysicalInventory` | Fecha real de conteo única, notas y creador; unicidad mensual solo comprobada en aplicación |
+| `PhysicalInventoryLine` | Inventario/producto únicos, dos cantidades y observaciones; cascade del inventario |
+
+### Recetas y libro de existencias
+
+| Modelo | Datos, relaciones y restricciones relevantes |
+|---|---|
+| `StockLocation` | Código único, entidad/nombre/activo; ubicación operativa actual CAFETERIA |
+| `InventoryBalance` | Ubicación/producto únicos, cantidad acumulada; saldo materializado |
+| `InventoryTransaction` | Tipo, ubicación, fecha efectiva/creación, autor/referencia/motivo; `reversalOfId` único autorrelacionado |
+| `InventoryMovement` | Transacción/producto únicos; cantidad firmada no cero, coste opcional; cascade de transacción |
+| `Recipe` | Un producto resultado por receta; `deletedAt` para borrado con historia |
+| `RecipeVersion` | Receta/número únicos, estado/vigencias, tolerancia y coste congelado; SQL parcial una ACTIVE por receta |
+| `RecipeComponent` | Versión/producto componente únicos; cantidad por unidad y coste snapshot |
+| `ProductionEntry` | Producto/cantidad, receta versión opcional, turno opcional, motivo excepción/fuera de turno, estado, ubicación/movimiento opcional; aprobador/reversor |
+| `ProductionConsumption` | Producción/componente únicos, teórico/real, exceso de tolerancia y motivo |
+| `WasteReason` | Código único, nombre, activo |
+| `WasteEntry` | Producto/cantidad/motivo/notas, turno opcional y motivo fuera de turno; transacción única obligatoria y reversor |
+| `ShiftOperationalReview` | Un registro por turno, producción/merma revisadas, confirmador/fecha; no se borra al reabrir |
+
+### Pagos
+
+| Modelo | Datos, relaciones y restricciones relevantes |
+|---|---|
+| `Creditor` | Código único, tipo/NIF/nombre/contacto, últimos dígitos bancarios, estado; supplierId único opcional |
+| `PaymentMethod` | ID de negocio, tipo, cuenta requerida, conciliable, límite y estado |
+| `FundsAccount` | ID de negocio, entidad/tipo, responsable, últimos 4 bancarios, saldo teórico/fondo fijo/estado |
+| `ExpenseCategory` | Código único, descripción, reglas de acreedor y activa |
+| `AuthorizationParameter` | Entidad/código/versión únicos, valor decimal/texto, vigencia/activo y modificador |
+| `AuthorizationRule` | Tramo importe, función, entidad/vigencia/versión y modificador; índice no equivale a exclusión de solapamiento |
+| `UserPaymentAssignment` | Usuario/entidad opcional/función, activo y vigencia; cascade de usuario |
+| `RecurringContract` | Acreedor/categoría/entidad, esperado/tolerancia, fechas, autorizador; no implica cron de generación |
+| `CurrentExpense` | Devengo/categoría/acreedor/contrato opcionales, entidad/importe/concepto/justificante, turno opcional SetNull, solicitante/autorizador/rechazo/estado |
+| `Advance` | Acreedor, entidad, fecha, importe/aplicado, solicitante/autorizador y estado de gasto |
+| `PaymentSequence` | Contador por entidad, usado para número de pago |
+| `Payment` | Entidad/número únicos; fecha/acreedor/medio/cuenta, importe total, ejecutor, estado/conciliación/anulación y autorización excepcional |
+| `PaymentApplication` | Un destino lógico factura/gasto/anticipo e importe positivo; cascade de pago. CHECK SQL exactamente una FK no nula |
+| `PaymentApproval` | Pago/usuario/tipo y evidencia; cascade de pago |
+| `FundsMovement` | Cuenta/entidad/tipo/importe firmado, creador/referencia, paymentId único opcional |
+| `StatementImport` | Cuenta, nombre/hash/rango fechas y autor; SQL único cuenta/hash |
+| `StatementMovement` | Importación/cuenta/fecha/descr./referencia/dirección/importe, estado y reconciliador; paymentId único opcional; cascade de importación |
+| `CashCount` | Caja, custodio/verificador, contado/justificantes/fondo/diferencia/estado |
+| `CashReplenishment` | Caja, arqueo opcional único, importe/justificado, creador/estado |
+| `CreditorAccountChange` | Acreedor, últimos dígitos previos/nuevos, motivo, solicitante/autorizador/canal, estado |
+| `PaymentAttachment` | Factura, clave Storage única, nombre/MIME/tamaño, subidor; cascade de factura; SQL exige factura no nula |
+| `MonthlyClose` | Entidad/año/mes únicos; estado, notas/fecha/usuario |
+| `CloseMetric` | Cierre/código únicos; cantidad/importe/porcentaje, cascade de cierre |
+| `AuditEvent` | Actor opcional, acción/tipo/id/entidad, antes/después JSON y fecha; índices por registro y entidad |
+
+## Precisión, JSON y traducción de esquema
+
+- Caja histórica `Decimal(10,2)`; documentos/pagos normalmente `(12,2)`; saldos `(14,2)`.
+- Stock `(14,4)`; componentes y consumos `(14,6)`; factores `(12,6)`.
+- Costes/precios de catálogo `(10,4)`, márgenes/IVA normalmente `(5,2)`.
+- `otherVatTaxes`, alertas y snapshots de auditoría son JSON: comprobar sus lectores, no asumir esquema relacional ni strings uniformes.
+- `@map` en enums y las migraciones de renombrado explican nombres/valores históricos españoles en SQL antiguo. El esquema actual no declara `@@map` de modelos. **No** deducir nombres de tabla actuales de una migración aislada ni usar traducciones manuales en SQL nuevo.
+- Prisma transforma escrituras a mayúsculas con [uppercase.ts](../src/lib/uppercase.ts), excluyendo identificadores, URLs, emails, hashes, claves, enums técnicos y otros campos definidos. También gestiona filtros/update operators; consultar implementación antes de cambiar una excepción.
+
+## Restricciones SQL que Prisma no cuenta completamente
+
+Además de unique/FK declaradas:
+
+- Índices parciales: turno abierto único y receta activa única.
+- Cantidad de movimiento no cero; producción/merma positivas; tolerancia 0–100; fin de vigencia posterior al inicio.
+- Componentes positivos y consumos no negativos; motivo para registros sin turno.
+- Aplicación de pago con exactamente un destino e importe positivo; pago/gasto positivos.
+- Fondo fijo consistente con caja chica; adjunto con factura obligatoria.
+- Recepción: línea de catálogo o genérica mutuamente coherente.
+- Importación de extracto única cuenta/hash; reposición única por arqueo.
+
+Una validación de aplicación previa a `create` no reemplaza estos controles concurrentes. Tampoco una restricción implica que la UI gestione bien su error.
+
+## RLS y almacenamiento
+
+Migraciones habilitan RLS para identidad, recepciones/líneas, gestoría y tablas de producción. No se encontraron políticas `CREATE POLICY` en el SQL versionado. El acceso principal es **servidor PostgreSQL con Prisma**, no Supabase Auth/Data API; no asumir que `auth.uid()` corresponde al ID de Auth.js.
+
+Pendiente: privilegios efectivos del rol de conexión, cobertura RLS de tablas legacy, exposición Data API y políticas del bucket remoto. No se consultaron servicios reales.
+
+Solo los originales adjuntos de factura operativa van al bucket privado `payment-documents`; `PaymentAttachment` contiene metadatos/clave. Fotos de ticket, albarán y captura contable **no** se conservan; `ocrText` contable sí. El borrado de factura intenta limpiar Storage después del commit: puede quedar un archivo huérfano.
+
+Volver: [índice](README.md) · [reglas](business-rules.md) · [integraciones](integrations.md).

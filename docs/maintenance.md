@@ -1,0 +1,92 @@
+# Mantenimiento, evidencia y límites
+
+## Identificación de la revisión
+
+- **Fecha:** 19-12-2026.
+- **Repositorio/revisión de código:** `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`.
+- **Árbol inicial de la revisión documental:** limpio. La primera entrega modificó únicamente `docs/`; posteriormente se actualizó el `README.md` raíz a petición del usuario. No se cambió aplicación/configuración/esquema ni se instalaron dependencias.
+- **Método:** lectura estática de fuentes/configuración/SQL/tests, extracción AST temporal de páginas/componentes/estados/handlers/controles/fetches, contraste de inventarios y pruebas locales aisladas.
+- **Fuente de verdad:** código y migraciones de esa revisión. La documentación no certifica el estado del despliegue o base remota.
+
+## Cobertura contrastada
+
+| Unidad | Recuento | Ubicación |
+|---|---:|---|
+| Páginas UI | 19 | [Índice y ficha por ruta](pages/README.md) |
+| Layouts | 2 | [Archivos especiales](pages/special-files.md) |
+| Módulos de componentes propios | 49 | 47 de src/components + Providers + orders-client |
+| Componentes fuera de páginas/layouts | 70 | [Índice por símbolo](components/README.md); internos en ficha de módulo |
+| Flujos transversales | 11 | [Flujos](flows/README.md) |
+| Archivos Route Handler | 94 | [API](api/README.md), una fila por archivo |
+| Bibliotecas / hooks | 50 / 3 | [Mapa de servicios](architecture.md) |
+| Modelos / enums Prisma | 58 / 28 | [Datos](data-model.md), esquema para definición íntegra |
+| Migraciones SQL | 40 | Restricciones suplementarias en [datos](data-model.md) |
+| Archivos de prueba | 148 | 1.080 pruebas aprobadas; [resultado y límites](testing.md) |
+
+Hay **103 Markdown en docs**: 102 nuevos y el manual previo actualizado. Las 20 fichas de `pages/` son 19 páginas más especiales; los índices no se cuentan como fichas. Las 49 fichas de componentes incluyen secciones individuales para los 21 auxiliares internos adicionales.
+
+Se contrastaron:
+
+- Todas las rutas UI y todos los Route Handlers con sus fichas/filas y enlaces a fuentes.
+- Los 47 módulos UI de src/components y los 2 módulos propios de app fuera de páginas/layouts; exclusión de tests/generated.
+- Componentes auxiliares, props y defaults, estados/efectos, formularios, filtros, menús, acciones y callbacks. Inputs repetidos y acciones por fila se agrupan por comportamiento en lugar de duplicar cada instancia renderizada.
+- Acciones de escritura hasta handler/servicio y modelo o servicio externo; capacidades API sin UI se identifican como tales.
+- Enlaces relativos locales y referencias de fuente, inventario de modelos y recuentos.
+- Privacidad: sin valores de `.env`, credenciales, nombres de cuentas seed ni datos personales de negocio.
+
+Resultado de validación documental local: **0 enlaces relativos rotos**, 19/19 páginas y 47/47 módulos de src/components con fuente enlazada; 70/70 símbolos inventariados en sus fichas; 94/94 rutas en filas únicas del catálogo, sin sobrantes; 58/58 modelos y 50/50 bibliotecas presentes en sus inventarios.
+
+## Inconsistencias y limitaciones confirmadas
+
+| Hallazgo | Evidencia / implicación |
+|---|---|
+| README raíz atribuía biometría al acceso principal | Corregido en la actualización posterior del README: `/` solo contraseña; `/login` tiene WebAuthn |
+| README mencionaba trustHost habilitado | Corregido en la actualización posterior del README: no aparece en `auth.ts` y NEXTAUTH_URL se utiliza para WebAuthn |
+| Fondo no representa recaudación acumulada | Excluye ingresos de ventas; descuenta gastos corrientes no VOID, incluso rechazados/pendientes |
+| Recepciones/conteos no actualizan stock ledger | POST/PATCH/DELETE guardan documentos/conteos, sin InventoryBalance; comparación no incorpora producción/merma |
+| Reabrir mantiene revisión operativa | Turno reabierto no admite nuevas operaciones ordinarias de producción/merma |
+| Reversa de stock admite negativos | `reverseInventoryTransaction` publica con allowNegative true para conservar la reversión aun si el producto ya se consumió |
+| Gasto legacy tiene comportamiento UI débil | POST 410; PATCH/DELETE activos; ShiftCard no comprueba res.ok y editor de ingresos cierra antes de resultado |
+| PARTNER puede llegar a `/admin` | Proxy permite gestores globalmente; APIs de administración siguen exigiendo ADMIN |
+| Editar factura ofrecido a PARTNER puede fallar | PATCH factura solo ADMIN y condiciones de estado/vínculo |
+| Borrados de catálogos/conteos ofrecidos a PARTNER pueden fallar | DELETE de ambos solo ADMIN; en catálogos también desactivar usa DELETE |
+| confirmedById no registra nuevo conformador | Se fija al crear; conformar no lo actualiza. Ejecución de pago usa ese campo para segregación |
+| Factura/archivo/conformidad no son atómicos | Fallo de fase posterior deja documento creado y reintentar alta puede duplicar/conflictar |
+| Sugerencias GET pueden escribir | Estado sugerido/proveedor cambia sin confirmar vínculo |
+| Vínculo a factura existente tiene criterios UI/API distintos | Selector por NIF o número, servidor por ambos; carga solo primeras 100 capturas |
+| Exportaciones no garantizan cobertura completa | Captura vinculada excluida, factura DRAFT/ISSUE también fuera de operativa; rango de capturas usa createdAt |
+| Transporte OCR y reconstruido pueden diferir | Bruto de preparación vive en estado UI, utilidad persistida suma transporte sin IVA automático |
+| Un conteo por mes no tiene índice mensual | Comprobación previa en aplicación, unique solo timestamp |
+| Descuento default diverge | Aplicación 10%, default histórico Prisma 15; creación actual pasa valor configurado |
+| Compartir no demuestra envío | WhatsApp marca al abrir; Web Share al resolver; no acuse externo |
+| Desentregar no revoca cupón | Uso/envío mantienen su circuito independiente |
+| Cambio entidad en PaymentsPanel conserva selección posible | API debe rechazar cuenta/documento incompatible; no asumir reset total |
+| Pagos no son transferencias | Movimiento interno ORDERED, sin banco externo |
+| Errores de varias lecturas se silencian | Datos previos/vacío pueden parecer resultado correcto |
+| Infraestructura SSR Supabase no consumida | Helpers existen, sin imports observados en src; no son autenticación principal |
+| Cierre OCR y accesibilidad móvil no probados | `camera=()` y captura de archivo dependen navegador; overlays no garantizan foco/Escape |
+| CSV escapa formato, no fórmulas | `csv.ts` cita comas/comillas/saltos, no neutraliza expresiones de hoja de cálculo; precaución al abrir texto de usuarios |
+
+El manual previo se conservó y corrigió: permisos de desvinculación, sugerencias con efectos, creación de factura nueva, exportaciones/estados, totales de captura y advertencias de guardado parcial. La guía raíz [WhatsApp](../GUIA_META_WHATSAPP.md), pese al nombre Meta, ya describe correctamente el flujo manual y se enlaza sin cambiarla.
+
+## Exclusiones y pendientes
+
+No se ejecutaron migraciones, seed, reparaciones, scripts de informes sobre datos, peticiones de aplicación ni consultas remotas. No se leyó `.env`. Se consultó documentación pública de Supabase sin conectar al proyecto.
+
+No se verificaron producción, RLS/grants/bucket reales, concurrencia SQL real, rendimiento, build/lint/typecheck independiente ni E2E/hardware. Los tests simulados no prueban esos aspectos. Dependencias, cliente generado, `.next`, binarios/modelos OCR y recursos de terceros no se documentan como componentes propios.
+
+Las capacidades de enums/modelos no implican UI/automatización implementada: no hay cron Meta ni banco ni generación automática de contratos por existir campos relacionados.
+
+## Cómo actualizar
+
+1. Registrar nueva revisión/fecha y conservar distinción código observado / hipótesis / verificación remota pendiente.
+2. Contar archivos versionados propios, excluyendo tests/artefactos; comparar páginas, componentes internos y Route Handlers.
+3. Actualizar ficha de página, componente, flujo y API del cambio; reglas/datos si afecta cálculos o persistencia.
+4. Leer guías Next instaladas y migraciones actuales; verificar aliases/defaults/locks, no solo el camino de éxito.
+5. Revisar cancelación/error/éxito parcial, permisos API y accesibilidad; no convertir ocultación UI en autorización.
+6. Ejecutar pruebas con servicios aislados; guardar resultado y comandos sin secretos.
+7. Validar enlaces/archivos referenciados, recuentos y ausencia de datos privados; comprobar diff.
+
+Comandos de inventario seguros: `git ls-files 'src/app/**/page.tsx'`, `git ls-files 'src/app/api/**/route.ts'` y `git ls-files 'src/components/*.tsx' 'src/components/**/*.tsx'`. Filtrar `__tests__`/`*.test.*`; no usar un glob global que arrastre dependencias o `.next`.
+
+[Índice de entrada](README.md).

@@ -1,14 +1,16 @@
 # Manual de usuario: recepciones y facturas
 
 **Aplicación:** Fans Cashflow  
-**Versión:** 1.0  
+**Versión documental:** 1.1 — contrastada con el código el 19-12-2026
 **Ámbito:** recepción de mercancía, facturas operativas y capturas de gestoría.
+
+Índice técnico y límites de la revisión: [docs/README.md](README.md).
 
 ## 1. Qué cambia
 
 La aplicación distingue entre:
 
-- **Recepción o albarán:** lo que realmente entra en el almacén.
+- **Recepción o albarán:** registro de lo recibido. Guardarlo no actualiza automáticamente el libro de existencias.
 - **Factura operativa:** la factura que utiliza inventario, conformidad y pagos.
 - **Captura de gestoría:** los datos introducidos desde `/gestoria` mediante OCR o manualmente.
 
@@ -21,7 +23,7 @@ Reglas importantes:
 2. Una factura operativa puede reunir uno o varios albaranes.
 3. Un gasto o servicio puede permanecer únicamente en gestoría.
 4. Vincular no conforma ni paga automáticamente la factura.
-5. Una factura vinculada aparece una sola vez en la exportación final.
+5. Una factura vinculada no genera una segunda fila por su captura; su inclusión depende del estado y periodo de exportación.
 6. No se deben borrar ni fusionar capturas por un aviso de posible duplicado.
 
 ## 2. Permisos
@@ -29,10 +31,10 @@ Reglas importantes:
 | Perfil | Recepciones | Facturas y gestoría | Desvincular |
 |---|---|---|---|
 | **EMPLEADO** | Registrar entregas | No | No |
-| **SOCIO** | Consultar y gestionar recepciones libres | Crear, revisar y vincular | No |
-| **ADMIN** | Todas las acciones | Todas las acciones | Sí |
+| **SOCIO** | Consultar, revisar y gestionar recepciones libres | Crear, revisar y vincular; no editar factura operativa por PATCH | Sí, con motivo |
+| **ADMIN** | Gestión de recepciones | Gestión, sujeta a estado, funciones y segregación de pagos | Sí, con motivo |
 
-Los albaranes ya vinculados no se pueden modificar ni eliminar. Las capturas
+Los albaranes ya vinculados no se pueden modificar ni eliminar; su marca de revisión es una operación separada. Las capturas
 vinculadas no se pueden editar ni eliminar hasta desvincularlas.
 
 ## 3. Registrar una recepción
@@ -158,8 +160,8 @@ archivo original no se conserva como adjunto de la captura de gestoría.
 ### Entrada manual
 
 1. Pulsar **Entrada manual**.
-2. Introducir como mínimo fecha y total.
-3. Completar proveedor, NIF, número, concepto, forma de pago e impuestos.
+2. Introducir una fecha válida y las bases/cuotas e IRPF que correspondan.
+3. Completar proveedor, NIF, número, concepto y forma de pago. El total se recalcula a partir del desglose fiscal, no se guarda como importe independiente.
 4. Seleccionar el tipo de documento.
 5. Revisar los totales calculados y guardar.
 
@@ -177,7 +179,9 @@ En la fila de la captura, abrir la acción de conciliación o vinculación. Se
 mostrarán proveedor, candidatos, coincidencias de NIF/nombre, albaranes libres,
 puntuaciones, importes, transporte y alertas.
 
-Las sugerencias solo ayudan a revisar. No modifican datos hasta confirmar.
+Las sugerencias no crean vínculos automáticamente. Al consultarlas, el servidor
+puede guardar el proveedor sugerido y el estado de conciliación; volver sin
+confirmar no revierte esos cambios auxiliares.
 
 ### Confirmar la vinculación
 
@@ -194,9 +198,12 @@ Si falta el NIF o no coincide con el proveedor, solo se debe continuar con una
 excepción comprobada y un motivo claro. No se debe elegir un proveedor solo
 porque coincida el importe.
 
-La operación crea o completa la factura operativa, agrupa sus líneas, asocia
+La operación crea una **nueva** factura operativa, agrupa sus líneas, asocia
 los albaranes y registra quién y cuándo confirmó. Si hay diferencias, queda en
 **Incidencia** y las alertas permanecen visibles.
+
+Si ya existe la factura con la misma identidad, la operación devuelve conflicto:
+no la completa. Para enlazar una factura existente se usa el proceso de la sección 8.
 
 Si la pantalla tarda, no se debe pulsar varias veces. Volver al listado y
 comprobar primero si el vínculo ya existe.
@@ -212,6 +219,9 @@ comprobar primero si el vínculo ya existe.
 
 Las capturas de gastos o servicios no aparecen en este selector. La factura no
 se conforma automáticamente.
+
+El selector propone por número **o** NIF, pero el servidor exige que coincidan
+**ambos** normalizados. Solo se cargan las primeras 100 capturas.
 
 ## 9. Gastos y servicios sin albarán
 
@@ -276,6 +286,16 @@ motivo; la acción no modifica importes ni pagos y queda registrada en auditorí
 - Los pagos se realizan contra la factura operativa y requieren autorización.
 - Vincular no sustituye el adjunto ni el circuito de conformidad.
 
+La exportación operativa incluye estados Conformada, Parcialmente conformada y
+Anulada. Una captura vinculada a factura en Borrador o Incidencia queda fuera de
+la exportación de capturas y puede quedar fuera de la operativa: revisar antes
+de considerar completo el archivo. El rango de exportación de capturas usa su
+fecha de creación, no la fecha de factura.
+
+Guardar una factura operativa, subir su adjunto y conformarla son peticiones
+separadas. Un error posterior puede dejarla guardada: comprobar el listado antes
+de repetir el alta. Registrar un pago en la aplicación no envía una transferencia bancaria.
+
 ## 13. Posibles duplicados
 
 Puede aparecer un aviso cuando existe otra captura o factura operativa con el
@@ -308,7 +328,7 @@ el proveedor correcto y registrar el motivo solicitado.
 
 ### No se puede editar o eliminar un albarán
 
-Está vinculado a una factura operativa. ADMIN debe desvincularlo con un motivo;
+Está vinculado a una factura operativa. ADMIN o SOCIO debe desvincularlo con un motivo;
 la factura se conserva para auditoría.
 
 ### Hay una alerta de importes
