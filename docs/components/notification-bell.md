@@ -1,5 +1,7 @@
 # NotificationBell y OrderCard
 
+Con el [piloto modular](../modularization/README.md), la disponibilidad de Cupones se comprueba además de las props: sin capacidad no consulta pendientes, ni programa su refresco. Los encargos próximos se mantienen.
+
 Fuente: [`notification-bell.tsx`](../../src/components/notification-bell.tsx). Cliente de AppHeader. Props: `upcomingOrders?:Order[]`, `canManageCoupons=false`, `canSeeCouponNotifications=false`.
 
 Estado: encargos, lista/count de cupones, abierto y loading de ambas cargas. GET upcoming si necesita datos; GET pendientes al refrescar, cada 15 s y al recuperar foco; limpia intervalo/listeners. No se debe generalizar este polling a toda la aplicación.

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { PendingCoupon } from "@/types/order";
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities";
 
 function formatClientName(name: string) {
   const trimmedName = name.trim();
@@ -53,6 +54,8 @@ export default function CouponShareButton({
   const [busy, setBusy] = useState(false);
   const [canConfirm, setCanConfirm] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+  if (!isCouponCapabilityEnabled("coupons.share")) return null;
 
   async function markShared() {
     setBusy(true);

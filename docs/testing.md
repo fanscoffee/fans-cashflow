@@ -1,5 +1,7 @@
 # Pruebas y verificación
 
+**Actualización:** el [piloto modular de Cupones](modularization/verification.md) añade pruebas de contratos, capacidades y extracción. Los resultados siguientes corresponden a la revisión documental inicial, no al total actualizado.
+
 ## Resultado observado
 
 **19-12-2026**, revisión `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`: Vitest completó **1.080 pruebas aprobadas, 0 fallos, 0 pendientes**. Hay **148 archivos** `src/**/*.test.{ts,tsx}`. El reporte JSON contabiliza 303 suites (incluye agrupaciones internas), no 303 archivos.

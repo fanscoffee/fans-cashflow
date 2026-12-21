@@ -1,5 +1,7 @@
 # Arquitectura
 
+**Evolución:** el recorrido legacy descrito aquí sigue siendo la base. El piloto de [producto modular](modularization/README.md) añade `src/core/capabilities`, `src/modules/coupons` y `src/application`; las bibliotecas de cupones son ahora fachadas de compatibilidad. El dominio del piloto no importa ORM/framework, y `/cupones` pasa a composición servidor con comprobación de disponibilidad.
+
 ## Recorrido real
 
 ```mermaid
@@ -22,7 +24,7 @@ Confirmado en [app](../src/app), [componentes](../src/components), [proxy](../sr
 
 - Root layout servidor: metadatos, viewport, fuentes Geist y `lang="es"`.
 - `Providers` es cliente y devuelve `null` antes de montar. Aunque haya un layout servidor, no se debe prometer contenido de aplicación visible antes de hidratar.
-- La mayoría de páginas llevan `"use client"`. La de recepciones del empleado es servidor y compone componentes cliente.
+- La mayoría de páginas llevan `"use client"`. Las de recepciones del empleado y cupones son servidor y componen componentes cliente.
 - Los componentes sin directiva —por ejemplo `SignInCard`, badges y listas de encargos— son importados desde la frontera cliente; **ausencia de directiva no los convierte en ejecución exclusivamente servidor**.
 - `(auth)` añade un layout visual. `(dashboard)` es solo un grupo de rutas: **no tiene `layout.tsx`**. Cada pantalla monta su propio `AppHeader`.
 - `/encargos/page.tsx` importa dinámicamente `orders-client.tsx` con `ssr: false`, desde un módulo cliente.

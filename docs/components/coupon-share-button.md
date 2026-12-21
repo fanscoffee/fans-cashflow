@@ -1,5 +1,7 @@
 # CouponShareButton
 
+El [piloto modular](../modularization/README.md) oculta estas acciones si falta `coupons.share`; el endpoint vuelve a comprobar acceso y permiso en servidor.
+
 Fuente: [`coupons/coupon-share-button.tsx`](../../src/components/coupons/coupon-share-button.tsx). Cliente en avisos/pendientes.
 
 Props `coupon:PendingCoupon`, `onShared:()=>void`. Estado busy/canConfirm/feedback. Genera mensaje/descuento y enlace WhatsApp; no carga por efecto.

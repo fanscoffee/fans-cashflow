@@ -6,6 +6,7 @@ import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
 import { isOrderDeliveryLocation } from "@/types/order"
 import { scheduleCouponForOrder } from "@/lib/coupon-automation"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 const updateOrderSchema = z.object({
   clientName: z.string().trim().min(1).max(160).optional(),
@@ -21,7 +22,7 @@ const dataFields = ["clientName", "clientPhone", "deliveryDate", "deliveryLocati
 
 export const PATCH = withAuth(async (req, session, context) => {
   const role = session.user.role
-  const canManageCoupons = hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])
+  const canManageCoupons = isCouponCapabilityEnabled() && hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])
 
   const { orderId } = await context.params
 
@@ -39,7 +40,7 @@ export const PATCH = withAuth(async (req, session, context) => {
       return NextResponse.json({ error: "Encargo no encontrado" }, { status: 404 })
     }
 
-    const shouldScheduleCoupon = data.isDelivered === true && existing.isDelivered === false
+    const shouldScheduleCoupon = data.isDelivered === true && existing.isDelivered === false && isCouponCapabilityEnabled("coupons.issue")
     const transitionDate = new Date()
     const updateData = {
       ...(data.clientName !== undefined && { clientName: data.clientName }),
@@ -120,6 +121,14 @@ export const DELETE = withAuth(async (req, session, context) => {
   const existing = await prisma.order.findUnique({ where: { id: orderId } })
   if (!existing) {
     return NextResponse.json({ error: "Encargo no encontrado" }, { status: 404 })
+  }
+
+  // Retain data while the optional module is disabled, despite the legacy FK cascade.
+  if (!isCouponCapabilityEnabled() && await prisma.coupon.count({ where: { orderId } }) > 0) {
+    return NextResponse.json(
+      { error: "No se puede eliminar un encargo con un cupón conservado mientras el módulo está desactivado" },
+      { status: 409 },
+    )
   }
 
   await prisma.order.delete({ where: { id: orderId } })
