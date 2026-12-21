@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
+export { COUPON_VALIDITY_DAYS, expireCouponAt, normalizeCouponCode } from "@/modules/coupons"
 
-export const COUPON_VALIDITY_DAYS = 15
 const COUPON_CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 function readPositiveInteger(value: string | undefined, fallback: number) {
@@ -10,14 +10,6 @@ function readPositiveInteger(value: string | undefined, fallback: number) {
 
 export function getCouponDiscountPercentage() {
   return Math.min(readPositiveInteger(process.env.COUPON_DISCOUNT_PERCENTAGE, 10), 100)
-}
-
-export function expireCouponAt(sentAt: Date) {
-  return new Date(sentAt.getTime() + COUPON_VALIDITY_DAYS * 24 * 60 * 60 * 1000)
-}
-
-export function normalizeCouponCode(code: string) {
-  return code.trim().toUpperCase().replace(/\s+/g, "")
 }
 
 export function generateCouponCode() {

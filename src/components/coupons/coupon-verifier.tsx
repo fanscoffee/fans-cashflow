@@ -1,5 +1,6 @@
 "use client"
 
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 import { useState } from "react"
 
 interface CouponResult {
@@ -85,7 +86,7 @@ export default function CouponVerifier() {
     }
   }
 
-  const canRedeem = result?.valid && result.status === "VALID"
+  const canRedeem = isCouponCapabilityEnabled("coupons.redeem") && result?.valid && result.status === "VALID"
 
   return (
     <section className="ui-panel">

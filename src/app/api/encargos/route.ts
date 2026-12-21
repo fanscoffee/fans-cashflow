@@ -5,6 +5,7 @@ import { withAuth } from "@/lib/with-auth"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
 import { isOrderDeliveryLocation } from "@/types/order"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 const orderSchema = z.object({
   clientName: z.string().trim().min(1, "El nombre del cliente es obligatorio").max(160),
@@ -41,7 +42,7 @@ export const GET = withAuth(async (req, session) => {
 
   const include = {
     createdBy: { select: { name: true, email: true } },
-    ...(isAdminOrPartner && {
+    ...(isAdminOrPartner && isCouponCapabilityEnabled() && {
       coupon: {
         select: {
           code: true,

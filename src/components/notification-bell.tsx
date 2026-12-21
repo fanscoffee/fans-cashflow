@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import type { Order, PendingCoupon } from "@/types/order"
 import CouponShareButton from "@/components/coupons/coupon-share-button"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 const PENDING_COUPON_REFRESH_INTERVAL = 15_000
 
@@ -14,9 +15,12 @@ interface NotificationBellProps {
 
 export default function NotificationBell({
   upcomingOrders,
-  canManageCoupons = false,
-  canSeeCouponNotifications = false,
+  canManageCoupons: requestedManagement = false,
+  canSeeCouponNotifications: requestedNotifications = false,
 }: NotificationBellProps) {
+  const enabled = isCouponCapabilityEnabled()
+  const canManageCoupons = enabled && requestedManagement
+  const canSeeCouponNotifications = enabled && requestedNotifications
   const [orders, setOrders] = useState<Order[]>([])
   const [pendingCoupons, setPendingCoupons] = useState<PendingCoupon[]>([])
   const [pendingCouponCount, setPendingCouponCount] = useState(0)

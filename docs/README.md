@@ -28,6 +28,7 @@ Contexto técnico en español para mantener y ampliar el proyecto. **Fuente de v
 | [Flujos](flows/README.md) | Procesos transversales con handlers, datos y efectos |
 | [API](api/README.md) | Las 94 rutas HTTP, incluidas las dinámicas, agrupadas por dominio |
 | [Manual operativo conservado y corregido](manual-usuario-recepciones-facturas.md) | Recepciones, facturas, capturas y vinculación para usuarios |
+| [Producto modular](modularization/README.md) | Diagnóstico, catálogo, capacidades por cliente, migración y piloto extraíble de cupones |
 
 ## Cómo encontrar un comportamiento
 

@@ -2,6 +2,8 @@
 
 7 archivos. [Flujo](../flows/orders-coupons.md) · [convenciones](README.md).
 
+Las cuatro rutas de cupones conservan contratos y permisos; ahora comprueban también la [capacidad del cliente](../modularization/commercial-capabilities.md) después de autenticar. Sin ella responden 403 antes de consultar/persistir. Encargos no incluye códigos ni emite cupones sin disponibilidad; el borrado que afectaría cupones retenidos se bloquea.
+
 | URL | Métodos / acceso | Contrato y efecto | Fuente |
 |---|---|---|---|
 | `/api/encargos` | GET, POST S | GET periodo opcional; POST cliente/teléfono/fecha/comentario/destino, valida y crea; no importe | [route](../../src/app/api/encargos/route.ts) |

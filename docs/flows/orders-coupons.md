@@ -1,5 +1,7 @@
 # Encargos, entrega y cupón
 
+**Composición modular:** estas reglas se conservan con la concesión predeterminada. El [piloto](../modularization/README.md) encapsula el ciclo en `src/modules/coupons`; una baja bloquea APIs, emisión y lecturas laterales, mantiene datos y permite entregar encargos sin incentivo. [Política de baja y reactivación](../modularization/commercial-capabilities.md).
+
 ## CRUD y estados
 
 `/encargos` → useOrders → GET por periodo, useOrderFilters búsqueda/estado/orden local. Alta OrderForm RHF/Zod → POST con cliente/teléfono/entrega/destino/comentario; cualquier sesión. Editar contenido/borrar solo G; borrar confirma y cascade de cupón.
