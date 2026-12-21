@@ -46,6 +46,7 @@ function getNavigation(role?: string): HeaderNavigation {
       links: [
         { href: "/socio/inventario", label: "Inventario" },
         { href: "/socio/facturas", label: "Facturas" },
+        { href: "/socio/gastos", label: "Gastos corrientes" },
         { href: "/gestoria", label: "Gestoría" },
         { href: "/gestoria/tickets", label: "Tickets de turnos" },
         { href: "/socio/pagos", label: "Pagos" },
@@ -64,9 +65,11 @@ function getNavigation(role?: string): HeaderNavigation {
           ? { ...link, href: "/admin/inventario" }
           : link.href === "/socio/facturas"
             ? { ...link, href: "/admin/facturas" }
-            : link.href === "/socio/pagos"
-              ? { ...link, href: "/admin/pagos" }
-              : link),
+            : link.href === "/socio/gastos"
+              ? { ...link, href: "/admin/gastos" }
+              : link.href === "/socio/pagos"
+                ? { ...link, href: "/admin/pagos" }
+                : link),
       })),
       utility: [{ href: "/admin", label: "Admin" }],
     }

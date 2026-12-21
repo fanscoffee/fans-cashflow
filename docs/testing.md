@@ -1,10 +1,36 @@
 # Pruebas y verificación
 
-**Actualización:** el [piloto modular de Cupones](modularization/verification.md) añade pruebas de contratos, capacidades y extracción. Los resultados siguientes corresponden a la revisión documental inicial, no al total actualizado.
+Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
-## Resultado observado
+## Última ejecución de aplicación registrada
 
-**19-12-2026**, revisión `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`: Vitest completó **1.080 pruebas aprobadas, 0 fallos, 0 pendientes**. Hay **148 archivos** `src/**/*.test.{ts,tsx}`. El reporte JSON contabiliza 303 suites (incluye agrupaciones internas), no 303 archivos.
+**21-12-2026**, tras la corrección de conciliación y la separación de Gastos corrientes: **1.145 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**. También pasaron:
+
+```sh
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+git diff --check
+```
+
+La suite se ejecutó con:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/expenses_screen_test_disabled DIRECT_URL=postgresql://localhost:1/expenses_screen_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/expenses-screen-vitest.json
+```
+
+El informe es temporal y local; no es un archivo requerido para usar el repositorio. Al repetir, elegir un destino local aprobado y mantener servicios aislados. No se ejecutó build ni navegador/E2E ni se inspeccionaron datos reales o despliegue. Esta ampliación documental no vuelve a ejecutar las pruebas de aplicación.
+
+Regresiones recientes:
+
+- Composición/carga/loading de Gastos para admin/socio, Facturas sin consultas de gastos, menú móvil/escritorio y acceso por proxy.
+- Sugerencias por proveedor explícito/nombre único, nombre ambiguo, proveedor guardado/no existente y ausencia de escrituras en consulta explícita.
+- Cambio/actualización/reintento de proveedor y descarte de respuestas antiguas del panel; validación fiscal conservada al vincular.
+
+Archivos concretos en la [guía para LLM](LLM_GUIDE.md#verificar-y-entregar-sin-perder-contexto).
+
+## Resultado histórico de la revisión documental inicial
+
+**19-12-2026**, revisión `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`: Vitest completó **1.080 pruebas aprobadas, 0 fallos, 0 pendientes**. Había **148 archivos** `src/**/*.test.{ts,tsx}`. El reporte JSON contabiliza 303 suites (incluye agrupaciones internas), no 303 archivos.
 
 Se revisó el aislamiento de tests y se ejecutó:
 
@@ -40,11 +66,11 @@ Para localizar pruebas concretas: buscar el nombre de módulo en `src/**/__tests
 | Exportación | [accounting-export](../src/lib/__tests__/accounting-export.test.ts), [csv](../src/lib/__tests__/csv.test.ts) |
 | Cupones/acceso | [coupons](../src/lib/__tests__/coupons.test.ts), [coupon-validation](../src/lib/__tests__/coupon-validation.test.ts), [auth-passkey](../src/lib/__tests__/auth-passkey.test.ts) |
 
-Son accesos representativos, no una afirmación de cobertura integral por archivo. El inventario de 148 incluye también handlers, hooks e infraestructura.
+Son accesos representativos, no una afirmación de cobertura integral por archivo. El inventario inicial de 148 incluía también handlers, hooks e infraestructura; el último total registrado es 154.
 
-## No verificado en esta revisión
+## Límites de verificación
 
-- Build, lint, typecheck independiente, servidor Next o despliegue.
+- Build, servidor Next o despliegue. Lint y typecheck no se ejecutaron en la revisión inicial, pero sí en la última verificación indicada arriba.
 - E2E de navegador, móviles, lectura de cámara o hardware WebAuthn.
 - OCR con documentos reales ni exactitud fiscal de cada proveedor.
 - Rendimiento, concurrencia real PostgreSQL, estado/aplicación de migraciones.
@@ -59,5 +85,7 @@ Son accesos representativos, no una afirmación de cobertura integral por archiv
 5. Recepción/conteo no actualizan libro accidentalmente; OCR no fuerza datos no revisados.
 6. Vinculación simultánea/idempotente, número+NIF, desvinculación conserva factura; exportación sin duplicar captura vinculada.
 7. Canje simultáneo único y compartir repetido no prolonga vigencia.
+8. Facturas no vuelve a montar/consultar gastos; ambas rutas dedicadas conservan el formulario, el menú y los permisos.
+9. El proveedor visible en conciliación coincide con la lista consultada; refresco conserva proveedor y fallo/respuesta obsoleta no recupera albaranes anteriores.
 
 Volver: [índice](README.md) · [desarrollo](development.md).

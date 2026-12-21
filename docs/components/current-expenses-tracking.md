@@ -1,6 +1,6 @@
 # CurrentExpensesTracking
 
-Fuente: [`inventory/current-expenses-tracking.tsx`](../../src/components/inventory/current-expenses-tracking.tsx). Cliente en páginas facturas; prop `canAccess:boolean`.
+Fuente: [`inventory/current-expenses-tracking.tsx`](../../src/components/inventory/current-expenses-tracking.tsx). Cliente en las páginas dedicadas [admin/gastos](../pages/admin-expenses.md) y [socio/gastos](../pages/partner-expenses.md); prop `canAccess:boolean`. Ya no se monta dentro de Facturas.
 
 Estado página/resultado, mes/búsqueda/debounced, revisión, formulario/entidad extra, loading/deleting y mensajes de lista/mutación. Carga GET pagos/gastos con AbortController; sin acceso no debe cargar listado.
 

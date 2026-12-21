@@ -32,6 +32,14 @@ Confirmado en [app](../src/app), [componentes](../src/components), [proxy](../sr
 
 Estas interpretaciones se contrastaron con las guías locales Next 16.3.4: `01-app/01-getting-started/{03-layouts-and-pages,05-server-and-client-components}.md` y `01-app/03-api-reference/03-file-conventions/{route,proxy}.md` bajo `node_modules/next/dist/docs/`.
 
+## Fronteras de navegación financiera
+
+[Facturas admin](pages/admin-invoices.md) y [socio](pages/partner-invoices.md) montan únicamente `InvoicesPanel`. [Gastos admin](pages/admin-expenses.md) y [socio](pages/partner-expenses.md) montan `CurrentExpensesTracking` con el mismo `canAccess` ADMIN/PARTNER usado antes de separarlo. [AppHeader](components/app-header.md) enlaza las nuevas rutas desde Gestión, adaptando `/socio/gastos` a `/admin/gastos` para ADMIN.
+
+El seguimiento continúa consumiendo `/api/pagos/gastos` y el formulario compartido; no hay endpoint `/api/gastos` ni almacenamiento nuevo por mover la UI. `PaymentsPanel` conserva autorización/rechazo y ejecución. El gasto desde turno mantiene su ruta original. Véase el [mapa financiero](PROJECT_CONTEXT.md#mapa-financiero-actual).
+
+Esta separación no extrae un dominio ni añade una licencia independiente: los servicios siguen en `src/lib/payments.ts`. Solo Cupones tiene el perímetro modular implementado; no inferir módulos comercialmente desactivables a partir de carpetas o menús.
+
 ## Seguridad de acceso
 
 [proxy.ts](../src/proxy.ts) envuelve `auth`: redirige sesión en `/` o `/login` al destino de rol; exige sesión para dashboards, gestoría, encargos y cupones. ADMIN/PARTNER pueden atravesar cualquier prefijo dashboard; BAKERY se redirige de dashboards a encargos; EMPLOYEE solo al prefijo `/empleado`. Por tanto, `/admin` puede cargar para PARTNER pero sus endpoints devuelven no autorizado.

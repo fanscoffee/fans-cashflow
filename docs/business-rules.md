@@ -91,7 +91,8 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 - Captura contable admite proveedor/número opcionales; fecha real YYYY-MM-DD. Bases exenta/21/10/4/2 y otros tipos (0.01–100, 2 decimales). `totalBase`, `totalVat`, `invoiceTotal` se recalculan en servidor.
 - Total captura = suma bases + suma cuotas − IRPF. En manual se calcula cuota; OCR puede preservar cuota leída. Original de captura no se guarda; sí texto OCR.
 - Duplicado de captura es alerta por NIF/número, no restricción única.
-- Sugerencias nunca crean un vínculo; **pueden actualizar** `supplierId`/estado SUGGESTED o NOT_APPLICABLE.
+- Sugerencias nunca crean un vínculo; sin proveedor explícito **pueden actualizar** `supplierId`/estado SUGGESTED o NOT_APPLICABLE. Consultar con `supplierId` (alias `proveedorId`) no persiste elección/estado.
+- Para revisar albaranes se resuelve proveedor explícito → NIF → guardado → nombre exacto normalizado único; el nombre no acredita identidad fiscal. Se consultan hasta 100 albaranes libres, salvo captura EXPENSE o ya vinculada. [Contrato](api/accounting.md).
 - Vincular albaranes crea factura operativa nueva, no completa una existente; si ya existe combinación proveedor/serie/número, conflicto. Sumar productos de catálogo agrupa cantidades/base; genéricos permanecen como líneas; transporte opcional genera cargo sin cuota.
 - Identidad de proveedor por NIF; falta/discrepancia exige motivo. Estado final DRAFT/ISSUE, nunca conformado/pagado por vincular.
 - Vínculo a factura ya existente exige **número y NIF** coincidentes en servidor; el selector UI presenta coincidencia por cualquiera.
@@ -100,6 +101,8 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 ## Gastos, pagos y control posterior
 
 [payments.ts](../src/lib/payments.ts), [current-expenses.ts](../src/lib/current-expenses.ts), [API pagos](api/payments.md).
+
+El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Es una separación de pantallas: alta de turno se mantiene en empleado; autorización/rechazo y registro de pagos siguen en Pagos. No cambia cálculos, estados ni permisos.
 
 - Gasto nuevo → PENDING_AUTHORIZATION. En turno se fuerza COFFEE_SHOP + NO_RECEIPT, incluso si cliente enviara otra intención; sin turno exige REQUEST y concepto con más de una palabra.
 - Categoría, acreedor y origen se validan; proveedores de mercancía no admiten gastos ni anticipos de este circuito. Compra menor `MEN` puede crear acreedor genérico; `OTR` fuera de turno exige autorización de dirección al reclasificar/crear.

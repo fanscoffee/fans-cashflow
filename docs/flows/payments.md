@@ -4,6 +4,8 @@ Fuente de reglas: [payments.ts](../../src/lib/payments.ts); contratos HTTP [API 
 
 ## Solicitar y modificar gasto
 
+Pantallas de seguimiento: **Gestión → Gastos corrientes**, `/admin/gastos` o `/socio/gastos`. Facturas se dedica a documentos operativos; Pagos mantiene autorización/rechazo y ejecución. El cambio de ubicación no modifica datos, permisos ni endpoints.
+
 - Turno → CurrentExpenseForm → POST turno/gastos, fuerza cafetería/sin justificante, no exige asignación REQUEST genérica para ese camino.
 - Extra desde seguimiento → POST pagos/gastos, REQUEST, periodo abierto, categoría/justificante/acreedor/concepto válido.
 - Alta guarda PENDING_AUTHORIZATION, solicitante y auditoría; turno recalcula fondo.
