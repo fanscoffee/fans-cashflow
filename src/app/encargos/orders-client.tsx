@@ -11,6 +11,7 @@ import OrderList from "@/components/orders/order-list"
 import OrderFilters from "@/components/orders/order-filters"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Todos" },
@@ -242,7 +243,7 @@ export default function OrdersPage() {
               sortField={upcomingFilters.sortField}
                sortDirection={upcomingFilters.sortDirection}
                onSort={upcomingFilters.handleSort}
-               showCouponBadge={showFilters}
+                showCouponBadge={showFilters && isCouponCapabilityEnabled()}
             />
           )}
         </section>
@@ -291,7 +292,7 @@ export default function OrdersPage() {
                     sortField={pastFilters.sortField}
                     sortDirection={pastFilters.sortDirection}
                     onSort={pastFilters.handleSort}
-                    showCouponBadge={showFilters}
+                     showCouponBadge={showFilters && isCouponCapabilityEnabled()}
                   />
                 )}
               </div>

@@ -319,6 +319,12 @@ Consulta el [glosario](docs/glossary.md), las [reglas de negocio](docs/business-
 
 ## Tecnologías y estructura
 
+### Evolución hacia producto modular
+
+La [iniciativa de modularización](docs/modularization/README.md) define módulos de negocio, dependencias y derechos contratados separados de los permisos y del cobro. El piloto de **cupones** dispone de API pública y un [consumidor independiente](fixtures/coupons-consumer/README.md).
+
+La configuración predeterminada conserva todas las funciones. Por ahora solo cupones admite desactivación completa; los demás módulos siguen en migración. Esto **no añade multitenancy ni integra un proveedor de cobros**. Consulta el [diseño comercial](docs/modularization/commercial-capabilities.md) y las [verificaciones](docs/modularization/verification.md).
+
 | Área | Tecnología |
 |---|---|
 | Aplicación | Next.js 16.3.4, React 19.2.4 y TypeScript |

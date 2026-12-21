@@ -1,5 +1,7 @@
 # Mantenimiento, evidencia y límites
 
+**Trabajo posterior:** la [iniciativa de producto modular](modularization/README.md) modifica código del piloto Cupones y añade pruebas/configuración. Esta página conserva la evidencia de la revisión documental inicial; sus recuentos de archivos y resultados de pruebas no sustituyen el [informe de verificación del piloto](modularization/verification.md).
+
 ## Identificación de la revisión
 
 - **Fecha:** 19-12-2026.

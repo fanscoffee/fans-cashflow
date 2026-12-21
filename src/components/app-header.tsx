@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation"
 import NotificationBell from "@/components/notification-bell"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole, normalizeRole } from "@/lib/roles"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 interface HeaderLink {
   href: string
@@ -117,9 +118,18 @@ export default function AppHeader({
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const desktopNavRef = useRef<HTMLDivElement>(null)
 
-  const navigation: HeaderNavigation = links && links.length > 0
+  const unfilteredNavigation: HeaderNavigation = links && links.length > 0
     ? { primary: links, groups: [], utility: [] }
     : getNavigation(session?.user?.role)
+  const couponsEnabled = isCouponCapabilityEnabled()
+  const visibleLink = (link: HeaderLink) => couponsEnabled || !/^\/cupones(?:\/|$)/.test(link.href)
+  const navigation: HeaderNavigation = {
+    primary: unfilteredNavigation.primary.filter(visibleLink),
+    groups: unfilteredNavigation.groups
+      .map((group) => ({ ...group, links: group.links.filter(visibleLink) }))
+      .filter((group) => group.links.length > 0),
+    utility: unfilteredNavigation.utility.filter(visibleLink),
+  }
 
   function isActive(href: string) {
     if (href === "/socio" || href === "/empleado" || href === "/admin" || href === "/gestoria") return pathname === href
@@ -342,8 +352,8 @@ export default function AppHeader({
       )}
 
       <NotificationBell
-        canManageCoupons={hasAnyRole(session?.user?.role, [UserRole.ADMIN, UserRole.PARTNER])}
-        canSeeCouponNotifications={Boolean(session?.user)}
+        canManageCoupons={couponsEnabled && hasAnyRole(session?.user?.role, [UserRole.ADMIN, UserRole.PARTNER])}
+        canSeeCouponNotifications={couponsEnabled && Boolean(session?.user)}
       />
     </header>
   )

@@ -2,10 +2,13 @@ import { NextResponse } from "next/server"
 import { z } from "zod"
 import { withAuth } from "@/lib/with-auth"
 import { redeemCoupon } from "@/lib/coupon-validation"
+import { couponErrorResponse, couponUnavailableResponse } from "@/application/coupon-http"
 
 const couponSchema = z.object({ code: z.string().trim().min(1, "Introduce un código") })
 
 export const POST = withAuth(async (req, session) => {
+  const unavailable = couponUnavailableResponse("coupons.redeem")
+  if (unavailable) return unavailable
   try {
     const { code } = couponSchema.parse(await req.json())
     const result = await redeemCoupon(code, session.user.id)
@@ -18,6 +21,6 @@ export const POST = withAuth(async (req, session) => {
         { status: 400 }
       )
     }
-    return NextResponse.json({ error: "No se pudo canjear el código" }, { status: 500 })
+    return couponErrorResponse(error, "No se pudo canjear el código")
   }
 })

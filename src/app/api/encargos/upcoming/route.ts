@@ -3,9 +3,10 @@ import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
+import { isCouponCapabilityEnabled } from "@/application/customer-capabilities"
 
 export const GET = withAuth(async (_req, session) => {
-  const canManageCoupons = hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])
+  const canManageCoupons = isCouponCapabilityEnabled() && hasAnyRole(session.user.role, [UserRole.ADMIN, UserRole.PARTNER])
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const tomorrow = new Date(today)

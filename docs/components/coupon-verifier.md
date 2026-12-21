@@ -1,5 +1,7 @@
 # CouponVerifier
 
+El [piloto modular](../modularization/README.md) condiciona la acción de canje a `coupons.redeem`; la página servidor exige acceso al módulo y las APIs comprueban sus capacidades independientemente.
+
 Fuente: [`coupons/coupon-verifier.tsx`](../../src/components/coupons/coupon-verifier.tsx). Cliente sin props en `/cupones`.
 
 Estado código/result/checking/redeeming. Submit consulta POST validar; muestra válido/pendiente/caducado/usado/no encontrado y descuento/fecha cuando procede. Acción canjear separada hace POST canjear y actualiza resultado.

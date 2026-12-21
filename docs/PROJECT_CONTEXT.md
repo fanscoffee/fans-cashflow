@@ -1,5 +1,7 @@
 # Contexto inicial para un LLM
 
+**Migración en curso:** consultar [producto modular](modularization/README.md). Cupones utiliza API pública en `src/modules/coupons` y adaptador/composición en `src/application`; `lib/coupon-*` conserva fachadas. Las cifras siguientes describen la base funcional, no un inventario de los nuevos archivos de infraestructura.
+
 ## Producto y alcance confirmado
 
 Fans CashFlow es una aplicación interna de caja y gestión operativa para un negocio de cafetería y obrador. Gestiona turnos, ingresos declarados por efectivo/Caixa/Santander, fondo, gastos, encargos y cupones; además catálogo de productos/proveedores, recepciones, conteos físicos, recetas, producción/mermas, facturas operativas, capturas contables y pagos documentados.
