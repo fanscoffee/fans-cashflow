@@ -183,6 +183,12 @@ Las sugerencias no crean vínculos automáticamente. Al consultarlas, el servido
 puede guardar el proveedor sugerido y el estado de conciliación; volver sin
 confirmar no revierte esos cambios auxiliares.
 
+Si el NIF falta o no coincide, una coincidencia exacta y única del nombre puede
+mostrar albaranes para revisión, pero no sustituye la comprobación fiscal.
+También se puede seleccionar otro proveedor del catálogo: la lista de albaranes
+se recarga y se limpia la selección anterior. Actualizar sugerencias mantiene
+el proveedor elegido; esta consulta manual no guarda una asociación.
+
 ### Confirmar la vinculación
 
 1. Comprobar que el proveedor coincide con la factura.
@@ -236,7 +242,7 @@ albaranes. No hay que crear una factura de mercancía solo para forzar un víncu
 
 Para registrar un gasto que no pertenece a un turno y no tiene factura:
 
-1. Entrar en **Facturas** (`/socio/facturas` o `/admin/facturas`).
+1. Entrar en **Gestión → Gastos corrientes** (`/socio/gastos` o `/admin/gastos`).
 2. En **Seguimiento de gastos corrientes**, pulsar **+ Gasto extra**.
 3. Seleccionar entidad, fecha, categoría y el justificante **Sin factura /
    justificante** si no existe ningún documento.

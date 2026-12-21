@@ -29,7 +29,7 @@ Esta guía explica **qué permite hacer la aplicación, dónde encontrar cada fu
 | Registrar mercancía, facturas o capturas contables | [Manual de recepciones y facturas](docs/manual-usuario-recepciones-facturas.md) |
 | Entender un proceso de principio a fin | [Flujos de trabajo](docs/flows/README.md) |
 | Instalar o mantener el proyecto | [Desarrollo](docs/development.md) y [configuración](docs/configuration.md) |
-| Preparar un cambio de código o dar contexto a un LLM | [Contexto del proyecto](docs/PROJECT_CONTEXT.md) y [arquitectura](docs/architecture.md) |
+| Preparar un cambio de código o dar contexto a un LLM | [Contexto del proyecto](docs/PROJECT_CONTEXT.md), [guía para LLM](docs/LLM_GUIDE.md) y [arquitectura](docs/architecture.md) |
 | Consultar reglas, permisos o limitaciones | [Reglas de negocio](docs/business-rules.md) y [hallazgos de mantenimiento](docs/maintenance.md) |
 
 ## Perfiles y permisos
@@ -169,6 +169,7 @@ La API también dispone de acciones de activación, desactivación e inicializac
 
 **Gastos corrientes:**
 
+- Pantalla propia en **Gestión → Gastos corrientes**, separada de Facturas.
 - Registro desde el turno abierto o como gasto extra sin turno.
 - Clasificación por entidad, categoría, acreedor y tipo de justificante según el caso.
 - Seguimiento con filtros, búsqueda y paginación.
@@ -283,7 +284,8 @@ Para instrucciones concretas y errores posibles, consulta los [11 flujos documen
 | `/login` | Acceso con contraseña o passkey | [Acceso](docs/pages/login.md) |
 | `/admin` | Administración de usuarios | [Usuarios](docs/pages/admin.md) |
 | `/admin/inventario` | Gestión de inventario desde administración | [Inventario](docs/pages/admin-inventory.md) |
-| `/admin/facturas` | Facturas operativas y gastos corrientes | [Facturas](docs/pages/admin-invoices.md) |
+| `/admin/facturas` | Facturas operativas | [Facturas](docs/pages/admin-invoices.md) |
+| `/admin/gastos` | Seguimiento y registro de gastos corrientes | [Gastos](docs/pages/admin-expenses.md) |
 | `/admin/pagos` | Gestión de pagos | [Pagos](docs/pages/admin-payments.md) |
 | `/empleado` | Apertura, trabajo y cierre del turno | [Turnos](docs/pages/employee.md) |
 | `/empleado/recepciones` | Registro de entregas | [Recepciones](docs/pages/employee-receipts.md) |
@@ -292,7 +294,8 @@ Para instrucciones concretas y errores posibles, consulta los [11 flujos documen
 | `/socio/historial-turnos` | Consulta del historial | [Historial](docs/pages/shift-history.md) |
 | `/socio/efectivo` | Clasificación del efectivo | [Efectivo](docs/pages/cash.md) |
 | `/socio/inventario` | Productos, proveedores y operaciones de inventario | [Inventario](docs/pages/partner-inventory.md) |
-| `/socio/facturas` | Facturas operativas y gastos corrientes | [Facturas](docs/pages/partner-invoices.md) |
+| `/socio/facturas` | Facturas operativas | [Facturas](docs/pages/partner-invoices.md) |
+| `/socio/gastos` | Seguimiento y registro de gastos corrientes | [Gastos](docs/pages/partner-expenses.md) |
 | `/socio/pagos` | Gestión de pagos | [Pagos](docs/pages/partner-payments.md) |
 | `/gestoria` | Capturas y vinculación documental | [Gestoría](docs/pages/accounting.md) |
 | `/gestoria/tickets` | Tickets de cierre y CSV | [Tickets](docs/pages/tickets.md) |
@@ -349,7 +352,7 @@ public/           Recursos estáticos y archivos necesarios para OCR
 docs/             Guías funcionales y técnicas
 ```
 
-Inventario de la revisión documentada: **19 páginas, 70 componentes fuera de páginas y layouts, 11 flujos, 94 archivos de rutas API y 58 modelos de datos**.
+Inventario funcional actualizado: **21 páginas, 70 componentes fuera de páginas y layouts, 11 flujos, 94 archivos de rutas API y 58 modelos de datos**.
 
 [Arquitectura](docs/architecture.md) · [Componentes](docs/components/README.md) · [Modelo de datos](docs/data-model.md) · [Integraciones](docs/integrations.md).
 
@@ -419,7 +422,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La revisión del **19 de diciembre de 2026** registró **1.080 pruebas aprobadas en 148 archivos**, con los servicios reales aislados. Es un resultado de esa revisión, no una garantía de cobertura total ni del estado de producción.
+La última ejecución de aplicación registrada, del **21 de diciembre de 2026**, pasó **1.145 pruebas en 154 archivos**, TypeScript y ESLint, con servicios reales aislados. Incluye la conciliación y la separación de Gastos corrientes. Es evidencia fechada, no una garantía de cobertura total ni de build, navegador o producción; el [histórico](docs/testing.md) conserva los resultados anteriores.
 
 Para desarrollar:
 
@@ -458,6 +461,7 @@ No ejecutes datos de demostración ni reparaciones históricas como parte del de
 |---|---|
 | [Índice completo](docs/README.md) | Punto de entrada a toda la documentación |
 | [Contexto del proyecto](docs/PROJECT_CONTEXT.md) | Resumen técnico para nuevas personas o LLM |
+| [Guía para LLM](docs/LLM_GUIDE.md) | Decisiones, mapa de archivos/pruebas y continuidad segura |
 | [Arquitectura](docs/architecture.md) | Organización, responsabilidades y recorrido de datos |
 | [Reglas de negocio](docs/business-rules.md) | Permisos, cálculos, estados y validaciones |
 | [Modelo de datos](docs/data-model.md) | Modelos, relaciones, precisiones y restricciones |
@@ -467,7 +471,7 @@ No ejecutes datos de demostración ni reparaciones históricas como parte del de
 | [Pruebas](docs/testing.md) | Herramientas, resultados y aspectos no verificados |
 | [Glosario](docs/glossary.md) | Vocabulario funcional y técnico |
 | [Mantenimiento](docs/maintenance.md) | Revisión de referencia, hallazgos y actualización |
-| [Pantallas](docs/pages/README.md) | Ficha de cada una de las 19 páginas |
+| [Pantallas](docs/pages/README.md) | Ficha de cada una de las 21 páginas |
 | [Componentes](docs/components/README.md) | Responsabilidades, propiedades e interacciones |
 | [Flujos](docs/flows/README.md) | Procesos completos hasta sus efectos y persistencia |
 | [API](docs/api/README.md) | Operaciones HTTP, permisos y contratos |

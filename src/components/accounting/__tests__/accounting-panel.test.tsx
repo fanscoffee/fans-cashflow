@@ -286,7 +286,11 @@ describe("AccountingPanel invoice operations", () => {
     vi.stubGlobal("fetch", fetchInvoices)
     render(<AccountingPanel />)
     expect(await screen.findByRole("alert")).toHaveTextContent("Factura no disponible")
-    expect(fetchInvoices).toHaveBeenCalledWith(expectedUrl)
+    if (parameter === "capturaId") {
+      expect(fetchInvoices).toHaveBeenCalledWith(expectedUrl, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    } else {
+      expect(fetchInvoices).toHaveBeenCalledWith(expectedUrl)
+    }
     fireEvent.click(screen.getByRole("button", { name: "Volver" }))
     expect(await screen.findByText("A/42")).toBeInTheDocument()
   })

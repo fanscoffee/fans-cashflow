@@ -7,3 +7,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Contexto del proyecto para agentes
+
+- Antes de proponer cambios, leer [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) y [docs/LLM_GUIDE.md](docs/LLM_GUIDE.md). El [índice documental](docs/README.md) enlaza páginas, componentes, flujos y contratos API.
+- Documentar y explicar en español. Contrastar las afirmaciones con código, migraciones y pruebas; distinguir implementación local, propuesta y verificación en producción.
+- Facturas, Gastos corrientes, Gestoría y Pagos tienen responsabilidades distintas. Gastos vive en `/admin/gastos` y `/socio/gastos`, no dentro de Facturas. Autorización y ejecución siguen en Pagos.
+- La modularización es incremental: solo Cupones admite desactivación comercial completa. No introducir multitenancy ni cobro comercial como parte implícita de otro cambio.
+- Revisar `git status` y conservar trabajo previo. No consultar datos reales ni ejecutar seeds, migraciones o reparaciones por defecto; un GET de sugerencias de Gestoría puede escribir.
+- Al cambiar comportamiento, actualizar las fichas afectadas y su flujo; registrar evidencia y límites en [docs/maintenance.md](docs/maintenance.md). Los recuentos/resultados documentados son instantáneas, no garantías del árbol actual.

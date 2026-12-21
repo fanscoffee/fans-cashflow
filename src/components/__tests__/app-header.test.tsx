@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest"
-import { render, screen, fireEvent } from "@testing-library/react"
+import { render, screen, fireEvent, within } from "@testing-library/react"
 import AppHeader from "../app-header"
 
 vi.mock("next-auth/react", () => ({
@@ -104,5 +104,33 @@ describe("AppHeader", () => {
     const hamburger = screen.getByLabelText("Menú")
     fireEvent.click(hamburger)
     expect(screen.getByText("Cerrar sesión")).toBeInTheDocument()
+  })
+
+  it.each([
+    ["ADMIN", "/admin/gastos"],
+    ["PARTNER", "/socio/gastos"],
+    ["SOCIO", "/socio/gastos"],
+  ])("links %s to expense tracking on desktop and mobile", (role, href) => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { role } }, status: "authenticated", update: vi.fn(),
+    } as any)
+    vi.mocked(usePathname).mockReturnValue(href)
+    render(<AppHeader title="Fans Cashflow" />)
+    fireEvent.click(screen.getByRole("button", { name: "Gestión" }))
+    const desktop = within(screen.getByRole("navigation", { name: "Navegación principal" }))
+    expect(desktop.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("href", href)
+    expect(desktop.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("aria-current", "page")
+    fireEvent.click(screen.getByRole("button", { name: "Menú" }))
+    const mobile = within(screen.getByRole("navigation", { name: "Navegación móvil" }))
+    expect(mobile.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("href", href)
+  })
+
+  it.each(["EMPLOYEE", "EMPLEADO", "BAKERY", "OBRADOR"])("does not offer expense management to %s", (role) => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { role } }, status: "authenticated", update: vi.fn(),
+    } as any)
+    render(<AppHeader title="Fans Cashflow" />)
+    fireEvent.click(screen.getByRole("button", { name: "Menú" }))
+    expect(screen.queryByRole("link", { name: "Gastos corrientes" })).not.toBeInTheDocument()
   })
 })

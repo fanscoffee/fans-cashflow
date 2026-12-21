@@ -2,11 +2,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react"
 import { useSession } from "next-auth/react"
 import { afterEach, expect, it, vi } from "vitest"
 import AdminInvoices from "../admin/facturas/page"
+import AdminExpenses from "../admin/gastos/page"
 import AdminInventory from "../admin/inventario/page"
 import AdminPayments from "../admin/pagos/page"
 import Accounting from "../gestoria/page"
 import ShiftTickets from "../gestoria/tickets/page"
 import PartnerInvoices from "../socio/facturas/page"
+import PartnerExpenses from "../socio/gastos/page"
 import PartnerInventory from "../socio/inventario/page"
 import PartnerPayments from "../socio/pagos/page"
 
@@ -18,6 +20,8 @@ vi.mock("@/components/app-header", () => ({
 const pages = [
   { Page: AdminInvoices, role: "ADMIN", title: "Facturas", marker: "Facturas operativas" },
   { Page: PartnerInvoices, role: "PARTNER", title: "Facturas", marker: "Facturas operativas" },
+  { Page: AdminExpenses, role: "ADMIN", title: "Gastos corrientes", marker: "Seguimiento de gastos corrientes" },
+  { Page: PartnerExpenses, role: "PARTNER", title: "Gastos corrientes", marker: "Seguimiento de gastos corrientes" },
   { Page: AdminInventory, role: "ADMIN", title: "Inventario", marker: "Harina" },
   { Page: PartnerInventory, role: "PARTNER", title: "Inventario", marker: "Harina" },
   { Page: AdminPayments, role: "ADMIN", title: "Pagos", marker: "Documentos pagables" },
@@ -97,4 +101,39 @@ it.each([AdminInvoices, PartnerInvoices])("keeps the expense list out of the inv
   expect(await screen.findByText("No hay facturas.")).toBeInTheDocument()
   expect(screen.queryByRole("heading", { name: "Seguimiento de gastos corrientes" })).not.toBeInTheDocument()
   expect(fetchModules.mock.calls.some(([url]) => url.startsWith("/api/pagos/gastos"))).toBe(false)
+})
+
+it.each([
+  { Page: AdminInvoices, role: "ADMIN" },
+  { Page: PartnerInvoices, role: "SOCIO" },
+])("separates invoices from expense tracking for $role", async ({ Page, role }) => {
+  const fetchModules = mockRequests()
+  setSession(role)
+  render(<Page />)
+  expect(await screen.findByText("No hay facturas.")).toBeInTheDocument()
+  expect(screen.queryByRole("heading", { name: "Seguimiento de gastos corrientes" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "+ Gasto extra" })).not.toBeInTheDocument()
+  expect(fetchModules.mock.calls.some(([url]) => url.startsWith("/api/pagos/gastos"))).toBe(false)
+})
+
+it.each([
+  { Page: AdminExpenses, role: "ADMIN" },
+  { Page: PartnerExpenses, role: "SOCIO" },
+])("loads only expenses and keeps extra expense registration available for $role", async ({ Page, role }) => {
+  const fetchModules = mockRequests()
+  setSession(role)
+  render(<Page />)
+  expect(await screen.findByText("No hay gastos corrientes que mostrar.")).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "+ Gasto extra" })).toBeEnabled()
+  expect(screen.queryByRole("heading", { name: "Facturas operativas" })).not.toBeInTheDocument()
+  expect(fetchModules.mock.calls.some(([url]) => url.startsWith("/api/inventario/facturas"))).toBe(false)
+  expect(screen.getByText("La autorización de gastos y el registro de pagos se realizan en Pagos.")).toBeInTheDocument()
+})
+
+it.each([AdminExpenses, PartnerExpenses])("does not fetch expense tracking for an employee", (Page) => {
+  const fetchModules = mockRequests()
+  setSession("EMPLOYEE")
+  render(<Page />)
+  expect(screen.queryByRole("heading", { name: "Seguimiento de gastos corrientes" })).not.toBeInTheDocument()
+  expect(fetchModules).not.toHaveBeenCalled()
 })

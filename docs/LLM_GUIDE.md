@@ -1,0 +1,80 @@
+# Guía de contexto y continuidad para LLM
+
+Último contraste documental: **21-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+
+## Lectura mínima antes de cambiar código
+
+1. [AGENTS.md](../AGENTS.md) y guías de la versión instalada de Next en `node_modules/next/dist/docs/`.
+2. `git status --short --branch` y el diff del área: puede haber cambios locales de tareas anteriores. No asumir que una función descrita está publicada ni descartar cambios ajenos.
+3. La ficha de [página](pages/README.md), [componente](components/README.md), [flujo](flows/README.md) y [API](api/README.md) afectados; después sus fuentes enlazadas.
+4. [Reglas](business-rules.md), [datos](data-model.md) y pruebas del área si hay cálculos, permisos o persistencia.
+5. [Mantenimiento](maintenance.md) y [pruebas](testing.md): fechas, evidencia y límites. Las secciones de la revisión inicial son históricas.
+
+Ante una contradicción, contrastar código y migraciones y corregir la documentación. No «reparar» datos para hacerlos coincidir con una descripción o con un resultado supuesto.
+
+## Decisiones que explican el estado actual
+
+| Decisión | Estado y motivo | Fuente |
+|---|---|---|
+| Separar Gastos corrientes de Facturas | Implementado: dos pantallas propias, sin duplicar registros. La convivencia de ambos paneles bajo «Facturas» generaba confusión | [Contexto y mapa](PROJECT_CONTEXT.md#mapa-financiero-actual), [páginas](pages/README.md) |
+| Mantener autorización y ejecución en Pagos | Implementado: el traslado del seguimiento no cambia el circuito financiero ni sus permisos | [Flujo de gastos/pagos](flows/payments.md) |
+| Coordinar proveedor y albaranes en Gestoría | Corrección local con regresiones: el proveedor visible podía no ser el consultado; cambiarlo ahora recarga sus albaranes | [Flujo contable](flows/accounting.md), [panel](components/accounting-reconciliation-panel.md) |
+| No tratar nombre/OCR como prueba fiscal | Implementado: nombre exacto único permite revisar; vincular conserva NIF o motivo explícito de excepción | [Reglas](business-rules.md), [conciliación](../src/lib/accounting-reconciliation.ts) |
+| Un mismo código, instalaciones/bases independientes por cliente | Dirección de producto; el runtime configura una instalación, no organizaciones compartiendo base. No se ha aprovisionado aquí una segunda instalación | [Arquitectura objetivo](modularization/target-architecture.md), [capacidades](modularization/commercial-capabilities.md) |
+| Modularizar progresivamente, con Cupones como piloto | Implementado solo para ese perímetro; todos los módulos siguen activos por defecto. Los legacy no pueden desactivarse aún | [Catálogo real](../src/application/module-catalog.ts), [configuración](../src/application/customer-capabilities.ts) |
+| No integrar cobro comercial ni multitenancy implícitos | Fuera del alcance implementado. Los pagos operativos de la cafetería no son cobros por licencias | [Producto modular](modularization/README.md) |
+
+Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corrientes sigue usando los servicios de pagos existentes; no hay una concesión comercial independiente `gastos`.
+
+## Rutas rápidas por tipo de tarea
+
+| Necesidad | Implementación a revisar | Documentación |
+|---|---|---|
+| Ubicación de Gastos o Facturas | `src/app/(dashboard)/{admin,socio}/{gastos,facturas}/page.tsx`, `src/components/app-header.tsx` | [Gastos admin](pages/admin-expenses.md), [gastos socio](pages/partner-expenses.md), [cabecera](components/app-header.md) |
+| Buscar/registrar/editar/anular un gasto | `src/components/inventory/current-expenses-tracking.tsx`, `src/components/inventory/current-expense-form.tsx`, `src/app/api/pagos/gastos/**`, `src/lib/payments.ts` | [Seguimiento](components/current-expenses-tracking.md), [formulario](components/current-expense-form.md), [API pagos](api/payments.md) |
+| Gasto desde turno | `src/app/api/shifts/[shiftId]/gastos/route.ts`, `src/lib/shift-fund.ts` y formulario compartido | [Turnos/fondo](flows/shifts-fund.md), [pagos](flows/payments.md) |
+| Autorizar o registrar un pago | `src/components/payments/payments-panel.tsx`, `src/lib/payments.ts`, `src/app/api/pagos/**` | [Pagos](flows/payments.md), [reglas](business-rules.md) |
+| Albaranes ausentes al conciliar | `src/app/api/gestoria/facturas/[id]/sugerencias/route.ts`, `src/components/accounting/accounting-reconciliation-panel.tsx`; comparar con `src/app/api/inventario/facturas/albaranes/route.ts` | [Gestoría](flows/accounting.md), [contrato](api/accounting.md) |
+| Habilitar/deshabilitar Cupones por instalación | `src/application/customer-capabilities.ts`, `src/application/module-catalog.ts`, `src/core/capabilities`, `src/modules/coupons` | [Capacidades](modularization/commercial-capabilities.md), [desarrollar módulos](modularization/developing-modules.md) |
+
+Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la aplicación.
+
+## Detalles que evitan regresiones
+
+### Gastos corrientes
+
+- Se reutiliza `CurrentExpensesTracking` en ambas páginas dedicadas; Facturas ya no lo monta ni consulta su listado.
+- La lista usa `GET /api/pagos/gastos` con paginación, búsqueda y mes de devengo; excluye `VOID`. El contrato sin parámetros conserva una respuesta array para consumidores legacy: no unificar formatos sin revisar llamadas.
+- Alta extra usa `POST /api/pagos/gastos`; correcciones/anulación, `PATCH`/`DELETE /api/pagos/gastos/[id]`. `DELETE` anula, no borra físicamente.
+- No confundir mostrar el panel a ADMIN/PARTNER con autorizar cualquier operación. El GET exige además REQUEST; las otras operaciones validan funciones, estado, periodo, propiedad y aplicaciones según su contrato.
+- Los gastos de turno siguen registrándose desde empleado. Corregirlos puede recalcular el fondo histórico; mover la pantalla no debe cambiar esa regla.
+
+### Conciliación de Gestoría
+
+- Resolución para consultar: proveedor explícito → NIF coincidente → proveedor guardado → único nombre exacto normalizado. Una coincidencia parcial rankeada no basta para resolverlo automáticamente.
+- `supplierId` (alias `proveedorId`) permite consultar sin guardar esa selección ni cambiar estado. Un ID desconocido devuelve 400.
+- **Sin parámetro**, el GET puede actualizar estado/proveedor bajo las condiciones del handler. No ejecutar esta URL sobre datos reales suponiendo lectura inocua.
+- Albaranes disponibles: proveedor resuelto, `invoiceId: null`, fecha descendente y máximo 100; no se ofrecen para captura de tipo `EXPENSE` ni ya vinculada.
+- El panel limpia la selección previa, admite nuevas sugerencias de la respuesta, cancela/ignora respuestas antiguas y conserva proveedor al actualizar. Cambiar proveedor borra el motivo de excepción previo.
+- La confirmación desde albaranes crea una factura operativa **nueva**, no completa una existente ni la conforma/paga. El vínculo a factura existente es otro flujo.
+- La reproducción local no confirma la causa de un caso real: no se inspeccionaron los registros del proveedor comunicado.
+
+## Verificar y entregar sin perder contexto
+
+Pruebas representativas:
+
+- [Composición de páginas](../src/app/(dashboard)/__tests__/module-pages.test.tsx), [navegación](../src/components/__tests__/app-header.test.tsx) y [proxy](../src/test/proxy.test.ts).
+- [Seguimiento de gastos](../src/components/inventory/__tests__/current-expenses-tracking.test.tsx) y [reglas de pagos](../src/lib/__tests__/payments.test.ts).
+- [Endpoint de sugerencias](../src/app/api/gestoria/facturas/[id]/sugerencias/__tests__/route.test.ts), [panel de conciliación](../src/components/accounting/__tests__/accounting-reconciliation-panel.test.tsx) y [reglas de conciliación](../src/lib/__tests__/accounting-reconciliation.test.ts).
+- [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
+
+La última ejecución de aplicación registrada tras separar Gastos pasó **1.145 pruebas en 154 archivos**, TypeScript y ESLint. Es evidencia fechada, no una ejecución nueva por leer esta guía. Comandos y límites: [testing.md](testing.md).
+
+Al finalizar una tarea:
+
+1. Enumerar alcance real y ficheros relevantes; indicar qué decisión se conserva o cambia.
+2. Actualizar página/componente/flujo/API según corresponda, sin copiar reglas extensas entre documentos.
+3. Registrar pruebas ejecutadas y exclusiones; no equiparar tests simulados con SQL concurrente, navegador o producción.
+4. Indicar cualquier pendiente de datos/despliegue. No presentar cambios locales como desplegados ni hacer commit/push sin petición.
+
+No ejecutar seeds, migraciones, reparaciones ni informes sobre datos reales para completar contexto; no copiar `.env`, credenciales o documentos fiscales a fixtures/documentación. Ver [desarrollo seguro](development.md).

@@ -1,6 +1,6 @@
 # Páginas: inventario completo
 
-**19 rutas UI**, sin parámetros dinámicos. `(auth)` y `(dashboard)` no forman parte de la URL. Cada ficha identifica carga, controles, permisos y flujo; los controles de paneles compartidos se detallan en su componente enlazado, sin duplicar formularios.
+**21 rutas UI**, sin parámetros dinámicos. `(auth)` y `(dashboard)` no forman parte de la URL. Cada ficha identifica carga, controles, permisos y flujo; los controles de paneles compartidos se detallan en su componente enlazado, sin duplicar formularios.
 
 | URL | Ficha | Implementación |
 |---|---|---|
@@ -9,6 +9,7 @@
 | `/admin` | [Usuarios](admin.md) | `src/app/(dashboard)/admin/page.tsx` |
 | `/admin/inventario` | [Inventario admin](admin-inventory.md) | `src/app/(dashboard)/admin/inventario/page.tsx` |
 | `/admin/facturas` | [Facturas admin](admin-invoices.md) | `src/app/(dashboard)/admin/facturas/page.tsx` |
+| `/admin/gastos` | [Gastos corrientes admin](admin-expenses.md) | `src/app/(dashboard)/admin/gastos/page.tsx` |
 | `/admin/pagos` | [Pagos admin](admin-payments.md) | `src/app/(dashboard)/admin/pagos/page.tsx` |
 | `/empleado` | [Turnos](employee.md) | `src/app/(dashboard)/empleado/page.tsx` |
 | `/empleado/recepciones` | [Recepciones empleado](employee-receipts.md) | `src/app/(dashboard)/empleado/recepciones/page.tsx` |
@@ -18,6 +19,7 @@
 | `/socio/efectivo` | [Efectivo](cash.md) | `src/app/(dashboard)/socio/efectivo/page.tsx` |
 | `/socio/inventario` | [Inventario socio](partner-inventory.md) | `src/app/(dashboard)/socio/inventario/page.tsx` |
 | `/socio/facturas` | [Facturas socio](partner-invoices.md) | `src/app/(dashboard)/socio/facturas/page.tsx` |
+| `/socio/gastos` | [Gastos corrientes socio](partner-expenses.md) | `src/app/(dashboard)/socio/gastos/page.tsx` |
 | `/socio/pagos` | [Pagos socio](partner-payments.md) | `src/app/(dashboard)/socio/pagos/page.tsx` |
 | `/gestoria` | [Gestoría](accounting.md) | `src/app/(dashboard)/gestoria/page.tsx` |
 | `/gestoria/tickets` | [Tickets](tickets.md) | `src/app/(dashboard)/gestoria/tickets/page.tsx` |
