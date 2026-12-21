@@ -12,6 +12,10 @@ Revisar captura → GET sugerencias → [accounting-reconciliation](../../src/li
 
 **Puede persistir supplierId y estado SUGGESTED/NOT_APPLICABLE al abrir**, aunque no cree vínculo. Volver sin confirmar no revierte esa actualización. Inferir «GET inocuo» sería incorrecto.
 
+La selección inicial consulta por NIF, proveedor guardado o coincidencia única de nombre exacto normalizado. Esta última solo permite revisar albaranes: no acredita identidad fiscal ni guarda una asociación automática.
+
+Cambiar proveedor consulta de nuevo las sugerencias con `supplierId`, limpia la selección de albaranes y el motivo de excepción anteriores, y cancela respuestas obsoletas. «Actualizar sugerencias» conserva el proveedor elegido. La consulta explícita de un proveedor no persiste su elección; el vínculo sigue exigiendo comprobación del NIF o motivo de excepción. Si no se puede resolver proveedor, se solicita seleccionarlo en vez de afirmar que no hay albaranes.
+
 ## Captura + albaranes → nueva factura
 
 Seleccionar proveedor/albaranes/entidad/transporte y motivo de excepción fiscal cuando proceda → confirmar → POST vincular.

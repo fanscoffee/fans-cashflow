@@ -14,7 +14,7 @@ function visit(path: string, role?: string) {
 }
 
 it.each([
-  "/admin", "/socio/inventario", "/empleado", "/gestoria/tickets", "/encargos", "/cupones",
+  "/admin", "/socio/inventario", "/empleado", "/gestoria/tickets", "/encargos", "/cupones", "/admin/gastos", "/socio/gastos",
 ])("redirects an anonymous visitor from %s to sign-in", async (path) => {
   const result = await visit(path)
   expect(result?.status).toBe(307)
@@ -31,6 +31,9 @@ it.each([
 
 it.each([
   ["/admin/facturas", "EMPLOYEE", "/empleado"],
+  ["/admin/gastos", "EMPLOYEE", "/empleado"],
+  ["/socio/gastos", "EMPLEADO", "/empleado"],
+  ["/socio/gastos", "BAKERY", "/encargos"],
   ["/gestoria", "BAKERY", "/encargos"],
 ])("redirects %s to the allowed landing page for %s", async (path, role, target) => {
   const result = await visit(path, role)
@@ -41,6 +44,7 @@ it.each([
 it.each([
   ["/login", undefined], ["/admin/pagos", "ADMIN"], ["/gestoria", "PARTNER"],
   ["/empleado/recepciones", "EMPLEADO"], ["/encargos", "BAKERY"], ["/cupones", "EMPLOYEE"],
+  ["/admin/gastos", "ADMIN"], ["/socio/gastos", "SOCIO"],
 ])("allows the expected session to open %s", async (path, role) => {
   const result = await visit(path, role)
   expect(result?.headers.get("x-middleware-next")).toBe("1")

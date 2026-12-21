@@ -1,8 +1,22 @@
 # Mantenimiento, evidencia y límites
 
+## Estado reciente (21-12-2026)
+
+**Contexto para agentes:** se añade [LLM_GUIDE.md](LLM_GUIDE.md) y se actualizan `AGENTS.md`, contexto, índices, arquitectura, reglas y pruebas para distinguir responsabilidades, decisiones implementadas/propuestas y evidencia histórica. Contraste estático con páginas, navegación, proxy, formulario/listado de gastos, sugerencias de conciliación y configuración comercial. Esta ampliación modifica solo documentación; conserva todos los cambios de aplicación previos y no reejecuta su suite ni consulta datos reales.
+
+Validación documental: 117 Markdown revisados (`docs/`, README y AGENTS), **0 enlaces locales ni anclas Markdown rotos**, índice con **21/21 páginas** y `git diff --check` correcto. Contrastado el informe temporal previo de 1.145 pruebas/154 archivos, sin presentarlo como ejecución nueva.
+
+**Separación de gastos corrientes:** se añaden `/admin/gastos` y `/socio/gastos` y su entrada en Gestión; Facturas deja de montar el seguimiento de gastos. Se reutilizan panel/formularios/APIs y permisos existentes; autorización/rechazo y pagos permanecen en Pagos. Son ahora 21 páginas; los recuentos de la revisión inicial que figuran más abajo son históricos.
+
+Verificación de esta separación (21-12-2026): **1.145 pruebas aprobadas en 154 archivos, 0 fallos**, con 24 casos nuevos de composición de páginas, navegación móvil/escritorio y acceso por proxy. TypeScript, ESLint, referencias locales y `git diff --check` correctos. Se conservaron los cambios anteriores de conciliación; sin migraciones ni operaciones sobre datos reales. No se verificó despliegue o navegador real.
+
 **Trabajo posterior:** la [iniciativa de producto modular](modularization/README.md) modifica código del piloto Cupones y añade pruebas/configuración. Esta página conserva la evidencia de la revisión documental inicial; sus recuentos de archivos y resultados de pruebas no sustituyen el [informe de verificación del piloto](modularization/verification.md).
 
-## Identificación de la revisión
+**Corrección posterior de conciliación:** se reprodujo sin datos reales que Gestoría podía mostrar un candidato por nombre aunque el servidor no hubiera consultado sus albaranes; además cambiar proveedor no recargaba la lista. Sugerencias ahora admite consulta explícita por proveedor, coincidencia única de nombre exacto solo para revisión y catálogo completo para selección. El panel recarga/cancela peticiones y descarta selecciones antiguas; no se relajan los requisitos fiscales de vinculación ni se migran datos. Véase [flujo actualizado](flows/accounting.md).
+
+Verificación de esta corrección (21-12-2026): **1.121 pruebas aprobadas en 154 archivos, 0 fallos**, incluidas 12 regresiones nuevas; TypeScript, ESLint, enlaces locales y `git diff --check` correctos. Pruebas con persistencia/autenticación simuladas y configuración de servicios reales deshabilitada. No se consultaron los registros del proveedor comunicado ni se verificó un despliegue.
+
+## Revisión documental inicial (histórica)
 
 - **Fecha:** 19-12-2026.
 - **Repositorio/revisión de código:** `cc0b69ab07f7e9a85896d886cfdcbf126d8c9bc5`.
@@ -10,7 +24,7 @@
 - **Método:** lectura estática de fuentes/configuración/SQL/tests, extracción AST temporal de páginas/componentes/estados/handlers/controles/fetches, contraste de inventarios y pruebas locales aisladas.
 - **Fuente de verdad:** código y migraciones de esa revisión. La documentación no certifica el estado del despliegue o base remota.
 
-## Cobertura contrastada
+## Cobertura contrastada en la revisión inicial
 
 | Unidad | Recuento | Ubicación |
 |---|---:|---|
@@ -71,11 +85,11 @@ Resultado de validación documental local: **0 enlaces relativos rotos**, 19/19 
 
 El manual previo se conservó y corrigió: permisos de desvinculación, sugerencias con efectos, creación de factura nueva, exportaciones/estados, totales de captura y advertencias de guardado parcial. La guía raíz [WhatsApp](../GUIA_META_WHATSAPP.md), pese al nombre Meta, ya describe correctamente el flujo manual y se enlaza sin cambiarla.
 
-## Exclusiones y pendientes
+## Exclusiones de la revisión inicial y pendientes
 
 No se ejecutaron migraciones, seed, reparaciones, scripts de informes sobre datos, peticiones de aplicación ni consultas remotas. No se leyó `.env`. Se consultó documentación pública de Supabase sin conectar al proyecto.
 
-No se verificaron producción, RLS/grants/bucket reales, concurrencia SQL real, rendimiento, build/lint/typecheck independiente ni E2E/hardware. Los tests simulados no prueban esos aspectos. Dependencias, cliente generado, `.next`, binarios/modelos OCR y recursos de terceros no se documentan como componentes propios.
+En la revisión inicial no se verificaron producción, RLS/grants/bucket reales, concurrencia SQL real, rendimiento, build/lint/typecheck independiente ni E2E/hardware. Lint y TypeScript sí se comprobaron en las entregas posteriores descritas arriba; los demás límites permanecen. Los tests simulados no prueban esos aspectos. Dependencias, cliente generado, `.next`, binarios/modelos OCR y recursos de terceros no se documentan como componentes propios.
 
 Las capacidades de enums/modelos no implican UI/automatización implementada: no hay cron Meta ni banco ni generación automática de contratos por existir campos relacionados.
 
