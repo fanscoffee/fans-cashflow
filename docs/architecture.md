@@ -76,7 +76,7 @@ Todos los módulos propios de `src/lib` quedan localizados aquí; las fichas enl
 | `inventory-ledger.ts`, `production-control.ts`, `production-calculations.ts` | Libro de stock, producción/merma, consumos y reversas | [Producción](flows/production.md) |
 | `invoices.ts`, `invoice-ocr.ts` | Esquemas y `buildInvoiceAlerts`; parser heurístico de facturas | [Facturas](flows/invoices.md) |
 | `document-ocr.ts`, `delivery-note-ocr.ts`, `shift-close-ticket.ts` | PDF/imagen local, albaranes y tickets | [Integraciones](integrations.md) |
-| `accounting-invoices.ts`, `accounting-reconciliation.ts` | Capturas, impuestos y construcción de factura desde albaranes | [Gestoría](flows/accounting.md) |
+| `accounting-invoices.ts`, `accounting-invoice-duplicates.ts`, `accounting-reconciliation.ts` | Capturas/impuestos, revisión de duplicados previa al guardado y construcción de factura desde albaranes | [Gestoría](flows/accounting.md) |
 | `accounting-historical-report.ts`, `accounting-reconciliation-preflight.ts` | Funciones puras `buildHistoricalAccountingReport`/`buildReconciliationPreflightReport`, consumidas por scripts de informe | [Desarrollo](development.md) |
 | `accounting-export.ts`, `csv.ts` | Excel servidor; `downloadCSV`/`downloadBlob` en navegador | [Exportaciones](flows/exports.md) |
 | `payments.ts`, `payments-http.ts`, `payments-storage.ts` | Reglas de pagos, errores tipados, Storage | [Pagos](flows/payments.md) |
@@ -91,6 +91,7 @@ En cada fila las rutas parten de [`src/lib/`](../src/lib). Los contratos UI comp
 - Turnos y cambios de fondo/gastos usan bloqueo asesor PostgreSQL común; recalcular un gasto puede actualizar fondos de turnos posteriores.
 - Pagos bloquean cuenta y documentos con `FOR UPDATE`, crean número por entidad, aplicaciones y movimiento en una transacción.
 - Vinculación de gestoría bloquea captura, factura y albaranes; evita enlazar una recepción dos veces. El endpoint de sugerencias **sí puede persistir** un estado sugerido.
+- Alta/edición de captura adquiere bloqueo asesor transaccional `(6432103, hashtext(clave))` por NIF/referencia normalizados, antes del cotejo/guardado, con `ReadCommitted`. Requiere revisión de duplicados y vuelve a avisar ante coincidencias nuevas. Usa el índice existente por NIF y compara referencias en aplicación; no introduce UNIQUE ni cubre escrituras externas. [Detalles](flows/accounting.md).
 - Producción/merma: transacción de saldo y movimientos; stock insuficiente bloquea decrementos salvo excepción autorizada. Reversas guardan un movimiento opuesto.
 - Adjuntos combinan Storage y PostgreSQL sin transacción distribuida; hay compensación al fallar metadata, pero no garantía de limpieza frente a cualquier fallo externo.
 - No generalizar estas garantías a todos los CRUD: hay comprobaciones previas fuera de transacción y errores no homogéneos.

@@ -10,6 +10,7 @@ import {
   withCalculatedAccountingTotals,
   type AccountingInvoiceFormData,
   type AccountingVatTax,
+  type AccountingDuplicateWarning,
 } from "@/lib/accounting-invoices";
 import {
   AccountingReconciliationStatus,
@@ -181,6 +182,7 @@ export default function AccountingPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [duplicateWarning, setDuplicateWarning] = useState<AccountingDuplicateWarning>();
   const [exporting, setExporting] = useState(false);
   const [exportFrom, setExportFrom] = useState(currentMonthStartValue);
   const [exportTo, setExportTo] = useState(currentDateValue);
@@ -240,6 +242,7 @@ export default function AccountingPanel() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   function startCreate() {
+    setDuplicateWarning(undefined);
     setEditing(undefined);
     setEditingId(undefined);
     setError("");
@@ -262,6 +265,7 @@ export default function AccountingPanel() {
   }
 
   function startEdit(invoice: AccountingInvoice) {
+    setDuplicateWarning(undefined);
     setEditing(toFormValues(invoice));
     setEditingId(invoice.id);
     setError("");
@@ -269,8 +273,10 @@ export default function AccountingPanel() {
     setView("form");
   }
 
-  async function saveInvoice(data: AccountingInvoiceFormData) {
+  async function saveInvoice(data: AccountingInvoiceFormData, confirmedDuplicateIds?: string[]) {
+    if (saving) return false;
     setSaving(true);
+    setDuplicateWarning(undefined);
     setError("");
     setSuccess("");
     try {
@@ -280,10 +286,14 @@ export default function AccountingPanel() {
         {
           method: id ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
+          body: JSON.stringify(confirmedDuplicateIds ? { ...data, confirmedDuplicateIds } : data),
         },
       );
       const result = await response.json();
+      if (response.status === 409 && result.code === "ACCOUNTING_DUPLICATE" && result.duplicates?.length) {
+        setDuplicateWarning({ formSnapshot: JSON.stringify(data), duplicates: result.duplicates });
+        return false;
+      }
       if (!response.ok)
         throw new Error(result.error || "No se pudo guardar la factura");
       setSuccess(
@@ -438,6 +448,7 @@ export default function AccountingPanel() {
           }}
           onSubmit={saveInvoice}
           saving={saving}
+          duplicateWarning={duplicateWarning}
         />
       </section>
     );
@@ -634,6 +645,9 @@ export default function AccountingPanel() {
             <tbody className="divide-y divide-gray-200">
               {invoices.map((invoice) => {
                 const linked = Boolean(invoice.inventoryInvoice);
+                const duplicateAlerts = Array.isArray(invoice.alerts)
+                  ? invoice.alerts.filter((alert): alert is string => typeof alert === "string" && alert.toLowerCase().includes("duplicado"))
+                  : [];
                 return (
                   <tr
                     key={invoice.id}
@@ -647,6 +661,12 @@ export default function AccountingPanel() {
                     </td>
                     <td className="font-semibold [overflow-wrap:anywhere]">
                       {invoice.invoiceNumber || "Sin número"}
+                      {duplicateAlerts.length > 0 && (
+                        <details className="mt-1 text-xs font-normal text-amber-900">
+                          <summary className="cursor-pointer font-semibold">Posible duplicado</summary>
+                          {duplicateAlerts.map((alert) => <p key={alert} className="mt-1">{alert}</p>)}
+                        </details>
+                      )}
                     </td>
                     <td className="font-medium">
                       <div className="max-w-60 [overflow-wrap:anywhere]">

@@ -11,8 +11,8 @@
 | `/api/inventario/facturas/[id]/conformar` | PATCH AUTHORIZE | Entidad/importes conformado-retenido/motivo/referencia, periodo abierto y adjunto; workflow CONFIRMED/PARTIALLY_CONFIRMED | [route](../../src/app/api/inventario/facturas/[id]/conformar/route.ts) |
 | `/api/inventario/facturas/[id]/resolver-incidencia` | PATCH G | Motivo 3–500, limpia alertas/audita; DRAFT o CONFIRMED si PAGADA, no toca importes/pagos | [route](../../src/app/api/inventario/facturas/[id]/resolver-incidencia/route.ts) |
 | `/api/inventario/facturas/[id]/captura` | POST G | accountingInvoiceId; NIF **y** número coincidentes, ambos libres; enlaza sin crear/conformar/pagar | [route](../../src/app/api/inventario/facturas/[id]/captura/route.ts) |
-| `/api/gestoria/facturas` | GET, POST G | Filtros/búsqueda/paginación; alta captura, totales recalculados, OCR/alertas/duplicados, sin archivo | [route](../../src/app/api/gestoria/facturas/route.ts) |
-| `/api/gestoria/facturas/[id]` | GET, PATCH, DELETE G | Detalle; actualizar/borrar bloqueado si vinculada; impuestos recalculados al editar | [route](../../src/app/api/gestoria/facturas/[id]/route.ts) |
+| `/api/gestoria/facturas` | GET, POST G | Filtros/búsqueda/paginación; alta captura, totales recalculados, OCR/alertas, sin archivo; POST exige revisión explícita si duplica captura (409) | [route](../../src/app/api/gestoria/facturas/route.ts) |
+| `/api/gestoria/facturas/[id]` | GET, PATCH, DELETE G | Detalle; actualizar/borrar bloqueado si vinculada; PATCH recalcula impuestos y comprueba duplicados excluyendo su ID | [route](../../src/app/api/gestoria/facturas/[id]/route.ts) |
 | `/api/gestoria/facturas/[id]/sugerencias` | GET G, **puede escribir** | Sin query resuelve por NIF/guardado/nombre exacto único; `supplierId` opcional (alias proveedorId) consulta manual sin persistir elección/estado. Incluye catálogo para selección. Solo consulta albaranes libres; identidad fiscal se verifica al vincular | [route](../../src/app/api/gestoria/facturas/[id]/sugerencias/route.ts) |
 | `/api/gestoria/facturas/[id]/vincular` | POST G | receiptIds/supplierId/entity/includeTransport/providerExceptionReason; locks, **nueva factura**, enlaces y auditoría; misma selección ya vinculada idempotente | [route](../../src/app/api/gestoria/facturas/[id]/vincular/route.ts) |
 | `/api/gestoria/facturas/[id]/vinculo` | DELETE G | `{reason}` obligatorio; quita vínculo/libera albaranes, conserva factura/workflow/importes/pagos y audita | [route](../../src/app/api/gestoria/facturas/[id]/vinculo/route.ts) |
@@ -22,3 +22,13 @@
 La ruta adicional `/api/gestoria/export` se incluye en [pagos/exportaciones](payments.md) para mantener inventario por archivo sin duplicar filas. Es solo agrupación documental.
 
 Los importes de captura no se deben trasladar sin revisar a totales de albarán. [accounting-invoices](../../src/lib/accounting-invoices.ts), [accounting-reconciliation](../../src/lib/accounting-reconciliation.ts), [invoices](../../src/lib/invoices.ts).
+
+## Confirmación de posibles capturas duplicadas
+
+POST/PATCH aceptan `confirmedDuplicateIds?: string[]` (por defecto `[]`, máximo 500 IDs no vacíos). Sin confirmación de todas las coincidencias devuelven 409 con `error`, `code: "ACCOUNTING_DUPLICATE"` y `duplicates` no vacío.
+
+Cada coincidencia incluye `id`, `invoiceNumber`, `supplierOrCreditor`, `date` ISO, `invoiceTotal` numérico, `createdAt` ISO y `createdBy: {name,email} | null`.
+
+La consulta toma el NIF normalizado persistido y compara número normalizado sin separadores; no acota por autor, fecha/importe, entidad o año. Reenviar IDs equivale a una confirmación explícita de un gestor autenticado, no concede permisos nuevos. Los IDs no se persisten en el documento; se conserva la alerta textual al guardar deliberadamente un duplicado. Nuevas coincidencias requieren otra revisión.
+
+La comprobación/guardado comparte bloqueo asesor por identidad, dentro de una transacción `ReadCommitted`; PATCH también bloquea la fila antes de revisar su vínculo. No se añade UNIQUE ni migración. La falta de NIF/número impide este cotejo y no bloquea la captura incompleta. Coincidencias únicamente con factura operativa siguen siendo alertas informativas. [Flujo y límites](../flows/accounting.md).

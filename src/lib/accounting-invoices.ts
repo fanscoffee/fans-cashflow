@@ -64,6 +64,7 @@ export const accountingInvoiceSchema = z.object({
   paymentMethod: z.string().trim().max(80).default(""),
   ocrText: z.string().max(500_000).default(""),
   source: z.enum(["OCR", "MANUAL"]).default("MANUAL"),
+  confirmedDuplicateIds: z.array(z.string().trim().min(1)).max(500).default([]),
   entity: z.string().default(PaymentEntity.BAKERY).transform((value, context) => {
     const parsed = parsePaymentEntity(value)
     if (!parsed) {
@@ -95,6 +96,21 @@ export const accountingInvoiceSchema = z.object({
 }))
 
 export type AccountingInvoiceInput = z.infer<typeof accountingInvoiceSchema>
+
+export interface AccountingInvoiceDuplicate {
+  id: string
+  invoiceNumber: string
+  supplierOrCreditor: string
+  date: string
+  invoiceTotal: number
+  createdAt: string
+  createdBy: { name: string | null; email: string } | null
+}
+
+export interface AccountingDuplicateWarning {
+  formSnapshot: string
+  duplicates: AccountingInvoiceDuplicate[]
+}
 
 export const ACCOUNTING_ROLES = [UserRole.ADMIN, UserRole.PARTNER] as const
 
