@@ -295,3 +295,105 @@ describe("AccountingPanel invoice operations", () => {
     expect(await screen.findByText("A/42")).toBeInTheDocument()
   })
 })
+
+describe("AccountingPanel duplicate warnings", () => {
+  const duplicateAlert = "Posible duplicado: ya existe una captura con el mismo NIF y número"
+  const duplicate = { ...capture, createdBy: { name: "Otra socia", email: "partner@example.com" } }
+
+  beforeEach(() => {
+    vi.mocked(useSession).mockReturnValue({
+      data: { user: { id: "partner-1", role: "PARTNER" } }, status: "authenticated",
+    } as any)
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  function mockDuplicateSave() {
+    let writes = 0
+    const fetchInvoices = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method) {
+        writes++
+        return writes === 1
+          ? Response.json({ code: "ACCOUNTING_DUPLICATE", duplicates: [duplicate] }, { status: 409 })
+          : Response.json({ alerts: [duplicateAlert] })
+      }
+      if (_url.includes("/proveedores")) return Response.json({ suppliers: [] })
+      return Response.json({ invoices: [{ ...capture, alerts: writes > 1 ? [duplicateAlert] : [] }], total: 1 })
+    })
+    vi.stubGlobal("fetch", fetchInvoices)
+    return fetchInvoices
+  }
+
+  async function editCapture() {
+    await screen.findByText("A/42")
+    fireEvent.click(screen.getByRole("button", { name: "Acciones" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Editar" }))
+  }
+
+  it.each(["POST", "PATCH"])("warns before saving via %s and only continues on explicit duplicate confirmation", async (method) => {
+    const fetchInvoices = mockDuplicateSave()
+    render(<AccountingPanel />)
+    await screen.findByText("A/42")
+    if (method === "PATCH") {
+      await editCapture()
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Leer factura" }))
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: "2026-08-01" } })
+      fireEvent.change(screen.getByLabelText("Factura Nº"), { target: { value: "A/42" } })
+      fireEvent.change(screen.getByLabelText("NIF"), { target: { value: "B12345678" } })
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Guardar factura" }))
+    const notice = await screen.findByRole("alert")
+    expect(notice).toHaveTextContent("No se ha guardado.")
+    expect(notice).toHaveTextContent("Otra socia")
+    expect(notice).toHaveTextContent("12.10 €")
+    expect(notice).toHaveFocus()
+    expect(screen.getByLabelText("Factura Nº")).toHaveValue("A/42")
+    expect(screen.getByRole("link", { name: /Revisar captura existente/ })).toHaveAttribute("href", "/gestoria?capturaId=capture-1")
+    expect(fetchInvoices.mock.calls.filter(([, init]) => init?.method)).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole("button", { name: /He revisado las coincidencias/ }))
+    await screen.findByRole("status")
+    const writes = fetchInvoices.mock.calls.filter(([, init]) => init?.method)
+    expect(writes).toHaveLength(2)
+    expect(writes[1][1]?.method).toBe(method)
+    expect(JSON.parse(String(writes[1][1]?.body))).toMatchObject({ confirmedDuplicateIds: ["capture-1"] })
+    expect(screen.getByText("Posible duplicado")).toBeInTheDocument()
+  })
+
+  it("allows abandoning a duplicate without retrying the write", async () => {
+    const fetchInvoices = mockDuplicateSave()
+    render(<AccountingPanel />)
+    await editCapture()
+    fireEvent.click(screen.getByRole("button", { name: "Guardar factura" }))
+    await screen.findByRole("alert")
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+    await screen.findByText("A/42")
+    expect(fetchInvoices.mock.calls.filter(([, init]) => init?.method)).toHaveLength(1)
+  })
+
+  it("invalidates the duplicate confirmation when the form changes", async () => {
+    const fetchInvoices = mockDuplicateSave()
+    render(<AccountingPanel />)
+    await editCapture()
+    fireEvent.click(screen.getByRole("button", { name: "Guardar factura" }))
+    await screen.findByRole("alert")
+    fireEvent.change(screen.getByLabelText("Factura Nº"), { target: { value: "A/43" } })
+    expect(screen.queryByRole("button", { name: /He revisado las coincidencias/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Guardar factura" }))
+    await screen.findByRole("status")
+    const writes = fetchInvoices.mock.calls.filter(([, init]) => init?.method)
+    expect(JSON.parse(String(writes[1][1]?.body))).not.toHaveProperty("confirmedDuplicateIds")
+    expect(JSON.parse(String(writes[1][1]?.body))).toMatchObject({ invoiceNumber: "A/43" })
+  })
+
+  it("shows stored duplicate warnings in the list instead of hiding them behind a generic success", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+      invoices: [{ ...capture, alerts: [duplicateAlert] }], total: 1,
+    })))
+    render(<AccountingPanel />)
+    expect(await screen.findByText("Posible duplicado")).toBeInTheDocument()
+    fireEvent.click(screen.getByText("Posible duplicado"))
+    expect(screen.getByText(duplicateAlert)).toBeVisible()
+  })
+})

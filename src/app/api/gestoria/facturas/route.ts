@@ -3,18 +3,14 @@ import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
 import {
-  buildAccountingAmountWarnings,
   canAccessAccounting,
   accountingInvoiceSchema,
   accountingDbData,
   calculateAccountingTotals,
-  comparableAccountingInvoiceNumber,
-  normalizeAccountingInvoiceNumber,
-  normalizeAccountingInvoiceReference,
-  normalizeAccountingTaxId,
   readOtherVatTaxes,
 } from "@/lib/accounting-invoices"
 import { toN } from "@/lib/money"
+import { accountingCaptureWarnings, AccountingDuplicateError, lockAccountingCaptureIdentity } from "@/lib/accounting-invoice-duplicates"
 
 const decimalFields = [
   "exemptBase", "base21", "vat21", "base10", "vat10", "base4", "vat4", "base2", "vat2",
@@ -32,40 +28,6 @@ function serializeInvoice(invoice: Record<string, unknown>) {
   result.totalVat = totals.totalVat
   result.invoiceTotal = totals.invoiceTotal
   return result
-}
-
-async function alertsFor(input: ReturnType<typeof accountingInvoiceSchema.parse>, excludeId?: string) {
-  const alerts = [...buildAccountingAmountWarnings({ ...input, ...calculateAccountingTotals(input) })]
-  const taxId = normalizeAccountingTaxId(input.taxId)
-  const invoiceNumber = normalizeAccountingInvoiceNumber(input.invoiceNumber)
-  if (taxId && invoiceNumber) {
-    const [duplicate, operationalCandidates] = await Promise.all([
-      prisma.accountingInvoice.findFirst({
-        where: {
-          taxId,
-          invoiceNumber,
-          ...(excludeId ? { NOT: { id: excludeId } } : {}),
-        },
-        select: { id: true },
-      }),
-      prisma.invoice.findMany({
-        where: {
-          OR: [
-            { issuerTaxId: { in: [taxId, input.taxId.trim().toUpperCase()] } },
-            { supplier: { taxId } },
-          ],
-        },
-        select: { id: true, series: true, number: true, issuerTaxId: true, supplier: { select: { taxId: true } } },
-      }),
-    ])
-    if (duplicate) alerts.push("Posible duplicado: ya existe una captura con el mismo NIF y número")
-    const operationalDuplicate = operationalCandidates.find((candidate) => {
-      const taxIds = [candidate.issuerTaxId, candidate.supplier.taxId].map(normalizeAccountingTaxId)
-      return taxIds.includes(taxId) && comparableAccountingInvoiceNumber(candidate.series, candidate.number) === normalizeAccountingInvoiceReference(invoiceNumber)
-    })
-    if (operationalDuplicate) alerts.push("Posible duplicado: ya existe una factura operativa con el mismo NIF y número; revisa si debes vincular la captura existente")
-  }
-  return Array.from(new Set(alerts))
 }
 
 export const GET = withAuth(async (request, session) => {
@@ -130,10 +92,17 @@ export const POST = withAuth(async (request, session) => {
     const parsed = accountingInvoiceSchema.safeParse(await request.json())
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || "Datos no válidos" }, { status: 400 })
     const input = parsed.data
-    const alerts = await alertsFor(input)
-    const invoice = await prisma.accountingInvoice.create({ data: { ...accountingDbData(input, session.user.id, alerts), alerts: alerts.length ? alerts : Prisma.JsonNull } })
+    const { invoice, alerts } = await prisma.$transaction(async (tx) => {
+      await lockAccountingCaptureIdentity(tx, input)
+      const alerts = await accountingCaptureWarnings(tx, input)
+      const invoice = await tx.accountingInvoice.create({ data: { ...accountingDbData(input, session.user.id, alerts), alerts: alerts.length ? alerts : Prisma.JsonNull } })
+      return { invoice, alerts }
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted })
     return NextResponse.json({ invoice: serializeInvoice(invoice as unknown as Record<string, unknown>), alerts }, { status: 201 })
   } catch (error) {
+    if (error instanceof AccountingDuplicateError) {
+      return NextResponse.json({ error: error.message, code: error.code, duplicates: error.duplicates }, { status: 409 })
+    }
     return NextResponse.json({ error: error instanceof Error ? error.message : "No se pudo guardar la factura" }, { status: 500 })
   }
 })

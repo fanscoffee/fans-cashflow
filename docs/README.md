@@ -10,7 +10,7 @@ Contexto técnico en español para mantener y ampliar el proyecto. **Fuente de v
 4. La [página](pages/README.md), el [componente](components/README.md) y el [flujo](flows/README.md) del cambio.
 5. [Configuración](configuration.md), [desarrollo](development.md), [pruebas](testing.md) y [mantenimiento](maintenance.md).
 
-**Estado a 21-12-2026:** Gastos corrientes tiene pantallas propias, fuera de Facturas; Pagos conserva autorización/ejecución. La conciliación recarga al cambiar proveedor sin relajar validación fiscal. Solo Cupones es piloto comercial desactivable. El [contexto](PROJECT_CONTEXT.md) resume estas fronteras; los resultados de la revisión inicial se conservan como históricos.
+**Estado a 26-12-2026:** Gastos corrientes tiene pantallas propias, fuera de Facturas; Pagos conserva autorización/ejecución. La conciliación recarga al cambiar proveedor sin relajar validación fiscal. Gestoría avisa de capturas duplicadas antes de guardar y exige revisión explícita para continuar. Solo Cupones es piloto comercial desactivable. El [contexto](PROJECT_CONTEXT.md) resume estas fronteras; los resultados de la revisión inicial se conservan como históricos.
 
 ## Índice
 

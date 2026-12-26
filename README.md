@@ -184,7 +184,7 @@ Guardar una factura, subir su archivo y conformarla son operaciones separadas: u
 - Captura manual o por OCR local de facturas de mercancía, gastos y servicios.
 - Registro de bases exentas, IVA del 21 %, 10 %, 4 %, 2 % y otros tipos, IRPF y forma de pago.
 - Recálculo de totales y conservación del texto reconocido, no del archivo original.
-- Avisos de posibles duplicados.
+- Aviso **antes de guardar** si otra captura tiene el mismo NIF y número, con fecha, importe y quién la registró. Para continuar exige revisión explícita; también comprueba al editar y coordina altas simultáneas.
 - Sugerencias de proveedores y albaranes para revisión humana.
 - Creación de una **nueva factura operativa** al confirmar la vinculación de una captura con albaranes.
 - Vinculación de una captura a una factura operativa ya existente, exigiendo coincidencia de NIF y número.
@@ -422,7 +422,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución de aplicación registrada, del **21 de diciembre de 2026**, pasó **1.145 pruebas en 154 archivos**, TypeScript y ESLint, con servicios reales aislados. Incluye la conciliación y la separación de Gastos corrientes. Es evidencia fechada, no una garantía de cobertura total ni de build, navegador o producción; el [histórico](docs/testing.md) conserva los resultados anteriores.
+La última ejecución de aplicación registrada, del **26 de diciembre de 2026**, pasó **1.163 pruebas en 154 archivos**, TypeScript y ESLint, con servicios reales aislados. Incluye el aviso previo de duplicados de Gestoría, la conciliación y la separación de Gastos corrientes. Es evidencia fechada, no una garantía de cobertura total ni de build, navegador o producción; el [histórico](docs/testing.md) conserva los resultados anteriores.
 
 Para desarrollar:
 

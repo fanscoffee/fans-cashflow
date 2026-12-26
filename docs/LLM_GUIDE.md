@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **21-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **26-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -19,6 +19,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Separar Gastos corrientes de Facturas | Implementado: dos pantallas propias, sin duplicar registros. La convivencia de ambos paneles bajo «Facturas» generaba confusión | [Contexto y mapa](PROJECT_CONTEXT.md#mapa-financiero-actual), [páginas](pages/README.md) |
 | Mantener autorización y ejecución en Pagos | Implementado: el traslado del seguimiento no cambia el circuito financiero ni sus permisos | [Flujo de gastos/pagos](flows/payments.md) |
 | Coordinar proveedor y albaranes en Gestoría | Corrección local con regresiones: el proveedor visible podía no ser el consultado; cambiarlo ahora recarga sus albaranes | [Flujo contable](flows/accounting.md), [panel](components/accounting-reconciliation-panel.md) |
+| Advertir duplicados de captura antes de persistir | Implementado: 409 con coincidencias; continuar requiere confirmación explícita. POST/PATCH serializados por identidad. No se eliminan históricos ni se impone UNIQUE | [Duplicados](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [API](api/accounting.md) |
 | No tratar nombre/OCR como prueba fiscal | Implementado: nombre exacto único permite revisar; vincular conserva NIF o motivo explícito de excepción | [Reglas](business-rules.md), [conciliación](../src/lib/accounting-reconciliation.ts) |
 | Un mismo código, instalaciones/bases independientes por cliente | Dirección de producto; el runtime configura una instalación, no organizaciones compartiendo base. No se ha aprovisionado aquí una segunda instalación | [Arquitectura objetivo](modularization/target-architecture.md), [capacidades](modularization/commercial-capabilities.md) |
 | Modularizar progresivamente, con Cupones como piloto | Implementado solo para ese perímetro; todos los módulos siguen activos por defecto. Los legacy no pueden desactivarse aún | [Catálogo real](../src/application/module-catalog.ts), [configuración](../src/application/customer-capabilities.ts) |
@@ -35,6 +36,7 @@ Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corr
 | Gasto desde turno | `src/app/api/shifts/[shiftId]/gastos/route.ts`, `src/lib/shift-fund.ts` y formulario compartido | [Turnos/fondo](flows/shifts-fund.md), [pagos](flows/payments.md) |
 | Autorizar o registrar un pago | `src/components/payments/payments-panel.tsx`, `src/lib/payments.ts`, `src/app/api/pagos/**` | [Pagos](flows/payments.md), [reglas](business-rules.md) |
 | Albaranes ausentes al conciliar | `src/app/api/gestoria/facturas/[id]/sugerencias/route.ts`, `src/components/accounting/accounting-reconciliation-panel.tsx`; comparar con `src/app/api/inventario/facturas/albaranes/route.ts` | [Gestoría](flows/accounting.md), [contrato](api/accounting.md) |
+| Capturas repetidas por varios socios | `src/lib/accounting-invoice-duplicates.ts`, POST/PATCH de `src/app/api/gestoria/facturas`, `src/components/accounting/accounting-invoice-form.tsx` y `accounting-panel.tsx` en ese mismo directorio | [Flujo](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [formulario](components/accounting-invoice-form.md) |
 | Habilitar/deshabilitar Cupones por instalación | `src/application/customer-capabilities.ts`, `src/application/module-catalog.ts`, `src/core/capabilities`, `src/modules/coupons` | [Capacidades](modularization/commercial-capabilities.md), [desarrollar módulos](modularization/developing-modules.md) |
 
 Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la aplicación.
@@ -59,6 +61,14 @@ Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la
 - La confirmación desde albaranes crea una factura operativa **nueva**, no completa una existente ni la conforma/paga. El vínculo a factura existente es otro flujo.
 - La reproducción local no confirma la causa de un caso real: no se inspeccionaron los registros del proveedor comunicado.
 
+### Duplicados de captura
+
+- Con NIF/número comparables, el servidor pausa el guardado con 409 `ACCOUNTING_DUPLICATE` y detalles de las coincidencias. No basta con devolver una alerta después de crear otra copia.
+- `confirmedDuplicateIds` confirma solo coincidencias ya revisadas. Si aparece otra, vuelve a avisar; el formulario invalida el aviso al cambiar datos y Enter no confirma.
+- Identidad de cotejo: NIF persistido normalizado + referencia sin separadores, sin limitar por año/entidad/socio/importe. Usa índice de NIF y comparación de números en aplicación. No recalcula NIF legacy no normalizados por escrituras externas.
+- Bloqueo asesor por identidad y `ReadCommitted` coordinan POST/PATCH; no son una restricción de base para otros escritores. Sin NIF/número, guardar sigue siendo posible pero no se pueden descartar duplicados.
+- El listado presenta alertas persistidas: no es una auditoría global del histórico ni una orden de borrar/fusionar. Una factura operativa coincidente por sí sola mantiene un aviso informativo, no el conflicto de captura duplicada.
+
 ## Verificar y entregar sin perder contexto
 
 Pruebas representativas:
@@ -66,9 +76,10 @@ Pruebas representativas:
 - [Composición de páginas](../src/app/(dashboard)/__tests__/module-pages.test.tsx), [navegación](../src/components/__tests__/app-header.test.tsx) y [proxy](../src/test/proxy.test.ts).
 - [Seguimiento de gastos](../src/components/inventory/__tests__/current-expenses-tracking.test.tsx) y [reglas de pagos](../src/lib/__tests__/payments.test.ts).
 - [Endpoint de sugerencias](../src/app/api/gestoria/facturas/[id]/sugerencias/__tests__/route.test.ts), [panel de conciliación](../src/components/accounting/__tests__/accounting-reconciliation-panel.test.tsx) y [reglas de conciliación](../src/lib/__tests__/accounting-reconciliation.test.ts).
+- [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución de aplicación registrada tras separar Gastos pasó **1.145 pruebas en 154 archivos**, TypeScript y ESLint. Es evidencia fechada, no una ejecución nueva por leer esta guía. Comandos y límites: [testing.md](testing.md).
+La última ejecución de aplicación registrada tras añadir el aviso previo de duplicados pasó **1.163 pruebas en 154 archivos**, TypeScript y ESLint (26-12-2026). Es evidencia fechada, no una ejecución nueva por leer esta guía; el bloqueo PostgreSQL no se probó contra base real. Comandos y límites: [testing.md](testing.md).
 
 Al finalizar una tarea:
 
