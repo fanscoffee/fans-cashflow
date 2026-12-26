@@ -1,8 +1,14 @@
 # Mantenimiento, evidencia y límites
 
-## Estado reciente (21-12-2026)
+## Estado reciente
 
-**Contexto para agentes:** se añade [LLM_GUIDE.md](LLM_GUIDE.md) y se actualizan `AGENTS.md`, contexto, índices, arquitectura, reglas y pruebas para distinguir responsabilidades, decisiones implementadas/propuestas y evidencia histórica. Contraste estático con páginas, navegación, proxy, formulario/listado de gastos, sugerencias de conciliación y configuración comercial. Esta ampliación modifica solo documentación; conserva todos los cambios de aplicación previos y no reejecuta su suite ni consulta datos reales.
+**Aviso previo de duplicados en Gestoría (26-12-2026):** el aviso anterior se devolvía después de guardar y la UI solo mostraba un contador genérico de alertas. POST/PATCH ahora devuelve 409 `ACCOUNTING_DUPLICATE` antes de escribir, con coincidencias/autor/fecha/importe. Continuar exige confirmar los IDs revisados; coincidencias nuevas vuelven a avisar. El formulario conserva datos, enfoca el aviso, permite revisar en otra pestaña y no confirma por Enter; el listado presenta alertas persistidas. Se comparten reglas en `src/lib/accounting-invoice-duplicates.ts`, con bloqueo asesor por identidad y aislamiento `ReadCommitted`; edición bloquea la fila y excluye su propio ID. No se añade UNIQUE, migración ni revisión/limpieza global de históricos.
+
+Verificación de duplicados: **1.163 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**, incluidas 18 regresiones nuevas; TypeScript y ESLint correctos. Auth/persistencia simuladas y servicios reales deshabilitados. La concurrencia se simula para verificar el orden bloqueo → cotejo → escritura; no demuestra el bloqueo real PostgreSQL. Sin consulta/modificación de datos reales ni build/navegador/despliegue. [Contrato](api/accounting.md#confirmación-de-posibles-capturas-duplicadas), [flujo y límites](flows/accounting.md#aviso-de-duplicado-antes-de-guardar).
+
+Documentación contrastada con las fuentes modificadas: contexto, guía de LLM, fichas, API, flujo, reglas y manual actualizados; **0 enlaces locales/anclas rotos en 117 Markdown** y `git diff --check` correcto. Se incorpora la biblioteca de duplicados al mapa de servicios (51 archivos de `src/lib`).
+
+**Contexto para agentes (21-12-2026):** se añade [LLM_GUIDE.md](LLM_GUIDE.md) y se actualizan `AGENTS.md`, contexto, índices, arquitectura, reglas y pruebas para distinguir responsabilidades, decisiones implementadas/propuestas y evidencia histórica. Contraste estático con páginas, navegación, proxy, formulario/listado de gastos, sugerencias de conciliación y configuración comercial. Aquella ampliación modificó solo documentación; conservó todos los cambios de aplicación previos y no reejecutó su suite ni consultó datos reales.
 
 Validación documental: 117 Markdown revisados (`docs/`, README y AGENTS), **0 enlaces locales ni anclas Markdown rotos**, índice con **21/21 páginas** y `git diff --check` correcto. Contrastado el informe temporal previo de 1.145 pruebas/154 archivos, sin presentarlo como ejecución nueva.
 

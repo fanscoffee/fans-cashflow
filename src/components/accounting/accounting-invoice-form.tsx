@@ -8,9 +8,12 @@ import {
   calculateVat,
   emptyAccountingInvoice,
   invoiceDraftToAccounting,
+  normalizeAccountingInvoiceReference,
+  normalizeAccountingTaxId,
   withCalculatedAccountingTotals,
   type AccountingInvoiceFormData,
   type AccountingVatTax,
+  type AccountingDuplicateWarning,
 } from "@/lib/accounting-invoices"
 import { PaymentDocumentType, PaymentEntity, type DatabasePaymentEntity } from "@/lib/database-enums"
 
@@ -43,7 +46,7 @@ const TAX_FIELDS = [
   { rate: "2", base: "base2", vat: "vat2" },
 ] as const
 
-export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmit, saving }: { initialValues?: AccountingInvoiceFormData; onCancel: () => void; onSubmit: (data: AccountingInvoiceFormData) => Promise<boolean>; saving: boolean }) {
+export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmit, saving, duplicateWarning }: { initialValues?: AccountingInvoiceFormData; onCancel: () => void; onSubmit: (data: AccountingInvoiceFormData, confirmedDuplicateIds?: string[]) => Promise<boolean>; saving: boolean; duplicateWarning?: AccountingDuplicateWarning }) {
   const [data, setData] = useState<AccountingInvoiceFormData>(() => withCalculatedAccountingTotals(initialValues || emptyAccountingInvoice()))
   const [ocrStatus, setOcrStatus] = useState("")
   const [ocrError, setOcrError] = useState("")
@@ -55,6 +58,12 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
   const [supplierMenuOpen, setSupplierMenuOpen] = useState(false)
   const [supplierLoading, setSupplierLoading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const duplicateNoticeRef = useRef<HTMLDivElement>(null)
+  const activeDuplicateWarning = duplicateWarning?.formSnapshot === JSON.stringify(data) ? duplicateWarning : undefined
+
+  useEffect(() => {
+    if (duplicateWarning) duplicateNoticeRef.current?.focus()
+  }, [duplicateWarning])
 
   function update<K extends keyof AccountingInvoiceFormData>(field: K, value: AccountingInvoiceFormData[K]) {
     setData((current) => withCalculatedAccountingTotals({ ...current, [field]: value }))
@@ -195,9 +204,17 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
     setSubmitted(true)
     if (missing.length > 0) return
     await onSubmit(data)
+  }
+
+  async function confirmDuplicate() {
+    if (saving || !activeDuplicateWarning) return
+    setSubmitted(true)
+    if (missing.length > 0) return
+    await onSubmit(data, activeDuplicateWarning.duplicates.map((duplicate) => duplicate.id))
   }
 
   return <form onSubmit={submit} className="space-y-5">
@@ -214,6 +231,24 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
 
     {submitted && missing.length > 0 && <div className="ui-notice ui-notice-error" role="alert">Faltan: {missing.join(", ")}</div>}
     {warnings.map((warning) => <div key={warning} className="ui-notice ui-notice-warning">{warning}</div>)}
+    {activeDuplicateWarning && (
+      <div ref={duplicateNoticeRef} tabIndex={-1} role="alert" className="ui-notice ui-notice-warning space-y-3">
+        <h3 className="font-semibold">Esta factura puede estar duplicada</h3>
+        <p>No se ha guardado. Ya hay capturas con el mismo NIF y número de factura. Comprueba si otro socio la ha registrado.</p>
+        <ul className="space-y-2">
+          {activeDuplicateWarning.duplicates.map((duplicate) => (
+            <li key={duplicate.id} className="rounded-md border border-amber-300 p-3">
+              <p className="font-semibold">{duplicate.invoiceNumber} — {duplicate.supplierOrCreditor || "Sin proveedor"}</p>
+              <p>Fecha: {new Date(duplicate.date).toLocaleDateString("es-ES")} · Total: {Number(duplicate.invoiceTotal).toFixed(2)} €</p>
+              <p>Registrada por {duplicate.createdBy?.name || duplicate.createdBy?.email || "Usuario no disponible"} el {new Date(duplicate.createdAt).toLocaleString("es-ES")}</p>
+              <a href={`/gestoria?capturaId=${encodeURIComponent(duplicate.id)}`} target="_blank" rel="noopener noreferrer" className="font-medium underline">Revisar captura existente (nueva pestaña)</a>
+            </li>
+          ))}
+        </ul>
+        <p>Si es la misma factura, cancela el alta. Solo continúa si has comprobado que son documentos distintos.</p>
+        <button type="button" onClick={() => void confirmDuplicate()} disabled={saving} className="ui-button">He revisado las coincidencias: guardar de todos modos</button>
+      </div>
+    )}
 
     <section>
       <h3 className="mb-2 text-sm font-semibold text-gray-900">Identificación</h3>
@@ -239,6 +274,9 @@ export default function AccountingInvoiceForm({ initialValues, onCancel, onSubmi
         <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Entidad *</span><select aria-label="Entidad de la factura" value={data.entity} onChange={(event) => update("entity", event.target.value as DatabasePaymentEntity)} className="w-full"><option value={PaymentEntity.BAKERY}>Obrador</option><option value={PaymentEntity.COFFEE_SHOP}>Cafetería</option></select></label>
         <label className="block text-xs text-gray-600"><span className="mb-1 block font-medium">Tipo de documento</span><select value={data.documentType} onChange={(event) => update("documentType", event.target.value as typeof data.documentType)} className="w-full"><option value={PaymentDocumentType.MERCHANDISE_PURCHASE}>Compra de mercancía</option><option value={PaymentDocumentType.EXPENSE}>Gasto / servicio</option></select><span className="mt-1 block text-xs text-gray-500">Solo las compras de mercancía permiten buscar albaranes.</span></label>
       </div>
+      {(!normalizeAccountingTaxId(data.taxId) || !normalizeAccountingInvoiceReference(data.invoiceNumber)) && (
+        <p className="mt-2 text-xs text-amber-800">Indica el NIF y el número de factura para poder detectar capturas duplicadas al guardar.</p>
+      )}
     </section>
 
     <section>

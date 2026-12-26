@@ -4,7 +4,7 @@ Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular
 
 ## Última ejecución de aplicación registrada
 
-**21-12-2026**, tras la corrección de conciliación y la separación de Gastos corrientes: **1.145 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**. También pasaron:
+**26-12-2026**, tras el aviso previo de duplicados de Gestoría: **1.163 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**. También pasaron:
 
 ```sh
 pnpm exec tsc --noEmit --incremental false
@@ -15,16 +15,20 @@ git diff --check
 La suite se ejecutó con:
 
 ```sh
-env DATABASE_URL=postgresql://localhost:1/expenses_screen_test_disabled DIRECT_URL=postgresql://localhost:1/expenses_screen_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/expenses-screen-vitest.json
+env DATABASE_URL=postgresql://localhost:1/duplicate_test_disabled DIRECT_URL=postgresql://localhost:1/duplicate_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/accounting-duplicates-vitest.json
 ```
 
-El informe es temporal y local; no es un archivo requerido para usar el repositorio. Al repetir, elegir un destino local aprobado y mantener servicios aislados. No se ejecutó build ni navegador/E2E ni se inspeccionaron datos reales o despliegue. Esta ampliación documental no vuelve a ejecutar las pruebas de aplicación.
+El informe es temporal y local; no es un archivo requerido para usar el repositorio. Al repetir, elegir un destino local aprobado y mantener servicios aislados. No se ejecutó build ni navegador/E2E ni se inspeccionaron datos reales o despliegue.
+
+La ejecución anterior de separación de Gastos (21-12-2026) pasó 1.145 pruebas en los mismos 154 archivos. Esta entrega añade 18 regresiones.
 
 Regresiones recientes:
 
 - Composición/carga/loading de Gastos para admin/socio, Facturas sin consultas de gastos, menú móvil/escritorio y acceso por proxy.
 - Sugerencias por proveedor explícito/nombre único, nombre ambiguo, proveedor guardado/no existente y ausencia de escrituras en consulta explícita.
 - Cambio/actualización/reintento de proveedor y descarte de respuestas antiguas del panel; validación fiscal conservada al vincular.
+- Duplicado antes de escribir en POST/PATCH, normalización de número/NIF entrantes, exclusión del propio ID, confirmación explícita y nuevas coincidencias. Dos solicitudes concurrentes coordinadas con bloqueo transaccional **simulado**, sin prueba real de PostgreSQL.
+- Formulario preservado, detalles/autor y foco en aviso, cancelación sin otra escritura, invalidación al editar, Enter sin confirmación y alerta persistida visible en listado.
 
 Archivos concretos en la [guía para LLM](LLM_GUIDE.md#verificar-y-entregar-sin-perder-contexto).
 
@@ -87,5 +91,6 @@ Son accesos representativos, no una afirmación de cobertura integral por archiv
 7. Canje simultáneo único y compartir repetido no prolonga vigencia.
 8. Facturas no vuelve a montar/consultar gastos; ambas rutas dedicadas conservan el formulario, el menú y los permisos.
 9. El proveedor visible en conciliación coincide con la lista consultada; refresco conserva proveedor y fallo/respuesta obsoleta no recupera albaranes anteriores.
+10. Duplicados no se persisten antes de revisión; confirmar no permite omitir coincidencias nuevas. El bloqueo previo a la consulta debe mantenerse en ambos endpoints y con visibilidad `ReadCommitted`.
 
 Volver: [índice](README.md) · [desarrollo](development.md).

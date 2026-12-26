@@ -304,16 +304,34 @@ de repetir el alta. Registrar un pago en la aplicación no envía una transferen
 
 ## 13. Posibles duplicados
 
-Puede aparecer un aviso cuando existe otra captura o factura operativa con el
-mismo NIF y número normalizados. Fecha e importe ayudan a revisar, pero no son
-identidad suficiente por sí solos.
+Al pulsar **Guardar factura**, Gestoría comprueba si otra persona ya registró
+una captura con el mismo NIF y número, aunque se hayan escrito con espacios,
+guiones o barras diferentes. También se comprueba al editar.
 
-Ante el aviso:
+Si encuentra coincidencias, muestra **«Esta factura puede estar duplicada»**:
+**todavía no se ha guardado**. El aviso incluye proveedor, número, fecha,
+importe, quién la registró y cuándo.
 
-1. No crear una segunda factura sin revisar la existente.
-2. No borrar, fusionar ni reasignar capturas.
-3. Comparar proveedor, número, fecha e importe.
-4. Pedir revisión a un SOCIO o ADMIN si no está claro.
+1. Abrir **Revisar captura existente** en otra pestaña y comparar los documentos.
+2. Si es la misma factura, pulsar **Cancelar**; no se crea otra copia.
+3. Si son documentos distintos, usar expresamente **He revisado las coincidencias:
+   guardar de todos modos**. Solo hacerlo tras comprobarlo; quedará una alerta.
+4. Si no está claro, pedir revisión antes de continuar. No borrar, fusionar ni
+   reasignar capturas por el mero aviso.
+
+Pulsar Enter o volver a pulsar Guardar no acepta el duplicado. Si se modifican
+datos o aparece otra captura mientras se revisa, se comprueba de nuevo.
+La comprobación también coordina altas simultáneas de varios socios.
+
+Sin NIF o número no se puede detectar este tipo de duplicado: completar esos
+datos siempre que se conozcan. El cotejo no se limita al año, a la entidad ni al
+socio; un número reutilizado en otro año también puede requerir revisión.
+Fecha e importe ayudan a revisar, pero no son identidad suficiente por sí solos.
+
+El listado muestra **Posible duplicado** en las capturas con esa alerta guardada.
+No elimina copias existentes ni revisa automáticamente todo el histórico.
+La coincidencia únicamente con una factura operativa mantiene un aviso
+informativo: puede corresponder enlazar su captura, no crear otra factura.
 
 ## 14. Problemas habituales
 

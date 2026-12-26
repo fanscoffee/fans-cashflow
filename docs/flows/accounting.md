@@ -4,7 +4,25 @@
 
 ADMIN/PARTNER → AccountingPanel → OCR/manual → AccountingInvoiceForm. Selección de proveedor es ayuda; OCR propone, usuario corrige. POST/PATCH captura → [accounting-invoices](../../src/lib/accounting-invoices.ts) recalcula bases/cuotas/IRPF/total, guarda AccountingInvoice, origen/ocrText/alertas.
 
-No guarda original ni crea Invoice pagable. NIF+número duplicados alertan, no unicidad/fusión. Captura vinculada bloquea edición/borrado. Éxito cierra/recarga; error conserva formulario; cancelar antes de guardar no escribe.
+No guarda original ni crea Invoice pagable. Captura vinculada bloquea edición/borrado. Éxito cierra/recarga; error conserva formulario; cancelar antes de guardar no escribe.
+
+### Aviso de duplicado antes de guardar
+
+POST y PATCH comparten [accounting-invoice-duplicates](../../src/lib/accounting-invoice-duplicates.ts). Con NIF y número comparables:
+
+1. Bloqueo asesor de transacción por NIF/referencia normalizados, con aislamiento `ReadCommitted`.
+2. Consulta de capturas del mismo NIF persistido normalizado; compara referencias ignorando mayúsculas, espacios y separadores. En edición excluye la propia captura. No filtra por socio, entidad, año, fecha o importe.
+3. Si hay coincidencias no confirmadas, responde **409 `ACCOUNTING_DUPLICATE`**, con número/proveedor/fecha/total/fecha de subida y autor. **No crea ni actualiza** la captura.
+4. El formulario conserva datos y enfoca el aviso. Permite revisar la captura existente en otra pestaña, cancelar o pulsar expresamente «He revisado las coincidencias: guardar de todos modos».
+5. Esa acción reenvía `confirmedDuplicateIds`; se consulta de nuevo dentro de la transacción. Si apareció otra coincidencia, se vuelve a avisar. Si todas están confirmadas, guarda con alerta persistida.
+
+Cambiar cualquier dato invalida el aviso para ese formulario; un guardado normal o Enter no confirma duplicados. El bloqueo coordina altas/ediciones de estos endpoints para que dos socios no pasen simultáneamente una comprobación vacía. No es una restricción UNIQUE ni protege escrituras externas que no usen este circuito.
+
+Sin NIF o número comparable se permite guardar con aviso de limitación en UI: no se afirma haber descartado duplicados. El importe/fecha no se usan solos como identidad. Una referencia reutilizada en otro año puede generar aviso y requiere revisión, no borrado automático.
+
+La coincidencia con una **factura operativa** conserva su alerta informativa: es legítimo tener una captura enlazable para ese documento. No se exige la confirmación de duplicado de captura por ese único motivo.
+
+El listado muestra «Posible duplicado» con el texto de las alertas persistidas. No se recalculan todos los históricos ni se marcan retroactivamente las primeras copias; no hay limpieza/fusión/reasignación automática.
 
 ## Abrir sugerencias
 

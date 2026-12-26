@@ -23,6 +23,30 @@ function renderForm(initialValues = emptyAccountingInvoice()) {
 }
 
 describe("AccountingInvoiceForm", () => {
+  it("does not confirm a duplicate on normal form submission (including Enter)", async () => {
+    const data = { ...emptyAccountingInvoice(), date: "2026-08-01", invoiceNumber: "A/42", taxId: "B12345678" }
+    const onSubmit = vi.fn().mockResolvedValue(false)
+    const { container } = render(<AccountingInvoiceForm
+      initialValues={data}
+      onCancel={vi.fn()}
+      onSubmit={onSubmit}
+      saving={false}
+      duplicateWarning={{
+        formSnapshot: JSON.stringify(data),
+        duplicates: [{
+          id: "other", invoiceNumber: "A/42", supplierOrCreditor: "Proveedor", date: "2026-08-01T00:00:00.000Z",
+          invoiceTotal: 121, createdAt: "2026-08-01T10:00:00.000Z", createdBy: null,
+        }],
+      }}
+    />)
+    fireEvent.submit(container.querySelector("form")!)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(data))
+    const confirmButton = screen.getByRole("button", { name: /He revisado las coincidencias/ })
+    expect(confirmButton).toHaveAttribute("type", "button")
+    fireEvent.click(confirmButton)
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith(data, ["other"]))
+  })
+
   it("calculates the VAT when a manual taxable base is entered", async () => {
     const user = userEvent.setup()
     renderForm()
