@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { publishScheduleSchema, scheduleAddDays, scheduleCoverage, scheduleLanes, scheduleMinutes, scheduleMonday, scheduleSegments, scheduleTime, scheduleWeekSchema } from "../employee-schedule"
+import { publishScheduleSchema, resizeScheduleBlock, scheduleAddDays, scheduleCoverage, scheduleLanes, scheduleMinutes, scheduleMonday, scheduleSegments, scheduleTime, scheduleWeekSchema } from "../employee-schedule"
 
 const block = { id: "a", userId: "worker", date: "2026-12-28", startsAt: 480, endsAt: 960 }
 const input = { startsOn: "2026-12-28", expectedRevision: 0, holidayDates: ["2027-01-01"], blocks: [block] }
@@ -48,5 +48,35 @@ describe("weekly schedule rules", () => {
   it("lays out overlapping employees side by side and reuses columns for adjacent shifts", () => {
     const result = scheduleLanes([block, { ...block, id: "b", userId: "other", startsAt: 500, endsAt: 900 }, { ...block, id: "c", startsAt: 960, endsAt: 1000 }])
     expect(result.map(({ lane, columns }) => [lane, columns])).toEqual([[0, 2], [1, 2], [0, 1]])
+  })
+  it("resizes one edge in 15-minute steps while preserving the other", () => {
+    expect(resizeScheduleBlock(block, "end", 53, [block])).toMatchObject({ startsAt: 480, endsAt: 1020 })
+    expect(resizeScheduleBlock(block, "start", -23, [block])).toMatchObject({ startsAt: 450, endsAt: 960 })
+    expect(resizeScheduleBlock(block, "end", 4, [block])).toEqual(block)
+  })
+  it("clamps resizing to 06:30–21:30 and a minimum 15-minute block", () => {
+    expect(resizeScheduleBlock(block, "start", -1000, [block]).startsAt).toBe(390)
+    expect(resizeScheduleBlock(block, "end", 1000, [block]).endsAt).toBe(1290)
+    expect(resizeScheduleBlock(block, "start", 1000, [block]).startsAt).toBe(945)
+    expect(resizeScheduleBlock(block, "end", -1000, [block]).endsAt).toBe(495)
+  })
+  it("stops at adjacent shifts of the same employee without affecting other people/dates", () => {
+    const others = [
+      block,
+      { ...block, id: "previous", startsAt: 390, endsAt: 450 },
+      { ...block, id: "next", startsAt: 1050, endsAt: 1200 },
+      { ...block, id: "colleague", userId: "other", startsAt: 960, endsAt: 1050 },
+      { ...block, id: "other-day", date: "2026-12-29", startsAt: 960, endsAt: 1050 },
+    ]
+    expect(resizeScheduleBlock(block, "start", -500, others).startsAt).toBe(450)
+    expect(resizeScheduleBlock(block, "end", 500, others).endsAt).toBe(1050)
+  })
+  it("does not truncate historical out-of-hours blocks or change very short records without a gesture", () => {
+    const legacy = { ...block, startsAt: 300, endsAt: 1350 }
+    expect(resizeScheduleBlock(legacy, "start", 0, [legacy])).toEqual(legacy)
+    expect(resizeScheduleBlock(legacy, "end", 1000, [legacy]).endsAt).toBe(1350)
+    const short = { ...block, endsAt: 485 }
+    expect(resizeScheduleBlock(short, "start", 0, [short])).toEqual(short)
+    expect(resizeScheduleBlock(block, "end", NaN, [block])).toEqual(block)
   })
 })

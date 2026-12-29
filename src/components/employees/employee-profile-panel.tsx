@@ -151,9 +151,9 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
         </li>)}
       </ul>}
     </div>}
-    {(tab === "horarios" || tab === "trabajo") && <div className="ui-panel space-y-4">
-      {tab === "horarios" && !manage && <EmployeeWeeklySchedule />}
-      <h3 className="text-lg font-semibold">{tab === "horarios" ? "Mi horario" : "Días trabajados y festivos"}</h3>
+    {tab === "horarios" && <EmployeeWeeklySchedule key={userId} userId={userId} />}
+    {tab === "trabajo" && <div className="ui-panel space-y-4">
+      <h3 className="text-lg font-semibold">Días trabajados y festivos</h3>
       <p className="text-sm">{workedDays} días registrados como trabajados · {workedHolidays} festivos trabajados en {year}.</p>
       <p className="text-xs text-gray-600">El horario previsto no acredita asistencia. Los días trabajados y festivos los registra el responsable, independientemente de los turnos de caja.</p>
       <p className="text-xs text-gray-600">Para generar 1 día libre por un festivo, marca «Día festivo» y «Día realmente trabajado» y guarda la jornada. Marcar solo el festivo no suma descanso; corregir o desmarcar una jornada recalcula el saldo sin duplicarlo.</p>

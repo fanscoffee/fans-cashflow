@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/with-auth"
-import { canManageEmployees, employeeToday } from "@/lib/employee-profile"
+import { canManageEmployees, canReadEmployee, employeeToday } from "@/lib/employee-profile"
 import { employeeErrorResponse, employeePrivateHeaders } from "@/lib/employee-profile-http"
-import { scheduleMonday, scheduleWeekSchema } from "@/lib/employee-schedule"
+import { scheduleMonday, scheduleUserIdSchema, scheduleWeekSchema } from "@/lib/employee-schedule"
 import { confirmScheduleHoliday, publishEmployeeSchedule, readEmployeeSchedule } from "@/lib/employee-schedule-service"
 
 export const GET = withAuth(async (request, session) => {
   try {
-    const startsOn = scheduleWeekSchema.parse(new URL(request.url).searchParams.get("week") || scheduleMonday(employeeToday()))
-    return NextResponse.json(await readEmployeeSchedule(session.user, startsOn), { headers: employeePrivateHeaders })
+    const query = new URL(request.url).searchParams
+    const startsOn = scheduleWeekSchema.parse(query.get("week") || scheduleMonday(employeeToday()))
+    const userId = scheduleUserIdSchema.optional().parse(query.get("userId") ?? undefined)
+    if (userId && !canReadEmployee(session.user, userId)) return NextResponse.json({ error: "No autorizado" }, { status: 403, headers: employeePrivateHeaders })
+    return NextResponse.json(await readEmployeeSchedule(session.user, startsOn, userId), { headers: employeePrivateHeaders })
   } catch (error) { return employeeErrorResponse(error) }
 })
 

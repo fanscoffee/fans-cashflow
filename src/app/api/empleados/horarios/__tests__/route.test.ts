@@ -23,11 +23,29 @@ describe("schedule API", () => {
     }
     expect(readEmployeeSchedule).not.toHaveBeenCalled()
   })
-  it("uses the authenticated employee, ignoring a forged user id in the query", async () => {
+  it("rejects an employee attempting to read another user's schedule", async () => {
     const response = await GET(new Request("http://localhost/?week=2026-06-01&userId=other") as NextRequest)
+    expect(response.status).toBe(403)
+    expect(readEmployeeSchedule).not.toHaveBeenCalled()
+  })
+  it("uses the authenticated employee when no target is supplied", async () => {
+    const response = await GET(request())
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toContain("no-store")
-    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "worker", role: "EMPLEADO" }, "2026-06-01")
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "worker", role: "EMPLEADO" }, "2026-06-01", undefined)
+  })
+  it("allows an employee to request their own personal schedule explicitly", async () => {
+    expect((await GET(new Request("http://localhost/?week=2026-06-01&userId=worker") as NextRequest)).status).toBe(200)
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "worker", role: "EMPLEADO" }, "2026-06-01", "worker")
+  })
+  it.each(["ADMIN", "SOCIO"])("lets %s request the selected employee, not the manager's own schedule", async (role) => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role } } as any)
+    expect((await GET(new Request("http://localhost/?week=2026-06-01&userId=worker") as NextRequest)).status).toBe(200)
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "manager", role }, "2026-06-01", "worker")
+  })
+  it.each(["", "x".repeat(101)])("rejects invalid personal schedule selectors before querying", async (userId) => {
+    expect((await GET(new Request(`http://localhost/?week=2026-06-01&userId=${userId}`) as NextRequest)).status).toBe(400)
+    expect(readEmployeeSchedule).not.toHaveBeenCalled()
   })
   it("rejects malformed or non-Monday weeks before reading", async () => {
     for (const week of ["oops", "2026-06-02"]) expect((await GET(request("GET", undefined, week))).status).toBe(400)

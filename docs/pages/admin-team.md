@@ -4,7 +4,9 @@ Fuente: [`admin/equipo/page.tsx`](../../src/app/(dashboard)/admin/equipo/page.ts
 
 Entrada Gestión → Equipo. ADMIN y PARTNER pueden seleccionar empleado y año, registrar fecha de entrada, publicar/retirar nóminas PDF privadas, registrar/corregir horarios y trabajo/festivos, registrar/anular vacaciones. El socio utiliza normalmente [su ruta equivalente](partner-team.md); los endpoints mantienen el mismo permiso.
 
-Abre **Calendario semanal**: equipo completo, días/horas, arrastrar/editar bloques y publicar semana. **Perfiles y nóminas** conserva la gestión individual. Los empleados solo ven sus propios horarios tras publicar. [Calendario y estados](../components/employee-weekly-schedule.md).
+Abre **Calendario semanal**: equipo de acceso activo en franja **06:30–21:30**, mover bloques y estirar sus bordes para cambiar duración sin formulario; publicar semana aplica los cambios a empleados. Las cuentas revocadas quedan fuera del cuadrante y del selector de **Perfiles y nóminas**, conservando historial sin borrarlo. Los empleados solo ven sus propios horarios tras publicar. [Calendario y estados](../components/employee-weekly-schedule.md).
+
+En un perfil, **Mi horario** muestra solo el calendario publicado de la persona seleccionada, en consulta; no muestra el formulario antiguo ni horarios del socio/compañeros. Registrar asistencia y festivos se mantiene en **Días trabajados y festivos**.
 
 Las modificaciones se auditan. Fechas/jornadas existentes incluyen versión; fallo no descarta formulario. No se altera caja, fondo, facturas o pagos.
 

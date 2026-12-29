@@ -68,12 +68,38 @@ describe("employee API privacy and payroll", () => {
     as(role)
     expect((await list(req())).status).toBe(200)
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true, name: true, email: true } }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { role: "EMPLOYEE", authVersion: { gte: 0 } } }))
     expect((await PATCH(req("PATCH", { action: "PROFILE", startDate: "2026-01-01" }), context)).status).toBe(200)
     expect(changeEmployeeProfile).toHaveBeenCalledWith("worker", "manager", { action: "PROFILE", startDate: "2026-01-01" })
   })
   it("rejects invalid years before loading records", async () => {
     expect((await profile(new Request("http://localhost/?year=oops") as NextRequest, context)).status).toBe(400)
     expect(readEmployeeProfile).not.toHaveBeenCalled()
+  })
+  it("lists only active and reactivated employees, without changing historical records", async () => {
+    const accounts = [
+      { id: "active", name: "Persona activa", email: "active@example.test", role: "EMPLOYEE", authVersion: 0 },
+      { id: "revoked", name: "Persona inactiva", email: "revoked@example.test", role: "EMPLOYEE", authVersion: -1 },
+      { id: "restored", name: "Persona reactivada", email: "restored@example.test", role: "EMPLOYEE", authVersion: 1000000000 },
+    ]
+    vi.mocked(prisma.user.findMany).mockImplementationOnce((args) => {
+      const where = args?.where as { role: string; authVersion: { gte: number } }
+      return Promise.resolve(accounts.filter((account) => account.role === where.role && account.authVersion >= where.authVersion.gte)
+        .map(({ id, name, email }) => ({ id, name, email }))) as any
+    })
+    const response = await list(req())
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(await response.json()).toEqual({ employees: [
+      { id: "active", name: "Persona activa", email: "active@example.test" },
+      { id: "restored", name: "Persona reactivada", email: "restored@example.test" },
+    ] })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.employeePayslip.update).not.toHaveBeenCalled()
+  })
+  it("returns an empty active directory when no account can be selected", async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([])
+    expect(await (await list(req())).json()).toEqual({ employees: [] })
   })
   it("does not disclose or fetch another worker's payslip", async () => {
     as("EMPLOYEE", "another-worker")

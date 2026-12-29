@@ -1,17 +1,21 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 import { employeeDateSchema, employeeToday } from "@/lib/employee-profile"
 import {
-  publishScheduleSchema, scheduleAddDays, scheduleLanes, scheduleMinutes, scheduleSegments,
-  scheduleMonday, scheduleTime, type EmployeeSchedulePayload, type ScheduleBlock,
+  publishScheduleSchema, resizeScheduleBlock, scheduleAddDays, scheduleLanes, scheduleMinutes, scheduleSegments,
+  scheduleClosingMinute, scheduleMonday, scheduleOpeningMinute, scheduleResizeStep, scheduleTime,
+  type EmployeeSchedulePayload, type ScheduleBlock, type ScheduleResizeEdge,
 } from "@/lib/employee-schedule"
 
 const colors = ["#dbeafe", "#dcfce7", "#fef3c7", "#fce7f3", "#ede9fe", "#cffafe", "#ffedd5"]
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Madrid" })
 type Editor = { id: string | null; userId: string; date: string; start: string; end: string }
+type Resize = { original: ScheduleBlock; preview: ScheduleBlock; edge: ScheduleResizeEdge; startY: number; pointerId: number }
+const minuteScale = 0.45
 
-export default function EmployeeWeeklySchedule({ manage = false }: { manage?: boolean }) {
+export default function EmployeeWeeklySchedule({ manage: requestedManage = false, userId }: { manage?: boolean; userId?: string }) {
+  const manage = requestedManage && !userId
   const [week, setWeek] = useState(() => scheduleMonday(employeeToday()))
   const [data, setData] = useState<EmployeeSchedulePayload | null>(null)
   const [blocks, setBlocks] = useState<ScheduleBlock[]>([])
@@ -24,8 +28,7 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
   const [message, setMessage] = useState("")
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<Editor | null>(null)
-  const [viewStart, setViewStart] = useState(6)
-  const [viewEnd, setViewEnd] = useState(23)
+  const [resizing, setResizing] = useState<Resize | null>(null)
   const sequence = useRef(0)
   const editorRef = useRef<HTMLSelectElement>(null)
 
@@ -35,7 +38,7 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
     setLoading(true); setData(null); setError(""); setEditor(null)
     void (async () => {
       try {
-        const response = await fetch(`/api/empleados/horarios?week=${week}`, { cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/empleados/horarios?week=${week}${userId ? `&userId=${encodeURIComponent(userId)}` : ""}`, { cache: "no-store", signal: controller.signal })
         const result = await response.json()
         if (controller.signal.aborted) return
         if (!response.ok) throw new Error(result.error || "No se pudo cargar la semana")
@@ -46,21 +49,21 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
       finally { if (!controller.signal.aborted) setLoading(false) }
     })()
     return () => controller.abort()
-  }, [week, revision])
+  }, [week, revision, userId])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
-    if (!dirty && !editor) return
+    if (!dirty && !editor && !resizing) return
     const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = "" }
     window.addEventListener("beforeunload", beforeUnload)
     return () => window.removeEventListener("beforeunload", beforeUnload)
-  }, [dirty, editor])
+  }, [dirty, editor, resizing])
   useEffect(() => { if (editor) editorRef.current?.focus() }, [editor])
 
   function navigate(date: string) {
     if (!employeeDateSchema.safeParse(date).success) return
     const next = scheduleMonday(date)
-    if (next === week || saving || ((dirty || editor) && !window.confirm("Hay cambios sin publicar. ¿Descartarlos y cambiar de semana?"))) return
+    if (next === week || saving || resizing || ((dirty || editor) && !window.confirm("Hay cambios sin publicar. ¿Descartarlos y cambiar de semana?"))) return
     setDirty(false); setMessage(""); setWeek(next)
   }
   const days = Array.from({ length: 7 }, (_, index) => scheduleAddDays(week, index))
@@ -80,12 +83,59 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
     setBlocks(next); setDirty(true); setError(""); setMessage("")
     return true
   }
-  function openEditor(date: string, startsAt = 9 * 60) {
-    if (!manage || saving) return
-    setEditor({ id: null, userId: selected, date, start: scheduleTime(startsAt), end: scheduleTime(Math.min(1440, startsAt + 4 * 60)) })
+  function openEditor(date: string, startsAt = scheduleOpeningMinute) {
+    if (!manage || saving || resizing) return
+    setEditor({ id: null, userId: selected, date, start: scheduleTime(startsAt), end: scheduleTime(Math.min(scheduleClosingMinute, startsAt + 4 * 60)) })
+  }
+  function prepareDirectResize() {
+    if (!editor) return true
+    const original = blocks.find((block) => block.id === editor.id)
+    const unchanged = original && original.userId === editor.userId && original.date === editor.date
+      && original.startsAt === scheduleMinutes(editor.start) && original.endsAt === scheduleMinutes(editor.end)
+    if (!unchanged && !window.confirm("Hay cambios en el formulario sin aplicar. ¿Descartarlos y ajustar el bloque directamente?")) return false
+    setEditor(null)
+    return true
+  }
+  function startResize(event: ReactPointerEvent<HTMLButtonElement>, block: ScheduleBlock, edge: ScheduleResizeEdge) {
+    if (!manage || saving || resizing || event.button !== 0 || !prepareDirectResize()) return
+    event.preventDefault(); event.stopPropagation()
+    const value = { original: block, preview: block, edge, startY: event.clientY, pointerId: event.pointerId }
+    setResizing(value)
+    event.currentTarget.focus({ preventScroll: true })
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  function updateResize(event: ReactPointerEvent<HTMLButtonElement>) {
+    const current = resizing
+    if (!current || current.pointerId !== event.pointerId) return
+    event.preventDefault()
+    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, blocks)
+    const next = { ...current, preview }
+    setResizing(next)
+  }
+  function endResize(event: ReactPointerEvent<HTMLButtonElement>, cancel = false) {
+    const current = resizing
+    if (!current || current.pointerId !== event.pointerId) return
+    event.preventDefault(); event.stopPropagation()
+    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, blocks)
+    setResizing(null)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (!cancel && (preview.startsAt !== current.original.startsAt || preview.endsAt !== current.original.endsAt)) {
+      changeBlocks(blocks.map((block) => block.id === preview.id ? preview : block))
+    }
+  }
+  function lostResizeCapture(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (resizing?.pointerId === event.pointerId) setResizing(null)
+  }
+  function resizeKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, block: ScheduleBlock, edge: ScheduleResizeEdge) {
+    if (event.key === "Escape" && resizing) { setResizing(null); event.preventDefault(); return }
+    if (resizing || !["ArrowUp", "ArrowDown"].includes(event.key)) return
+    event.preventDefault()
+    if (!prepareDirectResize()) return
+    const next = resizeScheduleBlock(block, edge, event.key === "ArrowUp" ? -scheduleResizeStep : scheduleResizeStep, blocks)
+    if (next.startsAt !== block.startsAt || next.endsAt !== block.endsAt) changeBlocks(blocks.map((item) => item.id === block.id ? next : item))
   }
   async function publish() {
-    if (!data || saving || editor) return
+    if (!data || saving || editor || resizing) return
     setSaving(true); setError(""); setMessage("")
     try {
       const response = await fetch("/api/empleados/horarios", {
@@ -100,7 +150,7 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
     finally { setSaving(false) }
   }
   async function confirmHoliday(userId: string, date: string) {
-    if (!data || saving || dirty || !window.confirm(`¿Confirmar que ${names.get(userId)} trabajó el festivo del ${dateLabel(date)}? Generará 1 día libre; repetir la confirmación no duplica el día.`)) return
+    if (!data || saving || dirty || resizing || !window.confirm(`¿Confirmar que ${names.get(userId)} trabajó el festivo del ${dateLabel(date)}? Generará 1 día libre; repetir la confirmación no duplica el día.`)) return
     setSaving(true); setError(""); setMessage("")
     try {
       const response = await fetch("/api/empleados/horarios", {
@@ -114,49 +164,52 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
     finally { setSaving(false) }
   }
 
-  // La ventana se amplía siempre para no ocultar bloques fuera del horario visual.
-  const from = Math.min(viewStart * 60, ...blocks.map((block) => Math.floor(block.startsAt / 60) * 60))
-  const to = Math.max(viewEnd * 60, ...blocks.map((block) => Math.ceil(block.endsAt / 60) * 60))
-  const scale = 0.45
+  const visibleBlocks = resizing ? blocks.map((block) => block.id === resizing.original.id ? resizing.preview : block) : blocks
+  const blockOrder = new Map(blocks.map((block, index) => [block.id, index]))
+  // La vista habitual es 06:30–21:30; nunca oculta ni recorta registros anteriores.
+  const from = Math.min(scheduleOpeningMinute, ...blocks.map((block) => Math.floor(block.startsAt / 15) * 15))
+  const to = Math.max(scheduleClosingMinute, ...blocks.map((block) => Math.ceil(block.endsAt / 15) * 15))
+  const scale = minuteScale
   const height = (to - from) * scale
+  const hourLabels = [from, ...Array.from({ length: 24 }, (_, hour) => hour * 60).filter((minute) => minute > from && minute < to), to]
 
   return <section className="ui-panel space-y-4" aria-label={manage ? "Planificador semanal del equipo" : "Mi horario semanal"}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="text-xl font-semibold">{manage ? "Cuadrante semanal" : "Mi horario publicado"}</h2>
         <p className="text-sm text-gray-600">{dateLabel(week)} — {dateLabel(days[6])}</p></div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="ui-button" disabled={saving} onClick={() => navigate(scheduleAddDays(week, -7))}>Semana anterior</button>
-        <label className="text-sm">Semana del<input aria-label="Semana del" type="date" value={week} disabled={saving} onChange={(event) => navigate(event.target.value)} /></label>
-        <button type="button" className="ui-button" disabled={saving} onClick={() => navigate(scheduleAddDays(week, 7))}>Semana siguiente</button>
-        <button type="button" className="ui-button" disabled={saving} onClick={() => navigate(employeeToday())}>Hoy</button>
+        <button type="button" className="ui-button" disabled={saving || !!resizing} onClick={() => navigate(scheduleAddDays(week, -7))}>Semana anterior</button>
+        <label className="text-sm">Semana del<input aria-label="Semana del" type="date" value={week} disabled={saving || !!resizing} onChange={(event) => navigate(event.target.value)} /></label>
+        <button type="button" className="ui-button" disabled={saving || !!resizing} onClick={() => navigate(scheduleAddDays(week, 7))}>Semana siguiente</button>
+        <button type="button" className="ui-button" disabled={saving || !!resizing} onClick={() => navigate(employeeToday())}>Hoy</button>
       </div>
     </div>
     {error && <p role="alert" className="ui-notice ui-notice-error">{error}</p>}
     {message && <p role="status" className="ui-notice ui-notice-success">{message}</p>}
     {loading ? <p role="status">Cargando semana...</p> : !data ? <button className="ui-button" onClick={() => setRevision((value) => value + 1)}>Reintentar semana</button> : <>
+      {!manage && data.publishedAt && !blocks.length && <p className="text-sm text-gray-600">No hay turnos publicados para esta persona en la semana seleccionada.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">{dirty ? "Cambios sin publicar" : data.publishedAt ? `Publicada · versión ${data.revision}` : "Semana sin publicar"}
           {!manage && !data.publishedAt && " · El responsable aún no ha publicado horarios."}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm">Mostrar desde<select value={viewStart} onChange={(event) => setViewStart(Number(event.target.value))}>{Array.from({ length: viewEnd }, (_, hour) => <option key={hour} value={hour}>{scheduleTime(hour * 60)}</option>)}</select></label>
-          <label className="text-sm">Mostrar hasta<select value={viewEnd} onChange={(event) => setViewEnd(Number(event.target.value))}>{Array.from({ length: 24 - viewStart }, (_, index) => viewStart + index + 1).map((hour) => <option key={hour} value={hour}>{scheduleTime(hour * 60)}</option>)}</select></label>
+          <p className="text-sm">Horario del local: <strong>06:30–21:30</strong></p>
           {manage && <>
-            <button type="button" className="ui-button" disabled={saving} onClick={() => {
+            <button type="button" className="ui-button" disabled={saving || !!resizing} onClick={() => {
               if ((!dirty && !editor) || window.confirm("¿Descartar tus cambios y recargar la semana publicada?")) { setDirty(false); setRevision((value) => value + 1) }
             }}>Recargar semana</button>
-            <button type="button" className="ui-button" disabled={saving || !dirty} onClick={() => {
+            <button type="button" className="ui-button" disabled={saving || !dirty || !!resizing} onClick={() => {
               if (!window.confirm("¿Descartar todos los cambios sin publicar?")) return
               setBlocks(data.blocks); setHolidays(data.holidayDates); setDirty(false); setEditor(null); setError("")
             }}>Descartar cambios</button>
-            <button type="button" className="ui-button ui-button-primary" disabled={saving || !dirty || !!editor} onClick={() => void publish()}>{saving ? "Publicando..." : "Guardar y publicar semana"}</button>
+            <button type="button" className="ui-button ui-button-primary" disabled={saving || !dirty || !!editor || !!resizing} onClick={() => void publish()}>{saving ? "Publicando..." : "Guardar y publicar semana"}</button>
           </>}
         </div>
       </div>
       {manage && <div className="space-y-2">
-        <p className="text-sm text-gray-600">Arrastra una persona a un día/hora o pulsa «Añadir bloque». Arrastra los bloques para moverlos; púlsalos para editar duración, empleado o día. Admite turnos partidos. Las ediciones no son visibles hasta publicar.</p>
+        <p className="text-sm text-gray-600">Arrastra una persona a un día/hora. Estira el borde superior o inferior del bloque para cambiar entrada o salida, en pasos de 15 minutos. Arrastra el centro para moverlo; púlsalo para editar otros detalles. Las ediciones no son visibles hasta publicar.</p>
         <div className="flex flex-wrap gap-2" aria-label="Empleados disponibles">
-          {data.employees.map((employee) => <button key={employee.id} type="button" disabled={saving || !employee.startDate}
-            draggable={!saving && !!employee.startDate} aria-pressed={selected === employee.id}
+          {data.employees.map((employee) => <button key={employee.id} type="button" disabled={saving || !!resizing || !employee.startDate}
+            draggable={!saving && !resizing && !!employee.startDate} aria-pressed={selected === employee.id}
             className={`rounded-md border px-3 py-2 text-sm text-gray-900 ${selected === employee.id ? "ring-2 ring-blue-600" : ""}`}
             style={{ backgroundColor: color(employee.id) }}
             onClick={() => setSelected(employee.id)}
@@ -165,6 +218,8 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
           </button>)}
         </div>
       </div>}
+      {resizing && <p role="status" className="text-sm font-semibold text-blue-800">Ajustando bloque: {scheduleTime(resizing.preview.startsAt)}–{scheduleTime(resizing.preview.endsAt)}. Suelta para aplicar; Escape para cancelar.</p>}
+      {(from < scheduleOpeningMinute || to > scheduleClosingMinute) && <p className="text-xs text-amber-800">Hay horarios anteriores fuera de 06:30–21:30. Se muestran completos, sin modificarlos automáticamente.</p>}
       {blocks.some((block) => vacation(block.userId, block.date)) && <p role="alert" className="ui-notice ui-notice-error">El cuadrante contiene trabajo durante vacaciones. Esos bloques no cuentan como cobertura disponible; corrígelos antes de publicar.</p>}
       {editor && manage && <form className="space-y-3 rounded-lg border-2 border-blue-500 bg-blue-50 p-4" aria-label="Editar bloque de trabajo" onSubmit={(event) => {
         event.preventDefault()
@@ -176,8 +231,8 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
         <div className="flex flex-wrap items-end gap-3">
           <label>Persona<select ref={editorRef} required value={editor.userId} onChange={(event) => setEditor({ ...editor, userId: event.target.value })}><option value="">Selecciona empleado</option>{data.employees.map((employee) => <option key={employee.id} value={employee.id} disabled={!employee.startDate}>{employee.name || "Empleado"}</option>)}</select></label>
           <label>Fecha del bloque<input required type="date" min={week} max={days[6]} value={editor.date} onChange={(event) => setEditor({ ...editor, date: event.target.value })} /></label>
-          <label>Hora de entrada<input required type="time" value={editor.start} onChange={(event) => setEditor({ ...editor, start: event.target.value })} /></label>
-          <label>Hora de salida<input required type="text" inputMode="numeric" placeholder="HH:MM (hasta 24:00)" pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00" value={editor.end} onChange={(event) => setEditor({ ...editor, end: event.target.value })} /></label>
+          <label>Hora de entrada<input required type="time" min="06:30" max="21:30" value={editor.start} onChange={(event) => setEditor({ ...editor, start: event.target.value })} /></label>
+          <label>Hora de salida<input required type="time" min="06:30" max="21:30" value={editor.end} onChange={(event) => setEditor({ ...editor, end: event.target.value })} /></label>
           <button className="ui-button ui-button-primary">Aplicar bloque</button>
           <button type="button" className="ui-button" onClick={() => setEditor(null)}>Cancelar bloque</button>
           {editor.id && <button type="button" className="ui-button" onClick={() => { if (changeBlocks(blocks.filter((block) => block.id !== editor.id))) setEditor(null) }}>Eliminar bloque</button>}
@@ -189,23 +244,23 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
             <div className="text-xs text-gray-500">Hora</div>
             {days.map((date) => <div key={date} className={`space-y-1 p-2 text-center text-xs ${holidays.includes(date) ? "bg-amber-100" : "bg-gray-100"}`}>
               <h3 className="font-semibold">{dateLabel(date)}</h3>
-              {manage ? <label className="block"><input type="checkbox" checked={holidays.includes(date)} disabled={saving} onChange={(event) => {
+              {manage ? <label className="block"><input type="checkbox" checked={holidays.includes(date)} disabled={saving || !!resizing} onChange={(event) => {
                 setHolidays(event.target.checked ? [...holidays, date] : holidays.filter((day) => day !== date)); setDirty(true); setMessage("")
               }} /> Festivo {dateLabel(date)}</label> : holidays.includes(date) && <p>Festivo</p>}
-              <p>{scheduleTime(blocks.filter((block) => block.date === date).reduce((sum, block) => sum + block.endsAt - block.startsAt, 0))} h-persona</p>
-              {manage && <button className="ui-button ui-button-small" disabled={saving || !!editor} onClick={() => openEditor(date)}>Añadir bloque {dateLabel(date)}</button>}
+              <p>{scheduleTime(visibleBlocks.filter((block) => block.date === date).reduce((sum, block) => sum + block.endsAt - block.startsAt, 0))} h-persona</p>
+              {manage && <button className="ui-button ui-button-small" disabled={saving || !!editor || !!resizing} onClick={() => openEditor(date)}>Añadir bloque {dateLabel(date)}</button>}
               {data.vacations.filter((period) => period.startsOn <= date && period.endsOn >= date).map((period) => <p key={`${period.userId}-${period.startsOn}`} className="text-orange-800">{names.get(period.userId)} · vacaciones</p>)}
-              {manage && holidays.includes(date) && date <= employeeToday() && [...new Set(blocks.filter((block) => block.date === date).map((block) => block.userId))].map((userId) => <button key={userId} type="button" className="ui-button ui-button-small" disabled={saving || dirty || !!editor} onClick={() => void confirmHoliday(userId, date)}>
+              {manage && holidays.includes(date) && date <= employeeToday() && [...new Set(blocks.filter((block) => block.date === date).map((block) => block.userId))].map((userId) => <button key={userId} type="button" className="ui-button ui-button-small" disabled={saving || dirty || !!editor || !!resizing} onClick={() => void confirmHoliday(userId, date)}>
                 Confirmar festivo trabajado: {names.get(userId)}
               </button>)}
             </div>)}
             <div className="relative text-[10px] text-gray-500" style={{ height }}>
-              {Array.from({ length: (to - from) / 60 }, (_, index) => <span className="absolute left-0" key={index} style={{ top: index * 60 * scale }}>{scheduleTime(from + index * 60)}</span>)}
+              {hourLabels.map((minute) => <span className="absolute left-0" key={minute} style={{ top: (minute - from) * scale, transform: minute === to ? "translateY(-100%)" : undefined }}>{scheduleTime(minute)}</span>)}
             </div>
             {days.map((date) => <div key={date} aria-label={`Cuadrante ${date}`} className="relative border-x border-gray-200" style={{ height }}
-              onDragOver={(event) => { if (manage && !saving && !editor) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
+              onDragOver={(event) => { if (manage && !saving && !editor && !resizing) { event.preventDefault(); event.dataTransfer.dropEffect = "move" } }}
               onDrop={(event) => {
-                if (!manage || saving || editor) return
+                if (!manage || saving || editor || resizing) return
                 event.preventDefault()
                 try {
                   const dragged = JSON.parse(event.dataTransfer.getData("application/x-employee-schedule")) as { id?: string; userId: string; offset?: number }
@@ -213,37 +268,58 @@ export default function EmployeeWeeklySchedule({ manage = false }: { manage?: bo
                   const duration = existing ? existing.endsAt - existing.startsAt : 240
                   const point = Math.round((from + (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale - (dragged.offset || 0)) / 15) * 15
                   if (!Number.isFinite(point)) throw new Error("Posición no disponible")
-                  const startsAt = Math.max(0, Math.min(1440 - duration, point))
-                  changeBlocks([...blocks.filter((block) => block.id !== dragged.id), { id: dragged.id || `local-${++sequence.current}`, userId: dragged.userId, date, startsAt, endsAt: startsAt + duration }])
+                  if (existing && duration > scheduleClosingMinute - scheduleOpeningMinute) { setError("Este bloque supera la franja del local. Ajusta sus horas desde el formulario."); return }
+                  const startsAt = Math.max(scheduleOpeningMinute, Math.min(scheduleClosingMinute - (existing ? duration : scheduleResizeStep), point))
+                  changeBlocks([...blocks.filter((block) => block.id !== dragged.id), { id: dragged.id || `local-${++sequence.current}`, userId: dragged.userId, date, startsAt, endsAt: Math.min(scheduleClosingMinute, startsAt + duration) }])
                 } catch { setError("No se pudo mover el bloque. Utiliza el formulario de edición.") }
               }}>
-              {scheduleSegments(blocks.filter((block) => !vacation(block.userId, block.date)), date, from, to).map((segment) => {
+              {scheduleSegments(visibleBlocks.filter((block) => !vacation(block.userId, block.date)), date, from, to).map((segment) => {
                 return <div key={segment.startsAt} className={`absolute inset-x-0 border-t border-gray-200 ${segment.userIds.length ? "bg-green-50" : "bg-gray-50"}`}
                   style={{ top: (segment.startsAt - from) * scale, height: (segment.endsAt - segment.startsAt) * scale, backgroundImage: "repeating-linear-gradient(to bottom, transparent, transparent 26px, #e5e7eb 26px, #e5e7eb 27px)" }}
                   title={`${scheduleTime(segment.startsAt)}–${scheduleTime(segment.endsAt)}: ${segment.userIds.length ? segment.userIds.map((id) => names.get(id)).join(", ") : "Sin personal asignado"}`}>
                   <span className="absolute right-0 text-[9px] text-gray-500">{segment.userIds.length || "—"}</span>
                 </div>
               })}
-              {scheduleLanes(blocks.filter((block) => block.date === date)).map(({ block, lane, columns }) => <button type="button" key={block.id}
-                aria-label={`${names.get(block.userId)}, ${dateLabel(date)}, ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
-                title={`${names.get(block.userId)} · ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
-                className={`absolute overflow-hidden rounded border p-1 text-left text-[11px] leading-tight text-gray-900 ${vacation(block.userId, date) ? "border-red-600" : "border-gray-400"}`}
+              {scheduleLanes(visibleBlocks.filter((block) => block.date === date)).sort((a, b) => (blockOrder.get(a.block.id) ?? 0) - (blockOrder.get(b.block.id) ?? 0)).map(({ block, lane, columns }) => <div key={block.id}
+                className={`absolute rounded border text-[11px] leading-tight text-gray-900 ${vacation(block.userId, date) ? "border-red-600" : resizing?.original.id === block.id ? "border-blue-700 ring-2 ring-blue-500" : "border-gray-400"}`}
                 style={{ top: (block.startsAt - from) * scale, height: Math.max(12, (block.endsAt - block.startsAt) * scale), left: `${lane * 92 / columns}%`, width: `${92 / columns}%`, backgroundColor: color(block.userId) }}
-                draggable={manage && !saving && !editor}
-                onDragStart={(event) => { event.dataTransfer.setData("application/x-employee-schedule", JSON.stringify({ id: block.id, userId: block.userId, offset: Math.max(0, (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale) })); event.dataTransfer.effectAllowed = "move" }}
-                onClick={() => { if (manage && !saving && !editor) setEditor({ id: block.id, userId: block.userId, date, start: scheduleTime(block.startsAt), end: scheduleTime(block.endsAt) }) }}>
-                <strong className="block">{names.get(block.userId)}</strong>{scheduleTime(block.startsAt)}–{scheduleTime(block.endsAt)}
+                draggable={manage && !saving && !editor && !resizing}
+                onDragStart={(event) => { if (resizing) { event.preventDefault(); return }; event.dataTransfer.setData("application/x-employee-schedule", JSON.stringify({ id: block.id, userId: block.userId, offset: Math.max(0, (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale) })); event.dataTransfer.effectAllowed = "move" }}>
+                <button type="button" className="h-full w-full overflow-hidden px-1 py-2 text-left"
+                  aria-label={`${names.get(block.userId)}, ${dateLabel(date)}, ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
+                  title={`${names.get(block.userId)} · ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
+                  onClick={() => { if (manage && !saving && !editor && !resizing) setEditor({ id: block.id, userId: block.userId, date, start: scheduleTime(block.startsAt), end: scheduleTime(block.endsAt) }) }}>
+                  <strong className="block">{names.get(block.userId)}</strong>{scheduleTime(block.startsAt)}–{scheduleTime(block.endsAt)}
                 {holidays.includes(date) && <span className="block">Festivo previsto</span>}
                 {vacation(block.userId, date) && <span className="block font-bold">Conflicto: vacaciones</span>}
-              </button>)}
+                </button>
+                {manage && (["start", "end"] as const).map((edge) => <button key={edge} type="button" draggable={false}
+                  aria-label={`Ajustar ${edge === "start" ? "entrada" : "salida"} de ${names.get(block.userId)} ${dateLabel(date)}`}
+                  title="Arrastra para ajustar; flechas arriba/abajo: 15 minutos"
+                  disabled={saving || (!!resizing && resizing.original.id !== block.id)}
+                  className={`absolute inset-x-0 z-10 flex h-3 cursor-ns-resize touch-none items-center justify-center rounded bg-black/10 focus-visible:outline-2 focus-visible:outline-blue-700 ${edge === "start" ? "top-0" : "bottom-0"}`}
+                  style={{ height: Math.min(12, Math.max(12, (block.endsAt - block.startsAt) * scale) / 3) }}
+                  onPointerDown={(event) => startResize(event, block, edge)}
+                  onPointerMove={updateResize}
+                  onPointerUp={(event) => endResize(event)}
+                  onPointerCancel={(event) => endResize(event, true)}
+                  onLostPointerCapture={lostResizeCapture}
+                  onClick={(event) => { event.preventDefault(); event.stopPropagation() }}
+                  onKeyDown={(event) => resizeKeyDown(event, block, edge)}>
+                  <span className="h-0.5 w-6 rounded bg-gray-600" aria-hidden="true" />
+                </button>)}
+              </div>)}
             </div>)}
           </div>
         </div>
       </div>
-      <p className="text-xs text-gray-600">{manage ? "Verde: hay personal asignado; gris: sin bloques. El número indica personas simultáneas; los cambios de cobertura se calculan con las horas exactas. No se ha definido un mínimo de dotación ni horario de apertura. " : ""}Horario local Europe/Madrid. Planificar un festivo no confirma asistencia ni genera días libres. El responsable confirma el festivo trabajado tras realizarse; se registra en el perfil y no se duplica aunque tenga varios bloques ese día.</p>
+      <p className="text-xs text-gray-600">{manage
+        ? "Verde: hay personal asignado; gris: sin bloques. El número indica personas simultáneas; los cambios de cobertura se calculan con las horas exactas. Franja del local: 06:30–21:30, sin mínimo de dotación configurado. Planificar un festivo no confirma asistencia ni genera días libres; el responsable confirma el trabajo tras realizarse, sin duplicar días por varios bloques."
+        : "Solo se muestran los turnos publicados de esta persona. Son horas previstas, no un registro de asistencia."
+      } Horario local Europe/Madrid.</p>
       <div className="flex flex-wrap gap-3 text-sm" aria-label="Resumen semanal por empleado">
         {data.employees.map((employee) => <p key={employee.id} className="rounded border px-3 py-2" style={{ backgroundColor: color(employee.id) }}>
-          {employee.name || "Empleado"}: {(blocks.filter((block) => block.userId === employee.id).reduce((sum, block) => sum + block.endsAt - block.startsAt, 0) / 60).toLocaleString("es-ES", { maximumFractionDigits: 2 })} h previstas
+          {employee.name || "Empleado"}: {(visibleBlocks.filter((block) => block.userId === employee.id).reduce((sum, block) => sum + block.endsAt - block.startsAt, 0) / 60).toLocaleString("es-ES", { maximumFractionDigits: 2 })} h previstas
         </p>)}
       </div>
     </>}

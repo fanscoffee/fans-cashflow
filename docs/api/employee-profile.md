@@ -4,7 +4,7 @@
 
 | URL | Métodos / acceso | Contrato | Fuente |
 |---|---|---|---|
-| `/api/empleados` | GET ADMIN/PARTNER | Directorio de usuarios EMPLOYEE, solo id/nombre/email; no contraseñas ni datos bancarios | [route](../../src/app/api/empleados/route.ts) |
+| `/api/empleados` | GET ADMIN/PARTNER | Directorio de usuarios EMPLOYEE con acceso activo (`authVersion >= 0`), solo id/nombre/email; no contraseñas ni datos bancarios | [route](../../src/app/api/empleados/route.ts) |
 | `/api/empleados/horarios` | GET EMPLOYEE (solo propio) o gestor; PUT/POST gestor | Consulta/publicación semanal y confirmación explícita de festivo trabajado; contrato abajo | [route](../../src/app/api/empleados/horarios/route.ts) |
 | `/api/empleados/[userId]` | GET propietario EMPLOYEE o gestor; PATCH gestor | GET `year` 1900–2199, perfil/jornadas/vacaciones/PDFs/resumen; sin alta no inventa saldo. PATCH acciones descritas abajo | [route](../../src/app/api/empleados/[userId]/route.ts) |
 | `/api/empleados/[userId]/nominas` | POST gestor | multipart `year`, `month` 1–12, `file` PDF hasta 6 MiB; requiere perfil configurado, valida contenido y privacidad del bucket, publica/audita | [route](../../src/app/api/empleados/[userId]/nominas/route.ts) |
@@ -28,8 +28,13 @@ La API devuelve nombres de archivo y enlaces propios, nunca credenciales, rutas 
 ## Cuadrante semanal
 
 - GET `week`: lunes YYYY-MM-DD, por defecto semana actual Madrid; devuelve `startsOn`, `revision` (0 si inexistente), `publishedAt`, `holidayDates`, `employees` (id/nombre/alta), `blocks` (id/userId/date/startsAt/endsAt), `vacations` (userId/startsOn/endsOn). EMPLOYEE obtiene exclusivamente su identidad, bloques y ausencias mediante filtros SQL. Sin correos, notas ni metadatos de nóminas. GET no escribe.
+- GET `userId?`: selector individual (1–100 caracteres no vacíos). ADMIN/PARTNER pueden consultar al empleado seleccionado; EMPLOYEE solo puede indicar su propio ID (otro ID da 403 antes de consultar). Identidad, bloques y ausencias se filtran en servidor a la misma persona; empleado inexistente/no EMPLOYEE da 404. Sin parámetro se mantiene el cuadrante activo completo para gestores y solo propio para empleados.
 - PUT: `{ startsOn, expectedRevision, holidayDates: string[], blocks: [{ userId, date, startsAt, endsAt }] }`. Máximo 500 bloques y 7 festivos; minutos locales enteros `0 ≤ entrada < salida ≤ 1440`, fechas de la semana, sin solapes por persona ni vacaciones/prealta. Publica semana completa de forma atómica; devuelve `{ revision, publishedAt }`. Body limitado a 200.000 caracteres.
 - POST: `{ startsOn, expectedRevision, userId, date }`. Confirma festivo realmente trabajado, no publica. Requiere festivo y bloque ya publicados, día no futuro y no coincidente con vacaciones. Conserva campos de jornadas existentes, audita y devuelve `{ ok:true, alreadyConfirmed:boolean }`. Repetir no duplica descanso; body hasta 2.000 caracteres.
 - Actor siempre de sesión. Empleado no puede escribir ni elegir otro usuario para su GET. 409 revisión obsoleta/ausencia incompatible; 400 formato/fechas/solapamiento; 413 petición excesiva; 503 tablas ausentes.
+
+GET del cuadrante conjunto y GET del directorio `/api/empleados` excluyen cuentas revocadas (`authVersion < 0`), también para gestores. El acceso individual por ID autorizado de un gestor permite leer el historial conservado sin volver a incluir la cuenta en el desplegable ni habilitar asignaciones. EMPLOYEE siempre conserva propiedad/acceso activo del calendario. PUT y POST de horarios mantienen 409 para asignar/confirmar una cuenta inactiva bajo locks; no se borran datos laborales.
+
+La UI usa franja local 06:30–21:30 y redimensionado directo con pasos de 15 minutos; no cambia este contrato ni recorta horarios históricos al leer. El API mantiene minutos 0–1440 para compatibilidad.
 
 [Reglas puras](../../src/lib/employee-schedule.ts) · [Transacciones y filtros](../../src/lib/employee-schedule-service.ts) · [Flujo](../flows/employee-profile.md#calendario-semanal-publicado).

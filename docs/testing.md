@@ -2,6 +2,68 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Selector de perfiles con acceso activo
+
+**29-12-2026:** **1.344 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; tres casos nuevos. TypeScript, ESLint y build de producción correctos.
+
+Suite aislada, con el cliente Prisma generado y sin regenerarlo a la vez:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-directory-active-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+```
+
+[API](../src/app/api/empleados/__tests__/routes.test.ts): directorio filtrado por rol/versión activa, cuentas reactivadas admitidas, solo id/nombre/email, vacío y ausencia de escrituras. [UI](../src/components/employees/__tests__/employee-area.test.tsx): sin activos no monta selector ni carga un perfil. Sin consultas/mutaciones reales, esquema/migraciones, navegador o despliegue. Incluye el trabajo local anterior.
+
+## Mi horario personal y separación de jornadas
+
+**29-12-2026:** **1.341 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**, 17 casos nuevos; TypeScript, ESLint y build de producción correctos.
+
+```sh
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+# Después de terminar el build/generación de Prisma:
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-personal-schedule-vitest.json
+```
+
+Cobertura en [API](../src/app/api/empleados/horarios/__tests__/route.test.ts), [servicio](../src/lib/__tests__/employee-schedule-service.test.ts), [perfil](../src/components/employees/__tests__/employee-area.test.tsx) y [calendario](../src/components/employees/__tests__/employee-weekly-schedule.test.tsx): `userId` validado, gestor con seleccionado, empleado solo propio/403 ajeno, filtros servidor en identidad/bloques/ausencias, consulta histórica autorizada/404, pestañas sin duplicar formulario, consulta sin controles y aborto al cambiar persona.
+
+Servicios reales aislados; no se consultaron registros reales ni se cambió esquema/aplicaron migraciones. Incluye el trabajo local anterior de redimensionado y filtrado activo. No demuestra navegador/E2E, concurrencia real ni despliegue.
+
+## Cuadrante limitado a cuentas activas
+
+**29-12-2026:** **1.324 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; seis casos nuevos. TypeScript, ESLint y build de producción correctos. Incluye los cambios previos de redimensionado del mismo árbol local.
+
+```sh
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+# Después del build/generación de Prisma, no a la vez:
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-schedule-active-vitest.json
+```
+
+En [persistencia simulada](../src/lib/__tests__/employee-schedule-service.test.ts) se verifican filtros de empleados/bloques/vacaciones, PUT/POST para cuenta revocada, `FOR SHARE` antes de consultar estado, conservación de bloques ocultos y compatibilidad del filtro no negativo con reactivación. El primer intento paralelo al build falló al importar el cliente durante su regeneración; la repetición secuencial fue correcta. No equivale a ejecutar bloqueos SQL reales.
+
+Sin consultas/modificaciones de cuentas reales, cambios de esquema, migraciones, navegador/E2E ni despliegue. No se añadieron nombres reales a fixtures ni se alteró el acceso a históricos desde Perfiles y nóminas.
+
+## Redimensionado de bloques y franja 06:30–21:30
+
+**29-12-2026:** **1.318 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**, 14 casos nuevos. TypeScript, ESLint y build de producción correctos.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-schedule-resize-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+```
+
+Pruebas de límites/franja/vecinos/horarios históricos en [reglas](../src/lib/__tests__/employee-schedule.test.ts); previsualización, aplicación sin formulario, PUT solo al publicar, teclado, puntero ajeno, cancelación/Escape/pérdida de captura, conservación de formulario y ausencia de tiradores para empleados en [UI](../src/components/employees/__tests__/employee-weekly-schedule.test.tsx). Pointer Events y captura simulados; no se verificó navegador real/arrastre táctil.
+
+Servicios reales aislados durante suite/build. Sin cambios de contrato API/esquema, sin migraciones ni lectura/escritura de datos reales; sin despliegue. Prisma se validó en la entrega anterior.
+
 ## Calendario semanal y confirmación explícita de festivos
 
 **29-12-2026:** **1.304 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**, 51 casos adicionales; TypeScript, ESLint, validación Prisma y build de producción correctos.
