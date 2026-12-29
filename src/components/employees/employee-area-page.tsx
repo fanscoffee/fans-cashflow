@@ -8,6 +8,7 @@ import { UserRole } from "@/lib/database-enums"
 import { isRole } from "@/lib/roles"
 import { canManageEmployees } from "@/lib/employee-profile"
 import EmployeeProfilePanel from "./employee-profile-panel"
+import EmployeeWeeklySchedule from "./employee-weekly-schedule"
 
 export default function EmployeeAreaPage({ manage = false }: { manage?: boolean }) {
   const { data: session, status } = useSession()
@@ -17,6 +18,7 @@ export default function EmployeeAreaPage({ manage = false }: { manage?: boolean 
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(manage)
   const [revision, setRevision] = useState(0)
+  const [view, setView] = useState<"calendar" | "profile">("calendar")
   useAutoLogout(!manage && allowed)
 
   useEffect(() => {
@@ -47,10 +49,15 @@ export default function EmployeeAreaPage({ manage = false }: { manage?: boolean 
         <h1 className="text-2xl font-semibold">{manage ? "Equipo" : "Mi perfil"}</h1>
         {manage && <>
           <p className="text-sm text-gray-600">Gestiona fechas de entrada, nóminas privadas, cuadrantes, trabajo realizado y vacaciones. Cada empleado solo puede consultar su propio perfil.</p>
+          <nav aria-label="Gestión del equipo" className="flex flex-wrap gap-2">
+            <button className="ui-button" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>Calendario semanal</button>
+            <button className="ui-button" aria-pressed={view === "profile"} onClick={() => setView("profile")}>Perfiles y nóminas</button>
+          </nav>
+          <div hidden={view !== "calendar"}><EmployeeWeeklySchedule manage /></div>
           {error && <div role="alert" className="ui-notice ui-notice-error">{error}<button onClick={() => setRevision((value) => value + 1)} className="ui-button ml-3">Reintentar equipo</button></div>}
-          {loading ? <p>Cargando equipo...</p> : employees.length ? <label className="block text-sm">Empleado<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="ml-3">{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name || employee.email}</option>)}</select></label> : !error && <p>No hay empleados registrados.</p>}
+          {view === "profile" && (loading ? <p>Cargando equipo...</p> : employees.length ? <label className="block text-sm">Empleado<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="ml-3">{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name || employee.email}</option>)}</select></label> : !error && <p>No hay empleados registrados.</p>)}
         </>}
-        {activeUserId && <EmployeeProfilePanel key={activeUserId} userId={activeUserId} manage={manage} />}
+        {activeUserId && (!manage || view === "profile") && <EmployeeProfilePanel key={activeUserId} userId={activeUserId} manage={manage} />}
       </>}
     </main>
   </div>

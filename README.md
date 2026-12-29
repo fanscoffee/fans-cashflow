@@ -261,10 +261,14 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 
 - **Perfil** (`/empleado/perfil`): nóminas PDF privadas, horarios, días trabajados/festivos y vacaciones; cada empleado solo consulta lo suyo.
 - **Gestión → Equipo** (`/admin/equipo`, `/socio/equipo`): administradores y socios registran la fecha de entrada y gestionan esa información.
+- **Calendario semanal**: vista de todo el equipo por día/hora, bloques arrastrables o editables y turnos partidos. «Guardar y publicar semana» hace visible a cada empleado únicamente su horario. Incluye cobertura y vacaciones; no acredita asistencia automáticamente.
 - Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
 - No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
+- Cada festivo realmente trabajado suma **1 día libre adicional** al saldo; marcar solo festivo no suma. El responsable puede confirmarlo con un botón, sin duplicar días al repetir.
 
 **Estado de activación:** migración aplicada y bucket `employee-documents` creado/verificado como privado en el proyecto configurado; clave servidor disponible en el entorno local revisado (29-12-2026). No se abrieron ni subieron nóminas para probarlo. Otros entornos deben configurar sus propios secretos. [Cómo publicar nóminas](docs/flows/employee-profile.md#empezar-a-publicar-nóminas).
+
+El nuevo calendario usa `20261229000000_add_employee_weekly_schedules`, aplicada/verificada con autorización en la base configurada el 29-12-2026; **despliegue de código pendiente**. Otros entornos deben aplicar la migración antes de desplegar. Los horarios históricos como texto se conservan, no se importan automáticamente a bloques. [Funcionamiento y límites](docs/flows/employee-profile.md#calendario-semanal-publicado).
 
 ### Jornada de un empleado
 
@@ -434,7 +438,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución de aplicación registrada, del **29 de diciembre de 2026**, pasó **1.253 pruebas en 159 archivos**, TypeScript y ESLint, con servicios reales aislados, tras añadir 1 día libre extra por festivo realmente trabajado al saldo laboral. Prisma se validó en la entrega anterior; no cambió esquema en esta corrección. La migración y el bucket privado se activaron en operaciones anteriores, sin leer/subir nóminas. Es evidencia fechada, no una garantía de carga/descarga real, build, navegador o despliegue del código; el [histórico](docs/testing.md) conserva los resultados anteriores.
+La última ejecución registrada, del **29 de diciembre de 2026**, pasó **1.304 pruebas en 163 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras añadir calendario semanal y confirmación de festivos trabajados. No equivale a navegador/E2E, carga/descarga real de nóminas ni despliegue. Operaciones autorizadas de datos e infraestructura se documentan aparte; el [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

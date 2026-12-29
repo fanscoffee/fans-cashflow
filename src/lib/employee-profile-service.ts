@@ -67,11 +67,12 @@ export async function changeEmployeeProfile(userId: string, actorId: string, bod
       assertVersion(profile, input.expectedUpdatedAt)
       // Do not silently move employment past existing work/vacation records.
       if (profile) {
-        const [day, vacation] = await Promise.all([
+        const [day, vacation, scheduled] = await Promise.all([
           tx.employeeDay.findFirst({ where: { profileId: profile.id, date: { lt: date(input.startDate) } }, select: { id: true } }),
           tx.employeeVacation.findFirst({ where: { profileId: profile.id, cancelledAt: null, startsOn: { lt: date(input.startDate) } }, select: { id: true } }),
+          tx.employeeScheduleBlock.findFirst({ where: { profileId: profile.id, date: { lt: date(input.startDate) } }, select: { id: true } }),
         ])
-        if (day || vacation) throw new EmployeeProfileError("Hay días o vacaciones anteriores a esa fecha de entrada", 409)
+        if (day || vacation || scheduled) throw new EmployeeProfileError("Hay jornadas, horarios publicados o vacaciones anteriores a esa fecha de entrada", 409)
       }
       const saved = await tx.employeeProfile.upsert({ where: { userId }, create: { userId, startDate: date(input.startDate) }, update: { startDate: date(input.startDate) } })
       await auditEmployee(tx, actorId, userId, "EMPLOYEE_START_DATE", { before: profile?.startDate ?? null, startDate: input.startDate })

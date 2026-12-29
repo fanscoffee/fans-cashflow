@@ -27,6 +27,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Perfil del empleado solo consulta; ADMIN/PARTNER gestionan | Decisión expresa: nóminas PDF privadas, horarios, jornadas/festivos manuales y vacaciones. Migración y bucket privado preparados en el proyecto configurado; sin prueba con nóminas reales | [Perfil laboral](flows/employee-profile.md) |
 | Vacaciones por alta, no por caja | 2,5 días naturales/mes, prorrateo diario por días reales del mes, máximo 30/año; fecha de entrada explícita. No usar `User.createdAt` ni contar Shift | [Cálculo](flows/employee-profile.md#cálculo-de-vacaciones) |
 | Festivos trabajados generan descanso adicional | Código local: 1 día por fecha con `worked && holiday`, desde alta y hasta hoy, fuera del tope ordinario de 30; total y previsión incluyen compensación ya generada. Recalcular desde jornadas, no incrementar contadores ni corregir registros automáticamente | [Cálculo y saldo conjunto](flows/employee-profile.md#cálculo-de-vacaciones) |
+| Planificación semanal conjunta, consulta personal | ADMIN/PARTNER ven/mueven bloques de todas las personas y publican semana; empleados ven solo sus horarios publicados, según confirmación expresa. Planificar festivos no genera descanso; confirmar trabajo es POST separado. Dos tablas nuevas y control de revisión/locks | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
 
 Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corrientes sigue usando los servicios de pagos existentes; no hay una concesión comercial independiente `gastos`.
 
@@ -42,6 +43,7 @@ Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corr
 | Capturas repetidas por varios socios | `src/lib/accounting-invoice-duplicates.ts`, POST/PATCH de `src/app/api/gestoria/facturas`, `src/components/accounting/accounting-invoice-form.tsx` y `accounting-panel.tsx` en ese mismo directorio | [Flujo](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [formulario](components/accounting-invoice-form.md) |
 | Habilitar/deshabilitar Cupones por instalación | `src/application/customer-capabilities.ts`, `src/application/module-catalog.ts`, `src/core/capabilities`, `src/modules/coupons` | [Capacidades](modularization/commercial-capabilities.md), [desarrollar módulos](modularization/developing-modules.md) |
 | Perfil laboral, privacidad y vacaciones | `src/lib/employee-profile.ts`, `src/lib/employee-profile-service.ts`, `src/lib/employee-storage.ts`, `src/components/employees`, `src/app/api/empleados` | [Flujo y activación](flows/employee-profile.md), [API](api/employee-profile.md) |
+| Calendario conjunto y festivos publicados | `src/lib/employee-schedule.ts`, `employee-schedule-service.ts`, `src/components/employees/employee-weekly-schedule.tsx`, `src/app/api/empleados/horarios` | [Panel](components/employee-weekly-schedule.md), [reglas y persistencia](flows/employee-profile.md#calendario-semanal-publicado) |
 
 Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la aplicación.
 
@@ -83,7 +85,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución de aplicación pasó **1.253 pruebas en 159 archivos**, TypeScript y ESLint (29-12-2026), tras añadir compensación por festivos trabajados. Prisma se validó el 28-12-2026; no cambió esquema en esta corrección. La migración y el bucket se activaron con autorización en operaciones anteriores, sin leer/subir nóminas. Carga/descarga de PDFs reales, sesiones HTTP y despliegue de la nueva regla siguen sin verificarse. Es evidencia fechada, no una ejecución nueva por leer esta guía. Comandos y límites: [testing.md](testing.md).
+La última ejecución pasó **1.304 pruebas en 163 archivos**, TypeScript, ESLint, validación Prisma y build de producción (29-12-2026), tras añadir calendario semanal/confirmación de festivos. Servicios reales aislados durante pruebas/build. En una operación separada y autorizada se corrigieron seis jornadas de la empleada indicada, conservando otros datos y con auditoría; no copiar identidad ni registros a fixtures. Con otra autorización se aplicó únicamente la nueva migración semanal y se verificaron checks/RLS/grants y SELECT runtime `LIMIT 0`, sin crear semanas de ejemplo. No se verificaron sesiones HTTP reales, arrastre táctil/navegador o despliegue. Comandos y límites: [testing.md](testing.md).
 
 Al finalizar una tarea:
 

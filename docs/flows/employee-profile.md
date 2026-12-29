@@ -23,6 +23,8 @@ El aviso «Configura el depósito employee-documents como privado» agrupaba var
 | Administrador | `/admin/equipo`, **Gestión → Equipo** | Seleccionar empleado y año; registrar/editar información |
 | Socio | `/socio/equipo`, **Gestión → Equipo** | Mismas operaciones de gestión autorizadas |
 
+Equipo abre por defecto **Calendario semanal**, con una pestaña **Perfiles y nóminas** para la gestión individual. El empleado consulta su calendario publicado en **Perfil → Mi horario**, además de sus registros anteriores.
+
 Las páginas componen [EmployeeAreaPage](../components/employee-area-page.md) y [EmployeeProfilePanel](../components/employee-profile-panel.md). Los responsables comienzan por la fecha de entrada. Sin perfil configurado se muestra «Pendiente de configurar», no un saldo cero inventado.
 
 Fuentes: [reglas y contratos compartidos](../../src/lib/employee-profile.ts), [servicio](../../src/lib/employee-profile-service.ts), [API](../api/employee-profile.md).
@@ -68,6 +70,29 @@ Vacaciones: los responsables registran periodos directamente; todos sus días cu
 El registro administrativo puede reflejar vacaciones que superen el devengo actual o anual: los saldos negativos no se ocultan y la UI advierte de exceso respecto al devengo actual. No es un motor de autorización de solicitudes.
 
 Cambiar la fecha de entrada no puede dejar jornadas o vacaciones activas anteriores a ella. Mutaciones serializadas por empleado mediante advisory lock `(6432104, hashtext(userId))`; lecturas consistentes con `RepeatableRead`. Todas las modificaciones generan `AuditEvent` sin entidad de pagos.
+
+La UI advierte de los festivos marcados pero no trabajados y permite **Confirmar festivo trabajado (+1 día libre)** sobre una jornada pasada, con confirmación, conservando horario, nombre del festivo, notas y versión. No se convierten todos los festivos en asistencia automáticamente.
+
+## Calendario semanal publicado
+
+Implementación local añadida el **29-12-2026**; migración `20261229000000_add_employee_weekly_schedules` **aplicada y verificada con autorización** en la base configurada ese día. Falta subir/desplegar el código; otros destinos deben aplicar su propia migración. No transforma ni importa automáticamente los textos históricos de `EmployeeDay.schedule`.
+
+1. ADMIN/PARTNER abre Equipo → Calendario semanal y selecciona semana (lunes–domingo).
+2. Ve a todos los empleados; quienes no tienen fecha de entrada no son asignables. Arrastra personas/bloques o usa el formulario etiquetado para añadir, mover, editar horas o eliminar.
+3. Admite turnos partidos y personas simultáneas; impide solapamientos de una misma persona, fechas fuera de semana, trabajo anterior al alta y asignaciones durante vacaciones activas.
+4. Marca los festivos de la semana una vez por fecha. Es **planificación**, no asistencia ni devengo.
+5. **Guardar y publicar semana** sustituye atómicamente los bloques publicados y aumenta revisión; cada empleado puede consultar **solo su horario**, según decisión expresa, nunca el equipo completo. No se envían notas, nóminas ni saldos ajenos.
+6. Tras un festivo trabajado, el gestor lo confirma explícitamente desde el calendario publicado o el perfil. POST requiere revisión vigente y bloque publicado de esa persona/fecha, comprueba alta, fecha no futura y ausencia de vacaciones. Crea/completa `EmployeeDay` con trabajado+festivo, conservando otros campos existentes. Si ya estaba confirmado, no escribe ni duplica descanso.
+
+Persistencia: `EmployeeScheduleWeek` (lunes único, revisión positiva, festivos y publicación) y `EmployeeScheduleBlock` (perfil/fecha/minutos locales). No hay relación con Shift, nómina, salario o pagos. Los borradores solo viven en el navegador; al publicar se conserva antes/después en `AuditEvent`, no una segunda copia editable de la semana anterior.
+
+Concurrencia: lock `(6432105, hashtext(lunes))` antes de leer revisión y locks de empleado en orden estable, compartidos con altas/vacaciones/asistencia. `expectedRevision=0` solo crea si no existe semana; cambios obsoletos dan 409 sin sustituir el cuadrante. La confirmación de festivos toma el mismo lock de semana y después el del empleado. Lecturas consistentes `RepeatableRead`; GET no crea semanas.
+
+Cambiar fecha de entrada también comprueba bloques publicados. Registrar vacaciones posteriormente no borra el plan: al recargar, el calendario señala el conflicto y excluye esos bloques de cobertura; el responsable corrige/publica. Cambiar/borrar planificación o desmarcar festivo de la semana **no revierte** asistencia ya confirmada; se corrige en el perfil con auditoría.
+
+Cobertura: segmentos según las horas exactas de cada bloque, con nombres y número de personas simultáneas; sin personal se muestra gris. No hay dotación mínima, horario de apertura, descansos legales, alertas reglamentarias, cálculo salarial, turnos nocturnos que crucen medianoche en un único bloque, notificaciones ni arrastre de saldos. Un turno que cruza medianoche se divide por fecha. Horas previstas de reloj local, no cómputo salarial de cambios de hora.
+
+Seguridad: ambas tablas con RLS y sin grants/políticas cliente; Auth.js/Prisma servidor comprueba roles/propiedad. El empleado se filtra en consultas de bloques, identidad y ausencias, no después de descargar el equipo al cliente. [Panel y estados](../components/employee-weekly-schedule.md), [API](../api/employee-profile.md).
 
 ## Nóminas privadas
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { dateOnly, employeeToday, type EmployeeProfilePayload } from "@/lib/employee-profile"
+import EmployeeWeeklySchedule from "./employee-weekly-schedule"
 
 const tabs = [
   ["nominas", "Nóminas"], ["horarios", "Mi horario"],
@@ -151,6 +152,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
       </ul>}
     </div>}
     {(tab === "horarios" || tab === "trabajo") && <div className="ui-panel space-y-4">
+      {tab === "horarios" && !manage && <EmployeeWeeklySchedule />}
       <h3 className="text-lg font-semibold">{tab === "horarios" ? "Mi horario" : "Días trabajados y festivos"}</h3>
       <p className="text-sm">{workedDays} días registrados como trabajados · {workedHolidays} festivos trabajados en {year}.</p>
       <p className="text-xs text-gray-600">El horario previsto no acredita asistencia. Los días trabajados y festivos los registra el responsable, independientemente de los turnos de caja.</p>
@@ -166,13 +168,20 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
           <label className="text-sm">Notas de la jornada<input maxLength={500} value={day.notes} onChange={(event) => setDay({ ...day, notes: event.target.value })} /></label>
         </div>
         <button disabled={saving} className="ui-button ui-button-primary">Guardar jornada</button>
+        {day.holiday && !day.worked && <p className="text-sm text-amber-800">Este festivo no sumará descanso porque aún no está confirmado como trabajado.</p>}
       </form>}
       {data.days.length === 0 ? <p>No hay jornadas registradas para este año.</p> : <div className="overflow-x-auto">
         <table className="ui-table"><thead><tr><th>Fecha</th><th>Horario previsto</th><th>Trabajado</th><th>Festivo</th><th>Notas</th>{manage && <th>Acciones</th>}</tr></thead>
           <tbody>{data.days.map((record) => <tr key={record.id}>
             <td>{displayDate(record.date)}</td><td>{record.schedule || "Sin horario"}</td><td>{record.worked ? "Sí" : "No"}</td>
             <td>{record.holiday ? record.holidayName || "Festivo" : "—"}</td><td>{record.notes || "—"}</td>
-            {manage && <td><button className="ui-button ui-button-small" disabled={saving} onClick={() => selectDay(dateOnly(record.date))}>Editar jornada {displayDate(record.date)}</button></td>}
+            {manage && <td className="space-y-2"><button className="ui-button ui-button-small" disabled={saving} onClick={() => selectDay(dateOnly(record.date))}>Editar jornada {displayDate(record.date)}</button>
+              {record.holiday && !record.worked && dateOnly(record.date) <= today && <button className="ui-button ui-button-small" disabled={saving} onClick={() => {
+                if (window.confirm(`¿Confirmar que trabajó el festivo del ${displayDate(record.date)}? Sumará 1 día libre.`)) {
+                  void save({ action: "DAY", date: dateOnly(record.date), schedule: record.schedule, worked: true, holiday: true, holidayName: record.holidayName, notes: record.notes, expectedUpdatedAt: record.updatedAt })
+                }
+              }}>Confirmar festivo trabajado (+1 día libre) {displayDate(record.date)}</button>}
+            </td>}
           </tr>)}</tbody>
         </table>
       </div>}
