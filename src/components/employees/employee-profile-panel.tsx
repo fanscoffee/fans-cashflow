@@ -88,7 +88,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
   if (!data) return <div className="ui-panel space-y-3"><p role="alert">{error || "Perfil no disponible"}</p><button className="ui-button" onClick={() => setRevision((value) => value + 1)}>Reintentar</button></div>
   const balance = data.balance
   const workedDays = data.days.filter((record) => record.worked).length
-  const workedHolidays = data.days.filter((record) => record.worked && record.holiday).length
+  const workedHolidays = balance?.holidayEarned ?? 0
   const minYear = Math.min(Number(today.slice(0, 4)) - 5, Number(data.profile?.startDate.slice(0, 4) || today.slice(0, 4)), year)
 
   return <section className="space-y-5">
@@ -116,12 +116,13 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
     {balance && <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[
+          ["Vacaciones generadas", balance.vacationEarned], ["Descanso por festivos trabajados", balance.holidayEarned],
           ["Generadas hasta hoy", balance.earned], ["Disfrutadas", balance.taken], ["Programadas", balance.reserved],
           ["Disponibles devengadas (menos reservas)", balance.available], ["Previsión de días del año", balance.annual],
           ["Pendientes del año (previsión)", balance.annualRemaining],
         ].map(([label, value]) => <div key={label} className="ui-panel"><p className="text-xs text-gray-600">{label}</p><p className="mt-1 text-2xl font-semibold">{daysText(Number(value))} <span className="text-sm">días</span></p></div>)}
       </div>
-      <p className="text-xs text-gray-600">Días naturales: 2,5 por mes de alta, prorrateados diariamente sobre los días reales de cada mes; máximo 30 al año. La previsión supone continuar de alta hasta el 31 de diciembre; no son días ya generados. No se arrastran saldos de otros años.</p>
+      <p className="text-xs text-gray-600">Vacaciones ordinarias: 2,5 días naturales por mes de alta, prorrateados diariamente sobre los días reales de cada mes; máximo 30 al año. Cada festivo realmente trabajado suma 1 día libre adicional, fuera de ese máximo. El total generado y la previsión incluyen esos días extra; la previsión solo anticipa las vacaciones ordinarias hasta el 31 de diciembre, no festivos futuros. No se arrastran saldos de otros años.</p>
       {balance.available < 0 && <p role="status" className="ui-notice ui-notice-warning">Las vacaciones registradas superan los días generados hasta la fecha. Revisa las reservas y la previsión anual con el responsable.</p>}
     </>}
     <nav aria-label="Apartados del perfil" className="flex flex-wrap gap-2">
@@ -153,6 +154,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
       <h3 className="text-lg font-semibold">{tab === "horarios" ? "Mi horario" : "Días trabajados y festivos"}</h3>
       <p className="text-sm">{workedDays} días registrados como trabajados · {workedHolidays} festivos trabajados en {year}.</p>
       <p className="text-xs text-gray-600">El horario previsto no acredita asistencia. Los días trabajados y festivos los registra el responsable, independientemente de los turnos de caja.</p>
+      <p className="text-xs text-gray-600">Para generar 1 día libre por un festivo, marca «Día festivo» y «Día realmente trabajado» y guarda la jornada. Marcar solo el festivo no suma descanso; corregir o desmarcar una jornada recalcula el saldo sin duplicarlo.</p>
       {manage && data.profile && <form className="space-y-3 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void save({ action: "DAY", ...day }) }}>
         <h4 className="font-medium">Registrar horario y jornada</h4>
         <div className="grid gap-3 sm:grid-cols-2">

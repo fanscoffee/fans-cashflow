@@ -1,6 +1,6 @@
 # Contexto inicial para un LLM
 
-**Último contraste: 28-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe el código local, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
+**Último contraste: 29-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
 
 **Migración en curso:** consultar [producto modular](modularization/README.md). Cupones utiliza API pública en `src/modules/coupons` y adaptador/composición en `src/application`; `lib/coupon-*` conserva fachadas. Solo Cupones admite desactivación comercial completa, con todo activo por defecto. Las cifras siguientes describen la base funcional, no un inventario de los nuevos archivos de infraestructura.
 
@@ -30,8 +30,9 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - El selector recarga albaranes al cambiar proveedor, descarta selecciones/respuestas antiguas y conserva proveedor al actualizar. Una consulta explícita por `supplierId` no guarda la elección; el GET sin ese parámetro **puede escribir** estado/proveedor. [Contrato](api/accounting.md).
 - Vincular albaranes desde Gestoría crea una factura operativa nueva; no completa otra ni conforma/paga automáticamente. La discrepancia se reprodujo en local, sin consultar los registros reales del proveedor afectado.
 - **Duplicados en Gestoría:** POST/PATCH avisa antes de persistir, muestra coincidencias con autor/fecha/importe y exige confirmación explícita de los IDs para continuar. Comparación por NIF y referencia normalizada, bloqueo transaccional por identidad; no es UNIQUE ni limpieza de históricos. [Flujo](flows/accounting.md#aviso-de-duplicado-antes-de-guardar).
-- **Perfil laboral:** `/empleado/perfil` es consulta personal de nóminas/horarios/jornadas/festivos/vacaciones; ADMIN/PARTNER gestionan en `/admin/equipo` o `/socio/equipo`. Alta explícita, 2,5 días naturales por mes de alta con prorrateo diario y máximo 30/año. No deriva asistencia de caja. Migración aplicada y verificada en la base configurada el 28-12-2026; pendientes bucket privado y clave servidor en el entorno local. [Flujo y puesta en marcha](flows/employee-profile.md).
-- Última verificación de aplicación registrada: **1.240 pruebas aprobadas en 159 archivos**, TypeScript, ESLint y validación Prisma correctos; no implica migración ejecutada, build, E2E ni despliegue. [Evidencia fechada](testing.md).
+- **Perfil laboral:** `/empleado/perfil` es consulta personal de nóminas/horarios/jornadas/festivos/vacaciones; ADMIN/PARTNER gestionan en `/admin/equipo` o `/socio/equipo`. Alta explícita, 2,5 días naturales por mes de alta con prorrateo diario y máximo 30/año. No deriva asistencia de caja. Migración aplicada el 28-12-2026; bucket privado PDF/6 MiB creado y verificado el 29-12-2026 con clave servidor ya disponible. Sin abrir/subir nóminas reales ni probar sesiones HTTP. [Flujo y puesta en marcha](flows/employee-profile.md).
+- **Festivos trabajados (29-12-2026, código local):** cada jornada con `worked && holiday` genera 1 día extra en el total devengado, fuera del tope ordinario de 30. Desglose ordinarias/compensación; sin anticipar festivos futuros, duplicar al guardar ni alterar registros reales. No requiere migración.
+- Última verificación de aplicación registrada: **1.253 pruebas aprobadas en 159 archivos**, TypeScript y ESLint correctos (29-12-2026); Prisma se validó en la entrega anterior. No implica build, E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 

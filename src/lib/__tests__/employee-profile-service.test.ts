@@ -49,6 +49,22 @@ describe("employee profile persistence", () => {
     await expect(changeEmployeeProfile("employee", "manager", day)).rejects.toMatchObject({ status: 409 })
     expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
   })
+  it("calculates compensatory rest from the employee's saved workdays on every read", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-06-30T12:00:00Z"))
+    try {
+      const holiday = { id: "holiday", profileId: "profile", date: new Date("2026-05-01T00:00:00Z"), worked: true, holiday: true }
+      vi.mocked(prisma.employeeDay.findMany).mockResolvedValue([holiday] as any)
+      const result = await readEmployeeProfile("employee", 2026)
+      expect(result.balance).toMatchObject({ vacationEarned: 15, holidayEarned: 1, earned: 16, annual: 31, available: 16 })
+      expect(prisma.employeeDay.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { profileId: "profile", date: { gte: new Date("2026-01-01T00:00:00Z"), lt: new Date("2027-01-01T00:00:00Z") } },
+      }))
+      vi.mocked(prisma.employeeDay.findMany).mockResolvedValue([{ ...holiday, worked: false }] as any)
+      expect((await readEmployeeProfile("employee", 2026)).balance).toMatchObject({ holidayEarned: 0, earned: 15, annual: 30 })
+      expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
   it("locks, records a day and audits the actor without touching cash shifts", async () => {
     await changeEmployeeProfile("employee", "manager", day)
     expect(prisma.$executeRaw).toHaveBeenCalled()

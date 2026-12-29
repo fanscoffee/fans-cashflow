@@ -264,7 +264,7 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 - Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
 - No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
 
-**Estado de activación:** migración aplicada en la base Supabase configurada. Para subir PDFs faltan el bucket privado `employee-documents` y la clave secreta servidor en `SUPABASE_SERVICE_ROLE_KEY` del entorno local. [Cómo empezar a publicar nóminas](docs/flows/employee-profile.md#empezar-a-publicar-nóminas).
+**Estado de activación:** migración aplicada y bucket `employee-documents` creado/verificado como privado en el proyecto configurado; clave servidor disponible en el entorno local revisado (29-12-2026). No se abrieron ni subieron nóminas para probarlo. Otros entornos deben configurar sus propios secretos. [Cómo publicar nóminas](docs/flows/employee-profile.md#empezar-a-publicar-nóminas).
 
 ### Jornada de un empleado
 
@@ -434,7 +434,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución de aplicación registrada, del **28 de diciembre de 2026**, pasó **1.240 pruebas en 159 archivos**, TypeScript, ESLint y validación Prisma, con servicios reales aislados. Posteriormente se aplicó y verificó la migración laboral en la base configurada, sin leer ni introducir información laboral; Storage sigue pendiente. Es evidencia fechada, no una garantía de build, navegador o despliegue del código; el [histórico](docs/testing.md) conserva los resultados anteriores.
+La última ejecución de aplicación registrada, del **29 de diciembre de 2026**, pasó **1.253 pruebas en 159 archivos**, TypeScript y ESLint, con servicios reales aislados, tras añadir 1 día libre extra por festivo realmente trabajado al saldo laboral. Prisma se validó en la entrega anterior; no cambió esquema en esta corrección. La migración y el bucket privado se activaron en operaciones anteriores, sin leer/subir nóminas. Es evidencia fechada, no una garantía de carga/descarga real, build, navegador o despliegue del código; el [histórico](docs/testing.md) conserva los resultados anteriores.
 
 Para desarrollar:
 

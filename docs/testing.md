@@ -2,6 +2,24 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Compensación por festivos trabajados
+
+**29-12-2026:** suite completa con **1.253 pruebas aprobadas en 159 archivos, 0 fallos/pendientes**; TypeScript y ESLint correctos. Añade 13 regresiones: día extra fuera del tope ordinario, fechas válidas/alta/año/corte, no anticipar festivos futuros, no duplicar al guardar, correcciones, saldo conjunto tras consumo, servicio y desglose/recarga UI al guardar asistencia.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/employee_test_disabled DIRECT_URL=postgresql://localhost:1/employee_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-holiday-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Prisma/autenticación/red simulados y servicios reales aislados. No se cambió esquema ni se ejecutaron migraciones; no se consultaron/modificaron registros reales, ni se verificó build, navegador o despliegue de esta regla. Las comprobaciones de infraestructura de abajo pertenecen a operaciones anteriores, no a esta ejecución.
+
+## Activación del depósito privado de nóminas
+
+29-12-2026: diagnóstico real mediante `getBucket` con la clave servidor ya configurada: `Bucket not found`. Con autorización expresa se creó `employee-documents` mediante el SDK, privado, solo PDF y máximo 6291456 bytes.
+
+Lectura de configuración con SDK y consultas READ ONLY de catálogo verificaron privacidad/límites/MIME, `storage.objects` con RLS activo y cero políticas. No se añadieron permisos públicos ni se abrieron/subieron nóminas. No se cambiaron fuentes de aplicación ni se reejecutó Vitest; la suite de 1.240 pruebas es evidencia anterior. No es una prueba de descarga/carga de nóminas reales ni de sesión HTTP.
+
 ## Verificación posterior de la migración laboral
 
 28-12-2026, por autorización expresa: `prisma migrate deploy` aplicó únicamente `20261228000000_add_employee_profiles` a la base Supabase configurada. Preflight confirmó que era la única pendiente y que no existían las tablas nuevas. SQL envuelto en transacción con límites de bloqueo/ejecución.
@@ -10,7 +28,7 @@ Prisma confirma esquema al día; cliente regenerado. Consultas de catálogo comp
 
 No se introdujeron perfiles, vacaciones ni nóminas de prueba. Bucket `employee-documents` ausente y clave servidor no configurada en el entorno local revisado. Sin verificación de carga/descarga Storage real, sesiones HTTP de empleados, navegador, concurrencia real o despliegue de código. La suite siguiente es la ejecución previa, no una repetición tras migrar.
 
-## Última ejecución de aplicación registrada
+## Ejecución anterior: Perfil laboral/Equipo
 
 **28-12-2026**, tras Perfil laboral/Equipo: **1.240 pruebas aprobadas en 159 archivos, 0 fallos, 0 pendientes**. También pasaron TypeScript, ESLint y validación del esquema Prisma:
 

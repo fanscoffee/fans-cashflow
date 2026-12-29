@@ -6,6 +6,8 @@ GET perfil/año con `no-store` y AbortController. Estados: payload, año, aparta
 
 Muestra identidad, fecha de entrada y resumen de vacaciones; si falta alta no inventa saldo. Cuatro botones de apartado con `aria-pressed`:
 
+El resumen desglosa vacaciones ordinarias (`vacationEarned`) y descanso por festivos trabajados (`holidayEarned`); «Generadas hasta hoy» y disponibles incluyen ambos. La previsión suma únicamente compensación ya generada, sin anticipar festivos futuros. El formulario explica que deben guardarse ambas marcas, festivo y realmente trabajado. Tras corregir una jornada, el GET recalcula el saldo sin duplicar aportaciones.
+
 - Nóminas: enlaces a descarga autenticada, vacío; gestión multipart PDF/mes y retirada confirmada.
 - Mi horario: cuadrante por fechas. Gestor puede registrar texto de horario, jornada trabajada, festivo/nombre y notas.
 - Días trabajados y festivos: mismas jornadas con resumen de días/festivos realmente marcados. No deduce presencia del horario o de caja.

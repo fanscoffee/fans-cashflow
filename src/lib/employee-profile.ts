@@ -55,16 +55,31 @@ export function accruedVacationDays(startDate: string, year: number, asOf: strin
   return round(Math.min(30, accrued))
 }
 
-export function vacationBalance(startDate: string, year: number, asOf: string, vacations: { startsOn: string; endsOn: string }[]) {
+export function vacationBalance(
+  startDate: string,
+  year: number,
+  asOf: string,
+  vacations: { startsOn: string; endsOn: string }[],
+  days: { date: Date | string; worked: boolean; holiday: boolean }[] = [],
+) {
   const from = `${year}-01-01`
   const to = `${year}-12-31`
   const tomorrow = new Date((dayNumber(asOf) + 1) * DAY).toISOString().slice(0, 10)
-  const earned = accruedVacationDays(startDate, year, asOf)
-  const annual = accruedVacationDays(startDate, year, to)
+  const vacationEarned = accruedVacationDays(startDate, year, asOf)
+  const vacationAnnual = accruedVacationDays(startDate, year, to)
+  // Un festivo no acredita asistencia. Solo si se trabajó genera un día extra,
+  // una vez por fecha y fuera del máximo ordinario de 30 días.
+  const holidayEarned = new Set(days
+    .filter((day) => day.worked && day.holiday)
+    .map((day) => dateOnly(day.date))
+    .filter((date) => date >= from && date <= to && date >= startDate && date <= asOf)
+  ).size
+  const earned = round(vacationEarned + holidayEarned)
+  const annual = round(vacationAnnual + holidayEarned)
   const taken = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, from, asOf < to ? asOf : to), 0)
   const reserved = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, tomorrow > from ? tomorrow : from, to), 0)
   return {
-    earned, annual, taken, reserved,
+    vacationEarned, vacationAnnual, holidayEarned, earned, annual, taken, reserved,
     available: round(earned - taken - reserved),
     annualRemaining: round(annual - taken - reserved),
   }

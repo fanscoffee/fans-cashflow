@@ -42,7 +42,11 @@ export async function readEmployeeProfile(userId: string, year: number) {
     ])
     return {
       user: { id: user.id, name: user.name, email: user.email }, profile, days, vacations, payslips, year, today,
-      balance: vacationBalance(dateOnly(profile.startDate), year, today, vacations.map((period) => ({ startsOn: dateOnly(period.startsOn), endsOn: dateOnly(period.endsOn) }))),
+      balance: vacationBalance(
+        dateOnly(profile.startDate), year, today,
+        vacations.map((period) => ({ startsOn: dateOnly(period.startsOn), endsOn: dateOnly(period.endsOn) })),
+        days,
+      ),
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
 }
