@@ -27,6 +27,12 @@ Los helpers de [`src/utils/supabase`](../src/utils/supabase) preparan clientes b
 
 Pendiente sin acceso remoto: existencia/privacidad del bucket, políticas Storage/Data API y privilegios PostgreSQL. Revisión preventiva: no exponer service role, no asumir RLS suficiente por existir un helper, y no confundir IDs Auth.js con Supabase Auth.
 
+### Nóminas de empleados
+
+[employee-storage.ts](../src/lib/employee-storage.ts) reutiliza únicamente la configuración servidor, con depósito independiente **employee-documents**. Comprueba privacidad del bucket; el PDF se descarga a través de API con sesión/propiedad, como adjunto y sin caché, no con URL pública o firmada. Solo ADMIN/PARTNER publican/retiran. No comparte permisos de facturas ni funciones de pagos. La retirada retiene el archivo privado para histórico; no hay política de retención automática.
+
+Se revisaron changelog y documentación Storage vigente (28-12-2026). La conexión PostgreSQL se usó posteriormente, con autorización, para aplicar/verificar la migración y comprobar que el bucket aún no existe; no se operó sobre archivos. Falta la clave servidor local para usar el SDK. Revisar políticas globales de `storage.objects` en destino: que el bucket sea privado no sustituye esa comprobación. [Flujo y puesta en marcha](flows/employee-profile.md).
+
 ## OCR y PDF: procesamiento local
 
 Fuente: [document-ocr.ts](../src/lib/document-ocr.ts), [invoice-ocr.ts](../src/lib/invoice-ocr.ts), [delivery-note-ocr.ts](../src/lib/delivery-note-ocr.ts), [shift-close-ticket.ts](../src/lib/shift-close-ticket.ts).

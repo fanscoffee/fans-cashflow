@@ -21,6 +21,8 @@ Referencias: [auth.ts](../src/lib/auth.ts), [prisma.ts](../src/lib/prisma.ts), [
 
 No añadir variables de Meta/cron por el nombre de una guía: no se observó implementación de ese circuito.
 
+Perfil laboral reutiliza URL/credencial servidor de Storage, pero necesita un depósito **privado** separado `employee-documents` (PDF hasta 6 MiB). La aplicación rechaza un bucket público o inexistente. No usar `payment-documents`, ni conceder políticas de lectura generales. También requiere la nueva migración; [activación paso a paso](flows/employee-profile.md#activación-segura).
+
 Prisma runtime ajusta el parámetro pgbouncer para el pooler Supabase transaccional reconocido en `prisma.ts`. La CLI prioriza DIRECT_URL, después DATABASE_URL y finalmente un destino local de respaldo; no asumir que CLI/runtime conectan al mismo destino sin revisar configuración.
 
 ## Archivos de configuración

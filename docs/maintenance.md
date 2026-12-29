@@ -2,6 +2,20 @@
 
 ## Estado reciente
 
+**Migración laboral aplicada (28-12-2026, petición expresa):** preflight en la base Supabase configurada confirmó únicamente `20261228000000_add_employee_profiles` pendiente y ausencia de sus tablas. Se añadió transacción SQL con `lock_timeout` 5 s/`statement_timeout` 60 s antes de su primera aplicación. `prisma migrate deploy` terminó correctamente; `migrate status` indica esquema al día y cliente regenerado.
+
+Verificación acotada real: registro de migración finalizado, cuatro tablas con RLS activo y sin SELECT `anon`/`authenticated` ni políticas cliente; SELECT runtime `LIMIT 0` correcto en las cuatro, sin leer filas laborales. No se alteraron registros existentes ni se introdujeron empleados/nóminas de ejemplo. Se comprobó que URL runtime/migración y Storage corresponden al mismo proyecto sin registrar credenciales. Bucket `employee-documents` inexistente y `SUPABASE_SERVICE_ROLE_KEY` ausente en el entorno local: **subida de nóminas pendiente de configurar Storage**. [Instrucciones](flows/employee-profile.md#empezar-a-publicar-nóminas).
+
+Inspección de metadatos de `storage.objects`: cero políticas existentes; sin lectura de objetos ni nóminas. Guía de publicación añadida (bucket privado, credencial solo servidor, PDF individual y asignación desde Equipo). Enlaces/anclas documentales y `git diff --check` correctos.
+
+**Perfil laboral y Equipo (28-12-2026):** tres páginas nuevas (`/empleado/perfil`, `/admin/equipo`, `/socio/equipo`), cuatro Route Handlers y cuatro modelos. Decisiones confirmadas: empleado solo consulta; ADMIN/PARTNER gestionan nóminas/horarios/jornadas/festivos/vacaciones; fecha de entrada explícita; 2,5 días naturales por mes de alta con prorrateo diario sobre los días reales del mes, máximo 30/año. Los turnos de caja no acreditan asistencia. No se crean solicitudes, salarios calculados ni pagos.
+
+**Preparación inicial (anterior a la aplicación):** migración `20261228000000_add_employee_profiles` preparada por diff local de esquemas y revisada con checks, RLS/grants; cliente generado y esquema validado, inicialmente sin aplicar a base real. La aplicación y verificación posterior figuran arriba. Depósito privado independiente `employee-documents` todavía sin crear/verificar. Nóminas solo por API autenticada sin URLs compartibles; no se consultaron ni introdujeron datos laborales reales. [Reglas y puesta en marcha](flows/employee-profile.md).
+
+Verificación de Perfil: **1.240 pruebas aprobadas en 159 archivos, 0 fallos/pendientes**; 77 casos nuevos. TypeScript, ESLint y validación Prisma correctos. Auth/Prisma/Storage simulados; no prueba de SQL/RLS/concurrencia/descarga en navegador reales ni build/despliegue. Inventario actual: 24 páginas, 98 handlers, 49 módulos en `src/components`, 55 bibliotecas, 62 modelos y 41 migraciones; los recuentos anteriores son históricos.
+
+Validación documental de Perfil: **124 Markdown, 0 enlaces locales/anclas rotos**, 24/24 rutas UI y recuentos de fuentes contrastados; `git diff --check` correcto.
+
 **Aviso previo de duplicados en Gestoría (26-12-2026):** el aviso anterior se devolvía después de guardar y la UI solo mostraba un contador genérico de alertas. POST/PATCH ahora devuelve 409 `ACCOUNTING_DUPLICATE` antes de escribir, con coincidencias/autor/fecha/importe. Continuar exige confirmar los IDs revisados; coincidencias nuevas vuelven a avisar. El formulario conserva datos, enfoca el aviso, permite revisar en otra pestaña y no confirma por Enter; el listado presenta alertas persistidas. Se comparten reglas en `src/lib/accounting-invoice-duplicates.ts`, con bloqueo asesor por identidad y aislamiento `ReadCommitted`; edición bloquea la fila y excluye su propio ID. No se añade UNIQUE, migración ni revisión/limpieza global de históricos.
 
 Verificación de duplicados: **1.163 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**, incluidas 18 regresiones nuevas; TypeScript y ESLint correctos. Auth/persistencia simuladas y servicios reales deshabilitados. La concurrencia se simula para verificar el orden bloqueo → cotejo → escritura; no demuestra el bloqueo real PostgreSQL. Sin consulta/modificación de datos reales ni build/navegador/despliegue. [Contrato](api/accounting.md#confirmación-de-posibles-capturas-duplicadas), [flujo y límites](flows/accounting.md#aviso-de-duplicado-antes-de-guardar).
@@ -12,7 +26,7 @@ Documentación contrastada con las fuentes modificadas: contexto, guía de LLM, 
 
 Validación documental: 117 Markdown revisados (`docs/`, README y AGENTS), **0 enlaces locales ni anclas Markdown rotos**, índice con **21/21 páginas** y `git diff --check` correcto. Contrastado el informe temporal previo de 1.145 pruebas/154 archivos, sin presentarlo como ejecución nueva.
 
-**Separación de gastos corrientes:** se añaden `/admin/gastos` y `/socio/gastos` y su entrada en Gestión; Facturas deja de montar el seguimiento de gastos. Se reutilizan panel/formularios/APIs y permisos existentes; autorización/rechazo y pagos permanecen en Pagos. Son ahora 21 páginas; los recuentos de la revisión inicial que figuran más abajo son históricos.
+**Separación de gastos corrientes:** se añaden `/admin/gastos` y `/socio/gastos` y su entrada en Gestión; Facturas deja de montar el seguimiento de gastos. Se reutilizan panel/formularios/APIs y permisos existentes; autorización/rechazo y pagos permanecen en Pagos. En esa entrega el inventario pasó a 21 páginas; los recuentos de la revisión inicial que figuran más abajo son históricos.
 
 Verificación de esta separación (21-12-2026): **1.145 pruebas aprobadas en 154 archivos, 0 fallos**, con 24 casos nuevos de composición de páginas, navegación móvil/escritorio y acceso por proxy. TypeScript, ESLint, referencias locales y `git diff --check` correctos. Se conservaron los cambios anteriores de conciliación; sin migraciones ni operaciones sobre datos reales. No se verificó despliegue o navegador real.
 

@@ -254,6 +254,70 @@ model User {
   reversedWasteEntries         WasteEntry[]             @relation("WasteReverser")
   shiftOperationalReviews      ShiftOperationalReview[]
   redeemedCoupons              Coupon[]                 @relation("CouponRedemptions")
+  employeeProfile              EmployeeProfile?
+  uploadedPayslips             EmployeePayslip[]         @relation("PayslipUploader")
+}
+
+model EmployeeProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  startDate DateTime @db.Date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  days      EmployeeDay[]
+  vacations EmployeeVacation[]
+  payslips  EmployeePayslip[]
+}
+
+model EmployeeDay {
+  id          String   @id @default(cuid())
+  profileId   String
+  date        DateTime @db.Date
+  schedule    String   @default("")
+  worked      Boolean  @default(false)
+  holiday     Boolean  @default(false)
+  holidayName String   @default("")
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  profile EmployeeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([profileId, date])
+}
+
+model EmployeeVacation {
+  id          String    @id @default(cuid())
+  profileId   String
+  startsOn    DateTime  @db.Date
+  endsOn      DateTime  @db.Date
+  notes       String    @default("")
+  cancelledAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  profile EmployeeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@index([profileId, startsOn, endsOn])
+}
+
+model EmployeePayslip {
+  id           String    @id @default(cuid())
+  profileId    String
+  year         Int
+  month        Int
+  fileName     String
+  storageKey   String    @unique
+  sizeBytes    Int
+  uploadedById String
+  withdrawnAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  profile    EmployeeProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  uploadedBy User            @relation("PayslipUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([profileId, year, month])
 }
 
 model Passkey {
