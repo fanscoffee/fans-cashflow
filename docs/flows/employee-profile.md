@@ -1,8 +1,10 @@
 # Perfil del empleado y gestión de equipo
 
-Implementado en código el **28-12-2026**. La [migración de perfiles](../../prisma/migrations/20261228000000_add_employee_profiles/migration.sql) se aplicó posteriormente, por petición expresa, a la base Supabase configurada en este proyecto. **Storage sigue pendiente:** no existe el depósito `employee-documents` y falta `SUPABASE_SERVICE_ROLE_KEY` en el entorno local revisado. No se crearon perfiles ni se subieron nóminas reales.
+Implementado en código el **28-12-2026**. La [migración de perfiles](../../prisma/migrations/20261228000000_add_employee_profiles/migration.sql) se aplicó por petición expresa a la base Supabase configurada. **Storage configurado el 29-12-2026:** `employee-documents` creado con autorización, privado, solo PDF y máximo 6 MiB; la clave servidor ya estaba configurada por el usuario y el SDK la aceptó. No se subieron ni abrieron nóminas durante esta activación.
 
-Verificación posterior: Prisma sin migraciones pendientes; cuatro tablas con RLS habilitado, sin SELECT para `anon`/`authenticated` ni políticas cliente; conexión runtime con SELECT verificado mediante `LIMIT 0`, sin leer filas de empleados. En `storage.objects` se observaron cero políticas existentes, pero el bucket aún no está creado. No equivale a una prueba HTTP con usuarios reales ni a verificación de carga/descarga Storage. Otros despliegues deben aplicar sus propias migraciones.
+Verificación de migración (28-12-2026): Prisma sin pendientes; cuatro tablas con RLS habilitado, sin SELECT para `anon`/`authenticated` ni políticas cliente; SELECT runtime `LIMIT 0`, sin leer filas laborales. Verificación de Storage (29-12-2026): SDK y catálogo confirman bucket privado, límite 6291456 bytes y MIME `application/pdf`; `storage.objects` mantiene RLS activo y cero políticas, sin añadir permisos públicos. No equivale a una prueba HTTP con usuarios reales ni a una carga/descarga de PDF real. Otros despliegues deben revisar su propia configuración.
+
+El aviso «Configura el depósito employee-documents como privado» agrupaba varios fallos de consulta; en este caso se diagnosticó `Bucket not found`, no un bucket público ni una clave rechazada. La creación fue una operación de puesta en marcha autorizada, no un alta automática desde el formulario.
 
 ## Decisiones confirmadas
 
@@ -10,6 +12,7 @@ Verificación posterior: Prisma sin migraciones pendientes; cuatro tablas con RL
 - El empleado (`EMPLOYEE`/alias `EMPLEADO`) **solo consulta sus propios datos** y descarga sus PDFs; no solicita vacaciones ni altera saldos.
 - Registrar la fecha real de entrada en la empresa; no reutilizar la fecha de creación de la cuenta.
 - Vacaciones: **2,5 días naturales por mes de alta, máximo 30 por año**, con prorrateo diario de meses incompletos.
+- Cada **festivo realmente trabajado genera 1 día libre adicional**, fuera del máximo ordinario de 30. Requiere `worked=true` y `holiday=true`; marcar solo festivo no acredita trabajo ni genera descanso.
 - Horarios previstos, trabajo realizado y festivos los registra el responsable. Los turnos de caja **no son fichajes** ni se usan para deducir asistencia.
 
 ## Pantallas y recorrido
@@ -30,7 +33,7 @@ Por cada mes del año seleccionado:
 
 `2,5 × días naturales de alta dentro del mes y hasta la fecha de corte / días reales de ese mes`.
 
-Incluye fecha de entrada y fecha de corte. Se suman los meses sin redondear intermedios; el resultado final se redondea a dos decimales y se limita a 30. Ejemplos:
+Incluye fecha de entrada y fecha de corte. Se suman los meses sin redondear intermedios; el resultado ordinario final se redondea a dos decimales y se limita a 30. La compensación por festivos se suma después, sin ese límite. Ejemplos:
 
 - Alta anterior a enero, corte 31 de enero: **2,5 días**.
 - Alta 15 de febrero de 2026, corte 28 de febrero: `2,5 × 14/28 = 1,25 días`.
@@ -40,18 +43,23 @@ La fecha actual se interpreta en `Europe/Madrid`; las fechas laborales son DATE,
 
 El resumen distingue:
 
-- `earned`: generadas hasta hoy, acotadas al año consultado.
+- `vacationEarned`: vacaciones ordinarias generadas hasta hoy, acotadas al año consultado.
+- `vacationAnnual`: previsión de vacaciones ordinarias al 31 de diciembre si continúa de alta.
+- `holidayEarned`: un día por fecha única con `worked && holiday`, del año consultado, desde el alta y hasta hoy. No anticipa festivos futuros.
+- `earned`: total generado hasta hoy = `vacationEarned + holidayEarned`.
 - `taken`: días naturales de vacaciones registrados hasta hoy.
 - `reserved`: días registrados posteriores a hoy, dentro del año.
 - `available`: `earned − taken − reserved`; puede ser negativo.
-- `annual`: previsión al 31 de diciembre si continúa de alta.
+- `annual`: `vacationAnnual + holidayEarned`; solo proyecta vacaciones ordinarias, no trabajo futuro en festivos.
 - `annualRemaining`: `annual − taken − reserved`, **no devengo ya adquirido**.
 
 Periodos que cruzan el 31 de diciembre se reparten por año. No hay arrastre automático de saldos, reglas de convenio, suspensiones de contrato ni fecha de baja implementadas. Los datos históricos deben introducirlos los responsables: no se reconstruyen desde caja.
 
+Ejemplo: **15 días ordinarios + 2 festivos trabajados = 17 generados hasta hoy**; con un año completo de alta, la previsión es 32. Los periodos de descanso se registran desde Vacaciones y se descuentan del saldo conjunto, sin una bolsa de consumo separada. No se duplica la compensación al guardar otra vez una jornada: se recalcula desde los registros actuales; desmarcar trabajado/festivo elimina su aportación. No se modifican jornadas existentes automáticamente ni se necesita migración para esta regla.
+
 ## Jornadas y vacaciones registradas
 
-`EmployeeDay` tiene una fila por empleado/fecha, con texto de horario previsto, `worked`, `holiday`, nombre del festivo y notas visibles al empleado. El calendario de festivos se marca manualmente por empleado; no hay importación oficial ni cálculo de compensaciones por festivos.
+`EmployeeDay` tiene una fila por empleado/fecha, con texto de horario previsto, `worked`, `holiday`, nombre del festivo y notas visibles al empleado. El calendario de festivos se marca manualmente por empleado; no hay importación oficial ni plus salarial automático. La compensación implementada es exclusivamente 1 día libre por festivo trabajado.
 
 Guardar horario **no** marca trabajado. No se permite marcar trabajo futuro, anterior al alta ni durante vacaciones activas. Al editar se exige la versión `updatedAt` leída para evitar sobrescribir cambios de otro responsable.
 

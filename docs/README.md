@@ -10,7 +10,7 @@ Contexto técnico en español para mantener y ampliar el proyecto. **Fuente de v
 4. La [página](pages/README.md), el [componente](components/README.md) y el [flujo](flows/README.md) del cambio.
 5. [Configuración](configuration.md), [desarrollo](development.md), [pruebas](testing.md) y [mantenimiento](maintenance.md).
 
-**Estado a 28-12-2026:** Perfil laboral y Equipo están implementados; migración aplicada a la base configurada, Storage todavía pendiente de bucket privado/clave servidor local; [decisiones y puesta en marcha](flows/employee-profile.md). Gastos corrientes está separado de Facturas; Pagos conserva autorización/ejecución. Gestoría coordina proveedor/albaranes y avisa de duplicados antes de guardar. Solo Cupones es piloto comercial desactivable. El [contexto](PROJECT_CONTEXT.md) resume las fronteras; la revisión inicial se conserva como histórica.
+**Estado a 29-12-2026:** Perfil laboral y Equipo implementados; migración aplicada y bucket privado PDF/6 MiB creado/verificado en el proyecto configurado, con clave servidor disponible localmente; sin pruebas con nóminas reales. [Decisiones y puesta en marcha](flows/employee-profile.md). Gastos está separado de Facturas; Pagos conserva autorización/ejecución. Gestoría coordina proveedor/albaranes y avisa de duplicados antes de guardar. Solo Cupones es piloto comercial desactivable. El [contexto](PROJECT_CONTEXT.md) resume las fronteras; la revisión inicial se conserva como histórica.
 
 ## Índice
 

@@ -6,4 +6,6 @@ Entrada Gestión → Equipo. ADMIN y PARTNER pueden seleccionar empleado y año,
 
 Las modificaciones se auditan. Fechas/jornadas existentes incluyen versión; fallo no descarta formulario. No se altera caja, fondo, facturas o pagos.
 
+Marcar y guardar «Día festivo» junto con «Día realmente trabajado» genera 1 día libre extra en el saldo del año; solo festivo no suma. Editar las marcas recalcula el descanso sin duplicarlo. El panel desglosa vacaciones ordinarias y compensación.
+
 Requiere migración y bucket privado; no genera información laboral automáticamente. [Panel](../components/employee-profile-panel.md) · [Flujo](../flows/employee-profile.md).

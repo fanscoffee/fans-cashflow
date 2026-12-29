@@ -6,4 +6,6 @@ Sesión EMPLOYEE requerida en UI; la API vuelve a comprobar propiedad y rol. Con
 
 Sin fecha de alta muestra configuración pendiente; error/carga/reintento explícitos. No muestra formularios de gestión ni solicitudes de vacaciones. Aplica cierre por inactividad de dos minutos como la pantalla principal del empleado.
 
+El saldo muestra vacaciones ordinarias y descanso por festivos trabajados por separado; el total generado/disponible suma ambos. Cada festivo realmente trabajado aporta un día adicional sin consumir el máximo ordinario de 30.
+
 [Panel](../components/employee-profile-panel.md) · [Flujo y activación](../flows/employee-profile.md) · [API](../api/employee-profile.md).

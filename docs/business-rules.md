@@ -124,6 +124,7 @@ El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Es una
 
 - ADMIN/PARTNER registran la información y consultan PDFs; EMPLOYEE solo consulta su perfil, sin solicitudes ni escrituras. BAKERY no está incluido en esta versión.
 - Fecha de entrada explícita; devengo anual = suma de `2,5 × días de alta del mes hasta corte / días reales del mes`, máximo 30 naturales. Incluye alta/corte, redondeo final a dos decimales; años bisiestos sin incremento de cupo.
+- Compensación: 1 día libre por festivo realmente trabajado (`worked && holiday`), desde el alta y hasta hoy en el año consultado, fuera del tope ordinario de 30. Se suma al generado y a la previsión; los periodos registrados consumen el saldo conjunto. Recalcular desde fechas únicas evita duplicados; corregir la jornada revierte su aportación. Sin festivos futuros ni arrastre entre años.
 - Disfrutadas/reservadas se cuentan en naturales y se reparten por año; previsión anual no equivale a devengo actual. No arrastre, baja o suspensiones automáticas; saldos negativos visibles.
 - Jornada trabajada/festivo se registran manualmente y no se infieren del horario o de un Shift. Horario libre, no fichaje/horas acreditadas ni cálculo de pluses.
 - Mutaciones bajo lock por empleado, versión requerida para corregir fecha/jornada existentes; no solapar vacaciones con otras activas o trabajo registrado. Anulación/retirada conserva auditoría.

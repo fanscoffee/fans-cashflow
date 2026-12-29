@@ -2,6 +2,14 @@
 
 ## Estado reciente
 
+**Descanso por festivos trabajados (29-12-2026, código local):** el balance suma 1 día por jornada con `worked && holiday`, dentro del año consultado y desde el alta hasta hoy, adicional al máximo ordinario de 30. API/UI desglosan vacaciones ordinarias y compensación; totales/disponibles/previsión incluyen solo festivos ya trabajados. Consumo mediante los periodos registrados en Vacaciones, sin bolsa separada ni arrastre. Se recalcula desde las jornadas, por fecha única: guardar otra vez no duplica y corregir las marcas revierte la aportación.
+
+Verificación: **1.253 pruebas aprobadas en 159 archivos, 0 fallos/pendientes**; 13 casos nuevos de límites/fechas/desglose, corrección sin duplicados, servicio con Prisma simulado y recarga UI tras guardar asistencia. TypeScript y ESLint correctos. Servicios aislados; no se consultaron/cambiaron datos reales ni se ejecutaron migraciones, build, navegador real o despliegue. No se marcaron automáticamente como trabajados los festivos existentes. Código principal: `employee-profile.ts`, `employee-profile-service.ts`, `employee-profile-panel.tsx`; [reglas y flujo](flows/employee-profile.md).
+
+**Depósito de nóminas activado (29-12-2026, autorización expresa):** tras el aviso genérico de privacidad se comprobó con el SDK que la clave servidor ya estaba configurada y el error real era `Bucket not found`. Se creó únicamente `employee-documents`, privado, MIME `application/pdf` y máximo 6291456 bytes. No se tocaron otros depósitos ni se abrieron/subieron nóminas.
+
+Verificación real de metadatos: `getBucket` correcto y catálogo coincidente; `storage.objects` con RLS habilitado y cero políticas. No se añadieron permisos públicos. Se actualizaron los estados documentales; sin cambios de código de aplicación, sin nueva ejecución Vitest ni prueba de sesión HTTP o PDF real.
+
 **Migración laboral aplicada (28-12-2026, petición expresa):** preflight en la base Supabase configurada confirmó únicamente `20261228000000_add_employee_profiles` pendiente y ausencia de sus tablas. Se añadió transacción SQL con `lock_timeout` 5 s/`statement_timeout` 60 s antes de su primera aplicación. `prisma migrate deploy` terminó correctamente; `migrate status` indica esquema al día y cliente regenerado.
 
 Verificación acotada real: registro de migración finalizado, cuatro tablas con RLS activo y sin SELECT `anon`/`authenticated` ni políticas cliente; SELECT runtime `LIMIT 0` correcto en las cuatro, sin leer filas laborales. No se alteraron registros existentes ni se introdujeron empleados/nóminas de ejemplo. Se comprobó que URL runtime/migración y Storage corresponden al mismo proyecto sin registrar credenciales. Bucket `employee-documents` inexistente y `SUPABASE_SERVICE_ROLE_KEY` ausente en el entorno local: **subida de nóminas pendiente de configurar Storage**. [Instrucciones](flows/employee-profile.md#empezar-a-publicar-nóminas).
