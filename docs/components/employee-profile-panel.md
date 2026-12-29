@@ -9,8 +9,8 @@ Muestra identidad, fecha de entrada y resumen de vacaciones; si falta alta no in
 El resumen desglosa vacaciones ordinarias (`vacationEarned`) y descanso por festivos trabajados (`holidayEarned`); «Generadas hasta hoy» y disponibles incluyen ambos. La previsión suma únicamente compensación ya generada, sin anticipar festivos futuros. El formulario explica que deben guardarse ambas marcas, festivo y realmente trabajado. Tras corregir una jornada, el GET recalcula el saldo sin duplicar aportaciones.
 
 - Nóminas: enlaces a descarga autenticada, vacío; gestión multipart PDF/mes y retirada confirmada.
-- Mi horario: el empleado consulta [calendario semanal publicado](employee-weekly-schedule.md), solo propio, además de los registros por fechas. Gestor mantiene registro textual de jornada/trabajo/festivo/notas; planificación conjunta vive en la pestaña Calendario de Equipo.
-- Días trabajados y festivos: mismas jornadas con resumen de días/festivos realmente marcados. No deduce presencia del horario o de caja.
+- Mi horario: únicamente [calendario semanal publicado](employee-weekly-schedule.md) de `userId`, en modo consulta **también al abrirlo desde Equipo como gestor**. Sin formulario de jornada ni tabla/cómputo de asistencia. La consulta se filtra en servidor a la persona seleccionada; el empleado no puede elegir otra. La planificación/edición conjunta vive en Calendario de Equipo.
+- Días trabajados y festivos: conserva las jornadas históricas, su tabla, resumen de días/festivos realmente marcados y formularios autorizados del gestor. No deduce presencia del horario o de caja.
 - Vacaciones: lista de periodos; gestor registra o anula con confirmación. Sin solicitudes de empleado.
 
 Cambio de fecha en formulario recupera los valores/versiones de la jornada ya cargada; las recargas tras guardar actualizan versión. POST/PATCH/DELETE conservan valores ante fallo y recargan tras éxito. Fecha de entrada y jornadas existentes reenvían `expectedUpdatedAt`.

@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("next-auth/react", () => ({ useSession: vi.fn() }))
 vi.mock("@/components/app-header", () => ({ default: ({ subtitle }: { subtitle: string }) => <header>{subtitle}</header> }))
 vi.mock("@/hooks/useAutoLogout", () => ({ useAutoLogout: vi.fn() }))
-vi.mock("../employee-weekly-schedule", () => ({ default: () => <div>Calendario semanal de prueba</div> }))
+vi.mock("../employee-weekly-schedule", () => ({ default: ({ userId, manage }: { userId?: string; manage?: boolean }) =>
+  <section aria-label="Calendario semanal de prueba" data-user-id={userId} data-manage={String(!!manage)}>Calendario semanal de prueba</section>,
+}))
 import { useSession } from "next-auth/react"
 import EmployeeAreaPage from "../employee-area-page"
 import EmployeeProfilePanel from "../employee-profile-panel"
@@ -30,7 +32,8 @@ describe("employee profile UI", () => {
     await screen.findByRole("heading", { name: "Empleado Uno" })
     expect(screen.getByRole("link", { name: /Descargar/ })).toHaveAttribute("href", "/api/empleados/nominas/slip")
     fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
-    expect(screen.getByText("08:00–16:00")).toBeInTheDocument()
+    expect(screen.getByLabelText("Calendario semanal de prueba")).toHaveAttribute("data-user-id", "worker")
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
     expect(screen.getByText(/1 días registrados como trabajados · 1 festivos/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Vacaciones" }))
@@ -102,7 +105,7 @@ describe("employee profile UI", () => {
   it("loads the existing workday before editing instead of replacing its schedule with blank fields", async () => {
     render(<EmployeeProfilePanel userId="worker" manage />)
     await screen.findByRole("heading", { name: "Empleado Uno" })
-    fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
+    fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
     fireEvent.click(screen.getByRole("button", { name: /Editar jornada/ }))
     expect(screen.getByLabelText("Horario previsto")).toHaveValue("08:00–16:00")
     expect(screen.getByLabelText("Día realmente trabajado")).toBeChecked()
@@ -144,6 +147,20 @@ describe("employee profile UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
     await screen.findByRole("heading", { name: "Empleado Uno" })
   })
+  it.each([false, true])("shows only the selected person's published calendar in Mi horario (manage=%s)", async (manage) => {
+    render(<EmployeeProfilePanel userId="worker" manage={manage} />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
+    const calendar = screen.getByLabelText("Calendario semanal de prueba")
+    expect(calendar).toHaveAttribute("data-user-id", "worker")
+    expect(calendar).toHaveAttribute("data-manage", "false")
+    expect(screen.queryByText("Registrar horario y jornada")).not.toBeInTheDocument()
+    expect(screen.queryByText(/días registrados como trabajados/)).not.toBeInTheDocument()
+    expect(screen.queryByText("08:00–16:00")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
+    expect(screen.getByText("08:00–16:00")).toBeInTheDocument()
+    if (manage) expect(screen.getByRole("button", { name: "Guardar jornada" })).toBeInTheDocument()
+  })
 })
 
 describe("employee and management pages", () => {
@@ -165,5 +182,15 @@ describe("employee and management pages", () => {
     render(<EmployeeAreaPage manage />)
     expect(screen.getByRole("alert")).toHaveTextContent("No tienes acceso")
     expect(fetch).not.toHaveBeenCalled()
+  })
+  it("does not render a profile or selector when the active directory is empty", async () => {
+    vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "manager", role: "ADMIN" } } } as any)
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ employees: [] }))
+    render(<EmployeeAreaPage manage />)
+    fireEvent.click(screen.getByRole("button", { name: "Perfiles y nóminas" }))
+    await screen.findByText("No hay empleados activos.")
+    expect(screen.queryByLabelText("Empleado")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Guardar fecha de entrada" })).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith("/api/empleados/worker"))).toBe(false)
   })
 })
