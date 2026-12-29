@@ -1,0 +1,201 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { dateOnly, employeeToday, type EmployeeProfilePayload } from "@/lib/employee-profile"
+
+const tabs = [
+  ["nominas", "Nóminas"], ["horarios", "Mi horario"],
+  ["trabajo", "Días trabajados y festivos"], ["vacaciones", "Vacaciones"],
+] as const
+const displayDate = (value: string) => new Date(`${dateOnly(value)}T12:00:00Z`).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })
+const daysText = (value: number) => value.toLocaleString("es-ES", { maximumFractionDigits: 2 })
+
+export default function EmployeeProfilePanel({ userId, manage = false }: { userId: string; manage?: boolean }) {
+  const today = employeeToday()
+  const [year, setYear] = useState(Number(today.slice(0, 4)))
+  const [tab, setTab] = useState<string>("nominas")
+  const [data, setData] = useState<EmployeeProfilePayload | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const [success, setSuccess] = useState("")
+  const [day, setDay] = useState({ date: today, schedule: "", worked: false, holiday: false, holidayName: "", notes: "", expectedUpdatedAt: undefined as string | undefined })
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setData(null)
+    setError("")
+    void (async () => {
+      try {
+        const response = await fetch(`/api/empleados/${encodeURIComponent(userId)}?year=${year}`, { signal: controller.signal, cache: "no-store" })
+        const result = await response.json()
+        if (controller.signal.aborted) return
+        if (!response.ok) throw new Error(result.error || "No se pudo cargar el perfil")
+        setData(result)
+        setDay((current) => {
+          const date = Number(current.date.slice(0, 4)) === year ? current.date : `${year}-01-01`
+          const existing = (result as EmployeeProfilePayload).days.find((record) => dateOnly(record.date) === date)
+          return {
+            date, schedule: existing?.schedule ?? "", worked: existing?.worked ?? false,
+            holiday: existing?.holiday ?? false, holidayName: existing?.holidayName ?? "",
+            notes: existing?.notes ?? "", expectedUpdatedAt: existing?.updatedAt,
+          }
+        })
+      } catch (reason) {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "No se pudo cargar el perfil")
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    })()
+    return () => controller.abort()
+  }, [userId, year, revision])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  async function save(values: object | FormData, method = "PATCH", path = `/api/empleados/${encodeURIComponent(userId)}`) {
+    if (saving) return false
+    setSaving(true)
+    setError("")
+    setSuccess("")
+    try {
+      const response = await fetch(path, {
+        method,
+        ...(values instanceof FormData ? { body: values } : { body: JSON.stringify(values), headers: { "Content-Type": "application/json" } }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || "No se pudo guardar")
+      setSuccess("Información del empleado actualizada")
+      setRevision((value) => value + 1)
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo guardar")
+      return false
+    } finally { setSaving(false) }
+  }
+
+  function selectDay(value: string) {
+    const existing = data?.days.find((record) => dateOnly(record.date) === value)
+    setDay({
+      date: value, schedule: existing?.schedule ?? "", worked: existing?.worked ?? false,
+      holiday: existing?.holiday ?? false, holidayName: existing?.holidayName ?? "",
+      notes: existing?.notes ?? "", expectedUpdatedAt: existing?.updatedAt,
+    })
+  }
+
+  if (loading) return <p role="status" className="text-sm text-gray-500">Cargando perfil...</p>
+  if (!data) return <div className="ui-panel space-y-3"><p role="alert">{error || "Perfil no disponible"}</p><button className="ui-button" onClick={() => setRevision((value) => value + 1)}>Reintentar</button></div>
+  const balance = data.balance
+  const workedDays = data.days.filter((record) => record.worked).length
+  const workedHolidays = data.days.filter((record) => record.worked && record.holiday).length
+  const minYear = Math.min(Number(today.slice(0, 4)) - 5, Number(data.profile?.startDate.slice(0, 4) || today.slice(0, 4)), year)
+
+  return <section className="space-y-5">
+    {error && <p className="ui-notice ui-notice-error" role="alert">{error}</p>}
+    {success && <p className="ui-notice ui-notice-success" role="status">{success}</p>}
+    <div className="ui-panel space-y-3">
+      <h2 className="text-xl font-semibold">{data.user.name || data.user.email}</h2>
+      <p className="text-sm text-gray-600">{data.user.email}</p>
+      <p className="text-sm">Entrada en la empresa: <strong>{data.profile ? displayDate(data.profile.startDate) : "Pendiente de configurar"}</strong></p>
+      <label className="block text-sm">Año del perfil
+        <select className="ml-2" value={year} disabled={saving} onChange={(event) => { setSuccess(""); setYear(Number(event.target.value)) }}>
+          {Array.from({ length: Number(today.slice(0, 4)) + 2 - minYear }, (_, index) => minYear + index).map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
+      {manage && <form className="flex flex-wrap items-end gap-3 border-t pt-3" onSubmit={(event) => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        void save({ action: "PROFILE", startDate: form.get("startDate"), expectedUpdatedAt: data.profile?.updatedAt })
+      }}>
+        <label className="text-sm">Fecha de entrada<input name="startDate" type="date" required defaultValue={data.profile?.startDate.slice(0, 10) ?? ""} /></label>
+        <button disabled={saving} className="ui-button ui-button-primary">Guardar fecha de entrada</button>
+      </form>}
+    </div>
+    {!data.profile && <p role="status" className="ui-notice ui-notice-warning">Un administrador o socio debe registrar la fecha de entrada. Hasta entonces no se calculan vacaciones ni se publican registros laborales.</p>}
+    {balance && <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[
+          ["Generadas hasta hoy", balance.earned], ["Disfrutadas", balance.taken], ["Programadas", balance.reserved],
+          ["Disponibles devengadas (menos reservas)", balance.available], ["Previsión de días del año", balance.annual],
+          ["Pendientes del año (previsión)", balance.annualRemaining],
+        ].map(([label, value]) => <div key={label} className="ui-panel"><p className="text-xs text-gray-600">{label}</p><p className="mt-1 text-2xl font-semibold">{daysText(Number(value))} <span className="text-sm">días</span></p></div>)}
+      </div>
+      <p className="text-xs text-gray-600">Días naturales: 2,5 por mes de alta, prorrateados diariamente sobre los días reales de cada mes; máximo 30 al año. La previsión supone continuar de alta hasta el 31 de diciembre; no son días ya generados. No se arrastran saldos de otros años.</p>
+      {balance.available < 0 && <p role="status" className="ui-notice ui-notice-warning">Las vacaciones registradas superan los días generados hasta la fecha. Revisa las reservas y la previsión anual con el responsable.</p>}
+    </>}
+    <nav aria-label="Apartados del perfil" className="flex flex-wrap gap-2">
+      {tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`ui-button ${tab === id ? "ui-button-primary" : ""}`}>{label}</button>)}
+    </nav>
+    {tab === "nominas" && <div className="ui-panel space-y-4">
+      <h3 className="text-lg font-semibold">Mis nóminas</h3>
+      <p className="text-xs text-gray-600">Documentos PDF privados. No se calculan salarios ni se ejecutan pagos desde aquí.</p>
+      {manage && data.profile && <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        form.set("year", String(year))
+        void save(form, "POST", `/api/empleados/${encodeURIComponent(userId)}/nominas`)
+      }}>
+        <label className="text-sm">Mes de la nómina<select name="month" defaultValue={Number(today.slice(5, 7))}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>
+        <label className="text-sm">Nómina PDF<input name="file" type="file" required accept="application/pdf,.pdf" /></label>
+        <button disabled={saving} className="ui-button ui-button-primary">Publicar nómina</button>
+      </form>}
+      {data.payslips.length === 0 ? <p>No hay nóminas publicadas para este año.</p> : <ul className="divide-y">
+        {data.payslips.map((payslip) => <li key={payslip.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <a className="font-medium text-blue-700 underline" href={`/api/empleados/nominas/${encodeURIComponent(payslip.id)}`}>Descargar {payslip.month}/{payslip.year} — {payslip.fileName}</a>
+          {manage && <button className="ui-button ui-button-small" disabled={saving} onClick={() => {
+            if (window.confirm("¿Retirar esta nómina? Dejará de estar disponible para el empleado; se conservará el histórico privado.")) void save({}, "DELETE", `/api/empleados/nominas/${encodeURIComponent(payslip.id)}`)
+          }}>Retirar nómina</button>}
+        </li>)}
+      </ul>}
+    </div>}
+    {(tab === "horarios" || tab === "trabajo") && <div className="ui-panel space-y-4">
+      <h3 className="text-lg font-semibold">{tab === "horarios" ? "Mi horario" : "Días trabajados y festivos"}</h3>
+      <p className="text-sm">{workedDays} días registrados como trabajados · {workedHolidays} festivos trabajados en {year}.</p>
+      <p className="text-xs text-gray-600">El horario previsto no acredita asistencia. Los días trabajados y festivos los registra el responsable, independientemente de los turnos de caja.</p>
+      {manage && data.profile && <form className="space-y-3 rounded-md border p-3" onSubmit={(event) => { event.preventDefault(); void save({ action: "DAY", ...day }) }}>
+        <h4 className="font-medium">Registrar horario y jornada</h4>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">Día<input type="date" required value={day.date} onChange={(event) => selectDay(event.target.value)} /></label>
+          <label className="text-sm">Horario previsto<input placeholder="Ej.: 08:00–16:00 o descanso" maxLength={200} value={day.schedule} onChange={(event) => setDay({ ...day, schedule: event.target.value })} /></label>
+          <label className="text-sm"><input type="checkbox" checked={day.worked} onChange={(event) => setDay({ ...day, worked: event.target.checked })} /> Día realmente trabajado</label>
+          <label className="text-sm"><input type="checkbox" checked={day.holiday} onChange={(event) => setDay({ ...day, holiday: event.target.checked })} /> Día festivo</label>
+          <label className="text-sm">Nombre del festivo<input maxLength={120} value={day.holidayName} onChange={(event) => setDay({ ...day, holidayName: event.target.value })} /></label>
+          <label className="text-sm">Notas de la jornada<input maxLength={500} value={day.notes} onChange={(event) => setDay({ ...day, notes: event.target.value })} /></label>
+        </div>
+        <button disabled={saving} className="ui-button ui-button-primary">Guardar jornada</button>
+      </form>}
+      {data.days.length === 0 ? <p>No hay jornadas registradas para este año.</p> : <div className="overflow-x-auto">
+        <table className="ui-table"><thead><tr><th>Fecha</th><th>Horario previsto</th><th>Trabajado</th><th>Festivo</th><th>Notas</th>{manage && <th>Acciones</th>}</tr></thead>
+          <tbody>{data.days.map((record) => <tr key={record.id}>
+            <td>{displayDate(record.date)}</td><td>{record.schedule || "Sin horario"}</td><td>{record.worked ? "Sí" : "No"}</td>
+            <td>{record.holiday ? record.holidayName || "Festivo" : "—"}</td><td>{record.notes || "—"}</td>
+            {manage && <td><button className="ui-button ui-button-small" disabled={saving} onClick={() => selectDay(dateOnly(record.date))}>Editar jornada {displayDate(record.date)}</button></td>}
+          </tr>)}</tbody>
+        </table>
+      </div>}
+    </div>}
+    {tab === "vacaciones" && <div className="ui-panel space-y-4">
+      <h3 className="text-lg font-semibold">Mis vacaciones</h3>
+      <p className="text-xs text-gray-600">Los periodos los registra un administrador o socio; este apartado no admite solicitudes del empleado.</p>
+      {manage && data.profile && <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+        event.preventDefault()
+        const values = new FormData(event.currentTarget)
+        void save({ action: "VACATION", startsOn: values.get("startsOn"), endsOn: values.get("endsOn"), notes: values.get("notes") })
+      }}>
+        <label className="text-sm">Vacaciones desde<input name="startsOn" type="date" required /></label>
+        <label className="text-sm">Vacaciones hasta<input name="endsOn" type="date" required /></label>
+        <label className="text-sm">Notas de vacaciones<input name="notes" maxLength={500} /></label>
+        <button disabled={saving} className="ui-button ui-button-primary">Registrar vacaciones</button>
+      </form>}
+      {data.vacations.length === 0 ? <p>No hay vacaciones registradas para este año.</p> : <ul className="divide-y">
+        {data.vacations.map((period) => <li key={period.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <span>{displayDate(period.startsOn)} — {displayDate(period.endsOn)} {period.notes && `· ${period.notes}`}</span>
+          {manage && <button disabled={saving} className="ui-button ui-button-small" onClick={() => {
+            if (window.confirm("¿Anular este periodo de vacaciones? Se recalculará el saldo y se conservará la auditoría.")) void save({ action: "CANCEL_VACATION", id: period.id })
+          }}>Anular vacaciones</button>}
+        </li>)}
+      </ul>}
+    </div>}
+  </section>
+}

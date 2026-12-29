@@ -118,6 +118,17 @@ El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Es una
 - Reposición: arqueo validado de misma caja, importe = justificado y un solo reembolso por arqueo; suma saldo. No demuestra una transferencia real ni descuenta otra cuenta.
 - Cierre mensual bloquea si quedan salidas de extracto no conciliadas; guarda métricas. No hay pantalla para todos estos endpoints.
 
+## Perfil laboral
+
+[Reglas](../src/lib/employee-profile.ts), [servicio](../src/lib/employee-profile-service.ts), [flujo y decisiones](flows/employee-profile.md).
+
+- ADMIN/PARTNER registran la información y consultan PDFs; EMPLOYEE solo consulta su perfil, sin solicitudes ni escrituras. BAKERY no está incluido en esta versión.
+- Fecha de entrada explícita; devengo anual = suma de `2,5 × días de alta del mes hasta corte / días reales del mes`, máximo 30 naturales. Incluye alta/corte, redondeo final a dos decimales; años bisiestos sin incremento de cupo.
+- Disfrutadas/reservadas se cuentan en naturales y se reparten por año; previsión anual no equivale a devengo actual. No arrastre, baja o suspensiones automáticas; saldos negativos visibles.
+- Jornada trabajada/festivo se registran manualmente y no se infieren del horario o de un Shift. Horario libre, no fichaje/horas acreditadas ni cálculo de pluses.
+- Mutaciones bajo lock por empleado, versión requerida para corregir fecha/jornada existentes; no solapar vacaciones con otras activas o trabajo registrado. Anulación/retirada conserva auditoría.
+- Nóminas PDF privadas hasta 6 MiB, propietario/gestor comprobado en cada descarga; no generan facturas ni pagos.
+
 ## Encargos y cupones
 
 [orders API](api/orders-coupons.md), [coupons.ts](../src/lib/coupons.ts), [coupon-validation.ts](../src/lib/coupon-validation.ts).

@@ -1,0 +1,18 @@
+# EmployeeProfilePanel
+
+Fuente: [`employees/employee-profile-panel.tsx`](../../src/components/employees/employee-profile-panel.tsx). Cliente; `userId:string`, `manage=false`. El flag UI no es autoridad: APIs validan siempre.
+
+GET perfil/año con `no-store` y AbortController. Estados: payload, año, apartado, carga, guardado, error/éxito, revisión de recarga y formulario de jornada. Respuestas abortadas no sustituyen otro empleado/año. Error inicial oculta datos anteriores y permite reintentar.
+
+Muestra identidad, fecha de entrada y resumen de vacaciones; si falta alta no inventa saldo. Cuatro botones de apartado con `aria-pressed`:
+
+- Nóminas: enlaces a descarga autenticada, vacío; gestión multipart PDF/mes y retirada confirmada.
+- Mi horario: cuadrante por fechas. Gestor puede registrar texto de horario, jornada trabajada, festivo/nombre y notas.
+- Días trabajados y festivos: mismas jornadas con resumen de días/festivos realmente marcados. No deduce presencia del horario o de caja.
+- Vacaciones: lista de periodos; gestor registra o anula con confirmación. Sin solicitudes de empleado.
+
+Cambio de fecha en formulario recupera los valores/versiones de la jornada ya cargada; las recargas tras guardar actualizan versión. POST/PATCH/DELETE conservan valores ante fallo y recargan tras éxito. Fecha de entrada y jornadas existentes reenvían `expectedUpdatedAt`.
+
+Las notas son visibles al empleado, no un archivo confidencial adicional del gestor. No hay exportación, fichaje, nómina calculada, adjuntos públicos ni mutaciones del empleado.
+
+[Contrato y reglas](../flows/employee-profile.md) · [API](../api/employee-profile.md).

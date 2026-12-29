@@ -4,6 +4,8 @@ El [piloto de cupones](../modularization/README.md) añade filtrado por disponib
 
 Gestión incluye **Gastos corrientes**, separado de Facturas: `/admin/gastos` para ADMIN y `/socio/gastos` para PARTNER/SOCIO, en menú de escritorio y móvil. No se ofrece a empleado/obrador.
 
+Perfil laboral añade **Perfil** (`/empleado/perfil`) al menú del empleado y **Gestión → Equipo** (`/admin/equipo` o `/socio/equipo`) a gestores, móvil/escritorio. Turno permanece activo solo en `/empleado`, no al navegar al perfil. La API sigue verificando propiedad/rol.
+
 Fuente: [`app-header.tsx`](../../src/components/app-header.tsx). Cliente, compartido por dashboards/encargos/cupones. Props: `title:string`, `subtitle?:string`, `links?:HeaderLink[]`.
 
 Dependencias: sesión, pathname, roles y NotificationBell. Estado: menú móvil y grupo desplegado. Efectos/listeners cierran por click exterior/Escape; enlace activo se deriva de pathname.

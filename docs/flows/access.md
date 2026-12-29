@@ -22,7 +22,7 @@ PasskeyManager desde empleado/socio: GET register genera desaf铆o de registro 鈫
 
 ## Sesi贸n y salida
 
-Proxy redirige pantallas por rol; `withAuth` en API exige user.id. JWT vuelve a contrastar User/authVersion; no asumir que la sesi贸n contiene permisos perpetuos. Cabecera llama signOut; `useAutoLogout` solo `/empleado` EMPLOYEE, 2 minutos sin actividad.
+Proxy redirige pantallas por rol; `withAuth` en API exige user.id. JWT vuelve a contrastar User/authVersion; no asumir que la sesi贸n contiene permisos perpetuos. Cabecera llama signOut; `useAutoLogout` se activa para EMPLOYEE en `/empleado` y `/empleado/perfil`, 2 minutos sin actividad.
 
 ## Administraci贸n
 

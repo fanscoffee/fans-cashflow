@@ -14,5 +14,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Documentar y explicar en español. Contrastar las afirmaciones con código, migraciones y pruebas; distinguir implementación local, propuesta y verificación en producción.
 - Facturas, Gastos corrientes, Gestoría y Pagos tienen responsabilidades distintas. Gastos vive en `/admin/gastos` y `/socio/gastos`, no dentro de Facturas. Autorización y ejecución siguen en Pagos.
 - La modularización es incremental: solo Cupones admite desactivación comercial completa. No introducir multitenancy ni cobro comercial como parte implícita de otro cambio.
+- Perfil laboral: empleado solo consulta sus datos; ADMIN/PARTNER gestionan. Vacaciones por fecha de alta y días naturales, no por turnos de caja. Nóminas privadas y activación con migración/bucket: [flujo](docs/flows/employee-profile.md).
 - Revisar `git status` y conservar trabajo previo. No consultar datos reales ni ejecutar seeds, migraciones o reparaciones por defecto; un GET de sugerencias de Gestoría puede escribir.
 - Al cambiar comportamiento, actualizar las fichas afectadas y su flujo; registrar evidencia y límites en [docs/maintenance.md](docs/maintenance.md). Los recuentos/resultados documentados son instantáneas, no garantías del árbol actual.

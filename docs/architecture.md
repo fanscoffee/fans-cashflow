@@ -56,7 +56,7 @@ No hay caché de aplicación compartida tipo React Query ni contexto de dominio.
 |---|---|
 | [useOrders](../src/hooks/useOrders.ts) | `({month?, year?} = {})`; espera sesión, devuelve lista, mensajes, permisos CRUD, `fetchOrders`, `createOrder`, `updateOrder`, `deleteOrder`, `toggleOrderStatus`, `clearMessages`. Borrado con confirmación; toggles optimistas con rollback |
 | [useOrderFilters](../src/hooks/useOrderFilters.ts) | Recibe `Order[]`; búsqueda local nombre/teléfono, pagados/entregados, orden por fecha creación/entrega/nombre/teléfono. Estado inicial entrega ascendente. Tipo incluye `pending`, pero no implementa ese filtro |
-| [useAutoLogout](../src/hooks/useAutoLogout.ts) | `enabled: boolean`; reinicia temporizador de 2 minutos con ratón, teclado, scroll y touch; `signOut` hacia `/login`; limpia listeners y timer. Solo se monta en `/empleado`, no globalmente |
+| [useAutoLogout](../src/hooks/useAutoLogout.ts) | `enabled: boolean`; reinicia temporizador de 2 minutos con ratón, teclado, scroll y touch; `signOut` hacia `/login`; limpia listeners y timer. Activo para empleado en `/empleado` y `/empleado/perfil`, no globalmente |
 
 ## Mapa de servicios y límites
 
@@ -80,6 +80,7 @@ Todos los módulos propios de `src/lib` quedan localizados aquí; las fichas enl
 | `accounting-historical-report.ts`, `accounting-reconciliation-preflight.ts` | Funciones puras `buildHistoricalAccountingReport`/`buildReconciliationPreflightReport`, consumidas por scripts de informe | [Desarrollo](development.md) |
 | `accounting-export.ts`, `csv.ts` | Excel servidor; `downloadCSV`/`downloadBlob` en navegador | [Exportaciones](flows/exports.md) |
 | `payments.ts`, `payments-http.ts`, `payments-storage.ts` | Reglas de pagos, errores tipados, Storage | [Pagos](flows/payments.md) |
+| `employee-profile.ts`, `employee-profile-service.ts`, `employee-profile-http.ts`, `employee-storage.ts` | Permisos/contratos/devengo, perfiles y jornadas/vacaciones, errores y PDFs privados | [Perfil laboral](flows/employee-profile.md) |
 | `current-expenses.ts`, `expense-receipts.ts` | Estados editables, exigencia de acreedor, etiquetas de justificantes | [Pagos](flows/payments.md) |
 | `coupon-automation.ts`, `coupons.ts`, `coupon-validation.ts` | Programar, compartir/activar, consultar/canjear | [Encargos/cupones](flows/orders-coupons.md) |
 | `constants.ts`, `browser-navigation.ts` | Meses, destinos, colores; `navigateWithReload` | [Cabecera](components/app-header.md), [login](pages/home.md) |
@@ -94,6 +95,7 @@ En cada fila las rutas parten de [`src/lib/`](../src/lib). Los contratos UI comp
 - Alta/edición de captura adquiere bloqueo asesor transaccional `(6432103, hashtext(clave))` por NIF/referencia normalizados, antes del cotejo/guardado, con `ReadCommitted`. Requiere revisión de duplicados y vuelve a avisar ante coincidencias nuevas. Usa el índice existente por NIF y compara referencias en aplicación; no introduce UNIQUE ni cubre escrituras externas. [Detalles](flows/accounting.md).
 - Producción/merma: transacción de saldo y movimientos; stock insuficiente bloquea decrementos salvo excepción autorizada. Reversas guardan un movimiento opuesto.
 - Adjuntos combinan Storage y PostgreSQL sin transacción distribuida; hay compensación al fallar metadata, pero no garantía de limpieza frente a cualquier fallo externo.
+- Perfil laboral: mutaciones con bloqueo asesor por empleado, lecturas `RepeatableRead`, versiones para fecha/jornada, auditado con `AuditEvent` sin entidad de pagos. Nóminas con Storage separado y retirada lógica. No une turnos de caja con asistencia ni añade módulo comercial.
 - No generalizar estas garantías a todos los CRUD: hay comprobaciones previas fuera de transacción y errores no homogéneos.
 
 ## Errores y límites

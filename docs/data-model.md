@@ -1,12 +1,16 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [40 migraciones](../prisma/migrations). Lo descrito es el esquema versionado, **no una introspección de producción**. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts).
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [41 migraciones](../prisma/migrations), **62 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). La migración laboral se aplicó a la base configurada el 28-12-2026; se verificaron únicamente sus tablas, RLS/grants y acceso runtime, sin leer filas laborales.
 
 ## Relaciones por dominio
 
 ```mermaid
 erDiagram
   User ||--o{ Shift : crea
+  User ||--o| EmployeeProfile : perfil
+  EmployeeProfile ||--o{ EmployeeDay : jornadas
+  EmployeeProfile ||--o{ EmployeeVacation : vacaciones
+  EmployeeProfile ||--o{ EmployeePayslip : nominas
   Shift ||--o| ShiftClose : ticket
   Shift ||--o| ShiftOperationalReview : revisa
   Shift ||--o{ CurrentExpense : gastos
@@ -46,6 +50,17 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 | `CashTracking` | Uno por turno; destino de efectivo y autor. No es movimiento de cuenta ni depósito externo |
 | `Order` | Cliente, teléfono, entrega, observaciones/destino, pagado/entregado, fecha de entrega efectiva y creador; sin importe |
 | `Coupon` | Código y orderId únicos, descuento, envío/reintentos, activación/caducidad, uso/usuario; cascade con encargo |
+
+### Perfil laboral
+
+| Modelo | Datos, relaciones y restricciones relevantes |
+|---|---|
+| `EmployeeProfile` | Un perfil por usuario; fecha de entrada DATE, creación/versión. FK restrict para conservar histórico. No se crea desde la fecha de cuenta |
+| `EmployeeDay` | Único perfil/fecha; horario previsto como texto, trabajado, festivo/nombre y notas visibles. No referencia turnos de caja ni calcula horas |
+| `EmployeeVacation` | Periodo inclusivo, notas y anulación lógica `cancelledAt`; CHECK fin ≥ inicio. Solapamientos/trabajo incompatibles se comprueban con bloqueo por empleado |
+| `EmployeePayslip` | Perfil, mes/año, nombre/clave aleatoria privada, tamaño, responsable de subida y retirada lógica; clave única, índices por perfil/periodo, CHECK periodo/tamaño |
+
+Las cuatro tablas tienen RLS sin políticas cliente y revocación `anon`/`authenticated` donde existen esos roles. `AuditEvent` registra cambios; no se añade entidad/contabilidad de pagos. [Flujo](flows/employee-profile.md).
 
 ### Catálogo, compras y contabilidad
 
@@ -139,6 +154,6 @@ Migraciones habilitan RLS para identidad, recepciones/líneas, gestoría y tabla
 
 Pendiente: privilegios efectivos del rol de conexión, cobertura RLS de tablas legacy, exposición Data API y políticas del bucket remoto. No se consultaron servicios reales.
 
-Solo los originales adjuntos de factura operativa van al bucket privado `payment-documents`; `PaymentAttachment` contiene metadatos/clave. Fotos de ticket, albarán y captura contable **no** se conservan; `ocrText` contable sí. El borrado de factura intenta limpiar Storage después del commit: puede quedar un archivo huérfano.
+Los originales adjuntos de factura operativa van al bucket privado `payment-documents`; `PaymentAttachment` contiene metadatos/clave. Las nóminas usan un depósito privado independiente `employee-documents`, con claves solo servidor y descarga autenticada por propietario/gestor; retirada lógica retiene objetos privados. Fotos de ticket, albarán y captura contable **no** se conservan; `ocrText` contable sí. El borrado de factura intenta limpiar Storage después del commit: puede quedar un archivo huérfano.
 
 Volver: [índice](README.md) · [reglas](business-rules.md) · [integraciones](integrations.md).

@@ -1,0 +1,83 @@
+import { z } from "zod"
+import { UserRole } from "@/lib/database-enums"
+import { hasAnyRole, isRole } from "@/lib/roles"
+
+export function canManageEmployees(role?: string) {
+  return hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])
+}
+
+export function canReadEmployee(actor: { id: string; role: string }, userId: string) {
+  return canManageEmployees(actor.role) || (isRole(actor.role, UserRole.EMPLOYEE) && actor.id === userId)
+}
+
+export function employeeToday(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now)
+  const part = (type: string) => parts.find((value) => value.type === type)!.value
+  return `${part("year")}-${part("month")}-${part("day")}`
+}
+
+export const employeeDateSchema = z.string().regex(/^(19|20|21)\d{2}-\d{2}-\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}, "Fecha no válida")
+export const employeeYearSchema = z.coerce.number().int().min(1900).max(2199)
+export const payslipPeriodSchema = z.object({ year: employeeYearSchema, month: z.coerce.number().int().min(1).max(12) })
+const version = z.string().datetime().optional()
+export const employeeChangeSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("PROFILE"), startDate: employeeDateSchema, expectedUpdatedAt: version }),
+  z.object({
+    action: z.literal("DAY"), date: employeeDateSchema, schedule: z.string().trim().max(200).default(""),
+    worked: z.boolean(), holiday: z.boolean(), holidayName: z.string().trim().max(120).default(""),
+    notes: z.string().trim().max(500).default(""), expectedUpdatedAt: version,
+  }),
+  z.object({ action: z.literal("VACATION"), startsOn: employeeDateSchema, endsOn: employeeDateSchema, notes: z.string().trim().max(500).default("") }),
+  z.object({ action: z.literal("CANCEL_VACATION"), id: z.string().min(1) }),
+])
+
+const DAY = 86_400_000
+export function dateOnly(value: Date | string) {
+  return value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10)
+}
+function dayNumber(value: string) { return new Date(`${value}T00:00:00Z`).getTime() / DAY }
+function intersectionDays(start: string, end: string, from: string, to: string) {
+  return Math.max(0, Math.min(dayNumber(end), dayNumber(to)) - Math.max(dayNumber(start), dayNumber(from)) + 1)
+}
+const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+
+export function accruedVacationDays(startDate: string, year: number, asOf: string) {
+  let accrued = 0
+  for (let month = 0; month < 12; month++) {
+    const first = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+    const last = new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10)
+    const daysInMonth = dayNumber(last) - dayNumber(first) + 1
+    accrued += 2.5 * intersectionDays(first, last, startDate, asOf) / daysInMonth
+  }
+  return round(Math.min(30, accrued))
+}
+
+export function vacationBalance(startDate: string, year: number, asOf: string, vacations: { startsOn: string; endsOn: string }[]) {
+  const from = `${year}-01-01`
+  const to = `${year}-12-31`
+  const tomorrow = new Date((dayNumber(asOf) + 1) * DAY).toISOString().slice(0, 10)
+  const earned = accruedVacationDays(startDate, year, asOf)
+  const annual = accruedVacationDays(startDate, year, to)
+  const taken = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, from, asOf < to ? asOf : to), 0)
+  const reserved = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, tomorrow > from ? tomorrow : from, to), 0)
+  return {
+    earned, annual, taken, reserved,
+    available: round(earned - taken - reserved),
+    annualRemaining: round(annual - taken - reserved),
+  }
+}
+
+export type EmployeeBalance = ReturnType<typeof vacationBalance>
+export interface EmployeeProfilePayload {
+  user: { id: string; name: string | null; email: string }
+  profile: { id: string; startDate: string; updatedAt: string } | null
+  days: { id: string; date: string; schedule: string; worked: boolean; holiday: boolean; holidayName: string; notes: string; updatedAt: string }[]
+  vacations: { id: string; startsOn: string; endsOn: string; notes: string }[]
+  payslips: { id: string; year: number; month: number; fileName: string; createdAt: string }[]
+  balance: EmployeeBalance | null
+  year: number
+  today: string
+}

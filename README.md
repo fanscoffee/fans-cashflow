@@ -38,7 +38,7 @@ Esta guía explica **qué permite hacer la aplicación, dónde encontrar cada fu
 |---|---|
 | **Administrador** (`ADMIN`) | Administración de usuarios y acceso a los módulos de gestión, sujeto a las restricciones de cada operación |
 | **Socio** (`PARTNER`, identificado como `SOCIO` en valores históricos) | Resumen de actividad, fondo, historial, efectivo, inventario, facturas, gestoría y pagos según permisos |
-| **Empleado** (`EMPLOYEE` / `EMPLEADO`) | Gestión de su turno, gastos asociados, recepciones, encargos y comprobación/canje de cupones |
+| **Empleado** (`EMPLOYEE` / `EMPLEADO`) | Turno, gastos asociados, recepciones, encargos/cupones y consulta de su propio perfil laboral |
 | **Obrador** (`BAKERY` / `OBRADOR`) | Acceso a encargos y verificación de cupones; no habilita por sí mismo los módulos de turnos o producción |
 
 **El perfil no concede todas las acciones de un módulo.** Los pagos también dependen de funciones asignadas, entidad, vigencia y separación de responsabilidades. Algunas eliminaciones y la edición de facturas operativas están reservadas al administrador; la reapertura de turnos corresponde al socio.
@@ -55,7 +55,7 @@ Detalle: [reglas de acceso](docs/business-rules.md) · [autenticación y usuario
 - Acceso con **llaves de acceso o passkeys** mediante WebAuthn en `/login`; pueden utilizar biometría o los mecanismos disponibles en el dispositivo.
 - Registro, consulta y eliminación de las passkeys propias desde las pantallas de empleado y socio.
 - Navegación adaptada al perfil y cierre de sesión desde la cabecera.
-- Cierre automático tras **2 minutos de inactividad**, únicamente para empleados en `/empleado`.
+- Cierre automático tras **2 minutos de inactividad**, para empleados en `/empleado` y `/empleado/perfil`.
 - Administración de cuentas: alta de usuarios, cambio de contraseña, revocación y reactivación de acceso en los casos permitidos, conservando el historial de actividad.
 
 La entrada `/` ofrece contraseña; la alternativa con passkey está en `/login`. Su disponibilidad depende del navegador y del dispositivo; en producción debe configurarse un origen HTTPS correcto.
@@ -257,6 +257,15 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 
 ## Guía de trabajo habitual
 
+### Perfil del empleado y equipo
+
+- **Perfil** (`/empleado/perfil`): nóminas PDF privadas, horarios, días trabajados/festivos y vacaciones; cada empleado solo consulta lo suyo.
+- **Gestión → Equipo** (`/admin/equipo`, `/socio/equipo`): administradores y socios registran la fecha de entrada y gestionan esa información.
+- Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
+- No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
+
+**Estado de activación:** migración aplicada en la base Supabase configurada. Para subir PDFs faltan el bucket privado `employee-documents` y la clave secreta servidor en `SUPABASE_SERVICE_ROLE_KEY` del entorno local. [Cómo empezar a publicar nóminas](docs/flows/employee-profile.md#empezar-a-publicar-nóminas).
+
 ### Jornada de un empleado
 
 1. Entrar y abrir el turno, comprobando el fondo inicial.
@@ -287,8 +296,10 @@ Para instrucciones concretas y errores posibles, consulta los [11 flujos documen
 | `/admin/facturas` | Facturas operativas | [Facturas](docs/pages/admin-invoices.md) |
 | `/admin/gastos` | Seguimiento y registro de gastos corrientes | [Gastos](docs/pages/admin-expenses.md) |
 | `/admin/pagos` | Gestión de pagos | [Pagos](docs/pages/admin-payments.md) |
+| `/admin/equipo` | Gestión laboral del equipo | [Equipo](docs/pages/admin-team.md) |
 | `/empleado` | Apertura, trabajo y cierre del turno | [Turnos](docs/pages/employee.md) |
 | `/empleado/recepciones` | Registro de entregas | [Recepciones](docs/pages/employee-receipts.md) |
+| `/empleado/perfil` | Consulta del perfil laboral propio | [Perfil](docs/pages/employee-profile.md) |
 | `/socio` | Resumen de actividad | [Panel del socio](docs/pages/partner.md) |
 | `/socio/fondo` | Fondo y aportaciones | [Fondo](docs/pages/fund.md) |
 | `/socio/historial-turnos` | Consulta del historial | [Historial](docs/pages/shift-history.md) |
@@ -297,6 +308,7 @@ Para instrucciones concretas y errores posibles, consulta los [11 flujos documen
 | `/socio/facturas` | Facturas operativas | [Facturas](docs/pages/partner-invoices.md) |
 | `/socio/gastos` | Seguimiento y registro de gastos corrientes | [Gastos](docs/pages/partner-expenses.md) |
 | `/socio/pagos` | Gestión de pagos | [Pagos](docs/pages/partner-payments.md) |
+| `/socio/equipo` | Gestión laboral del equipo | [Equipo](docs/pages/partner-team.md) |
 | `/gestoria` | Capturas y vinculación documental | [Gestoría](docs/pages/accounting.md) |
 | `/gestoria/tickets` | Tickets de cierre y CSV | [Tickets](docs/pages/tickets.md) |
 | `/encargos` | Encargos y seguimiento de entrega | [Encargos](docs/pages/orders.md) |
@@ -352,7 +364,7 @@ public/           Recursos estáticos y archivos necesarios para OCR
 docs/             Guías funcionales y técnicas
 ```
 
-Inventario funcional actualizado: **21 páginas, 70 componentes fuera de páginas y layouts, 11 flujos, 94 archivos de rutas API y 58 modelos de datos**.
+Inventario funcional actualizado: **24 páginas, 72 componentes fuera de páginas y layouts, 12 flujos, 98 archivos de rutas API y 62 modelos de datos**.
 
 [Arquitectura](docs/architecture.md) · [Componentes](docs/components/README.md) · [Modelo de datos](docs/data-model.md) · [Integraciones](docs/integrations.md).
 
@@ -422,7 +434,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución de aplicación registrada, del **26 de diciembre de 2026**, pasó **1.163 pruebas en 154 archivos**, TypeScript y ESLint, con servicios reales aislados. Incluye el aviso previo de duplicados de Gestoría, la conciliación y la separación de Gastos corrientes. Es evidencia fechada, no una garantía de cobertura total ni de build, navegador o producción; el [histórico](docs/testing.md) conserva los resultados anteriores.
+La última ejecución de aplicación registrada, del **28 de diciembre de 2026**, pasó **1.240 pruebas en 159 archivos**, TypeScript, ESLint y validación Prisma, con servicios reales aislados. Posteriormente se aplicó y verificó la migración laboral en la base configurada, sin leer ni introducir información laboral; Storage sigue pendiente. Es evidencia fechada, no una garantía de build, navegador o despliegue del código; el [histórico](docs/testing.md) conserva los resultados anteriores.
 
 Para desarrollar:
 
@@ -471,7 +483,7 @@ No ejecutes datos de demostración ni reparaciones históricas como parte del de
 | [Pruebas](docs/testing.md) | Herramientas, resultados y aspectos no verificados |
 | [Glosario](docs/glossary.md) | Vocabulario funcional y técnico |
 | [Mantenimiento](docs/maintenance.md) | Revisión de referencia, hallazgos y actualización |
-| [Pantallas](docs/pages/README.md) | Ficha de cada una de las 21 páginas |
+| [Pantallas](docs/pages/README.md) | Ficha de cada una de las 24 páginas |
 | [Componentes](docs/components/README.md) | Responsabilidades, propiedades e interacciones |
 | [Flujos](docs/flows/README.md) | Procesos completos hasta sus efectos y persistencia |
 | [API](docs/api/README.md) | Operaciones HTTP, permisos y contratos |
