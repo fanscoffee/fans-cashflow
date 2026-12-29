@@ -2,6 +2,24 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Calendario semanal y confirmación explícita de festivos
+
+**29-12-2026:** **1.304 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**, 51 casos adicionales; TypeScript, ESLint, validación Prisma y build de producción correctos.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-schedule-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled pnpm exec prisma validate
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+```
+
+Cobertura nueva: semanas lunes–domingo/años/bisiestos, horas/solapes/fechas/volumen, segmentos exactos de cobertura, publicación atómica/revisión/locks simulados, consultas de propiedad/roles/ausencias, confirmación de festivo idempotente y conservación de horario/notas, protección del alta frente a bloques publicados, UI de arrastre y alternativa formulario, error 409 sin perder cambios, aborto/reintento/advertencia de borrador y confirmación rápida de jornada.
+
+Fuentes: [reglas](../src/lib/__tests__/employee-schedule.test.ts), [persistencia simulada](../src/lib/__tests__/employee-schedule-service.test.ts), [API](../src/app/api/empleados/horarios/__tests__/route.test.ts), [UI](../src/components/employees/__tests__/employee-weekly-schedule.test.tsx).
+
+La suite/build no usan servicios reales. La corrección autorizada de seis festivos se verificó separadamente en la base configurada y se describe en [mantenimiento](maintenance.md), no demuestra un flujo HTTP de publicación. Migración semanal generada/revisada sin datasource y posteriormente aplicada con autorización: única pendiente, checksums anteriores correctos; dos tablas con RLS, cero políticas/grants cliente, cuatro CHECK y acceso runtime `LIMIT 0`. No se verificó navegador real, arrastre táctil, SQL concurrente ni despliegue. No se publicaron semanas de ejemplo en servicios reales.
+
 ## Compensación por festivos trabajados
 
 **29-12-2026:** suite completa con **1.253 pruebas aprobadas en 159 archivos, 0 fallos/pendientes**; TypeScript y ESLint correctos. Añade 13 regresiones: día extra fuera del tope ordinario, fechas válidas/alta/año/corte, no anticipar festivos futuros, no duplicar al guardar, correcciones, saldo conjunto tras consumo, servicio y desglose/recarga UI al guardar asistencia.

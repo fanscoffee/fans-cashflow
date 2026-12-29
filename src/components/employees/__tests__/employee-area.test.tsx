@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("next-auth/react", () => ({ useSession: vi.fn() }))
 vi.mock("@/components/app-header", () => ({ default: ({ subtitle }: { subtitle: string }) => <header>{subtitle}</header> }))
 vi.mock("@/hooks/useAutoLogout", () => ({ useAutoLogout: vi.fn() }))
+vi.mock("../employee-weekly-schedule", () => ({ default: () => <div>Calendario semanal de prueba</div> }))
 import { useSession } from "next-auth/react"
 import EmployeeAreaPage from "../employee-area-page"
 import EmployeeProfilePanel from "../employee-profile-panel"
@@ -107,6 +108,23 @@ describe("employee profile UI", () => {
     expect(screen.getByLabelText("Día realmente trabajado")).toBeChecked()
     expect(screen.getByLabelText("Nombre del festivo")).toHaveValue("Fiesta local")
   })
+  it("explains an unconfirmed holiday and confirms it in one action without clearing existing data", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...payload, days: [{ ...payload.days[0], worked: false }] }))
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true)
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
+    fireEvent.click(screen.getByRole("button", { name: /Editar jornada/ }))
+    expect(screen.getByText(/Este festivo no sumará descanso/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /Confirmar festivo trabajado/ }))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true))
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH")
+    expect(JSON.parse(String(patch?.[1]?.body))).toMatchObject({
+      action: "DAY", worked: true, holiday: true, schedule: payload.days[0].schedule,
+      notes: payload.days[0].notes, expectedUpdatedAt: payload.days[0].updatedAt,
+    })
+    vi.mocked(window.confirm).mockRestore()
+  })
   it("ignores an obsolete employee response after selection changes", async () => {
     let resolveOld!: (response: Response) => void
     const old = new Promise<Response>((resolve) => { resolveOld = resolve })
@@ -139,6 +157,7 @@ describe("employee and management pages", () => {
     vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "manager", role } } } as any)
     vi.mocked(fetch).mockImplementation(async (url) => Response.json(url === "/api/empleados" ? { employees: [payload.user] } : payload))
     render(<EmployeeAreaPage manage />)
+    fireEvent.click(screen.getByRole("button", { name: "Perfiles y nóminas" }))
     expect(await screen.findByLabelText("Empleado")).toHaveValue("worker")
     await screen.findByRole("button", { name: "Guardar fecha de entrada" })
   })

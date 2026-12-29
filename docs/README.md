@@ -12,6 +12,8 @@ Contexto técnico en español para mantener y ampliar el proyecto. **Fuente de v
 
 **Estado a 29-12-2026:** Perfil laboral y Equipo implementados; migración aplicada y bucket privado PDF/6 MiB creado/verificado en el proyecto configurado, con clave servidor disponible localmente; sin pruebas con nóminas reales. [Decisiones y puesta en marcha](flows/employee-profile.md). Gastos está separado de Facturas; Pagos conserva autorización/ejecución. Gestoría coordina proveedor/albaranes y avisa de duplicados antes de guardar. Solo Cupones es piloto comercial desactivable. El [contexto](PROJECT_CONTEXT.md) resume las fronteras; la revisión inicial se conserva como histórica.
 
+Calendario semanal añadido localmente: gestores planifican todo el equipo y publican; empleados consultan solo sus bloques. Confirmación explícita de festivos trabajados. Migración semanal aplicada/verificada con autorización; despliegue de código pendiente. Estado y evidencia en [mantenimiento](maintenance.md).
+
 ## Índice
 
 | Documento | Contenido |

@@ -1,6 +1,6 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [41 migraciones](../prisma/migrations), **62 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). La migración laboral se aplicó a la base configurada el 28-12-2026; se verificaron únicamente sus tablas, RLS/grants y acceso runtime, sin leer filas laborales.
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [42 migraciones](../prisma/migrations), **64 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026 y calendario semanal aplicado/verificado con autorización el 29-12-2026. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
 
 ## Relaciones por dominio
 
@@ -11,6 +11,8 @@ erDiagram
   EmployeeProfile ||--o{ EmployeeDay : jornadas
   EmployeeProfile ||--o{ EmployeeVacation : vacaciones
   EmployeeProfile ||--o{ EmployeePayslip : nominas
+  EmployeeProfile ||--o{ EmployeeScheduleBlock : plan
+  EmployeeScheduleWeek ||--o{ EmployeeScheduleBlock : publica
   Shift ||--o| ShiftClose : ticket
   Shift ||--o| ShiftOperationalReview : revisa
   Shift ||--o{ CurrentExpense : gastos
@@ -59,8 +61,10 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 | `EmployeeDay` | Único perfil/fecha; horario previsto como texto, trabajado, festivo/nombre y notas visibles. No referencia turnos de caja ni calcula horas |
 | `EmployeeVacation` | Periodo inclusivo, notas y anulación lógica `cancelledAt`; CHECK fin ≥ inicio. Solapamientos/trabajo incompatibles se comprueban con bloqueo por empleado |
 | `EmployeePayslip` | Perfil, mes/año, nombre/clave aleatoria privada, tamaño, responsable de subida y retirada lógica; clave única, índices por perfil/periodo, CHECK periodo/tamaño |
+| `EmployeeScheduleWeek` | Lunes DATE único, revisión positiva, fechas festivas (hasta 7), publicación; CHECK lunes. No guarda borradores compartidos |
+| `EmployeeScheduleBlock` | Semana/perfil/fecha, entrada/salida como minutos de reloj local. CHECK `0 ≤ entrada < salida ≤ 1440`; único semana/perfil/fecha/entrada, índice perfil/fecha. No prueba asistencia |
 
-Las cuatro tablas tienen RLS sin políticas cliente y revocación `anon`/`authenticated` donde existen esos roles. `AuditEvent` registra cambios; no se añade entidad/contabilidad de pagos. [Flujo](flows/employee-profile.md).
+Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authenticated` donde existen esos roles. Bloques de la semana actual se sustituyen al publicar; `AuditEvent` conserva antes/después con actor. Solapamientos/fechas de semana/ausencias se validan en aplicación bajo locks compartidos; no son exclusiones SQL para escritores externos. No se añade entidad/contabilidad de pagos. [Flujo](flows/employee-profile.md).
 
 ### Catálogo, compras y contabilidad
 

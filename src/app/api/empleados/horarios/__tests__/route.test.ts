@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { NextRequest } from "next/server"
+vi.mock("@/lib/auth", () => ({ auth: vi.fn() }))
+vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+vi.mock("@/lib/employee-schedule-service", () => ({ readEmployeeSchedule: vi.fn(), publishEmployeeSchedule: vi.fn(), confirmScheduleHoliday: vi.fn() }))
+import { auth } from "@/lib/auth"
+import { EmployeeProfileError } from "@/lib/employee-profile-service"
+import { readEmployeeSchedule, publishEmployeeSchedule, confirmScheduleHoliday } from "@/lib/employee-schedule-service"
+import { GET, POST, PUT } from "../route"
+
+const request = (method = "GET", body?: unknown, week = "2026-06-01") => new Request(`http://localhost/api/empleados/horarios?week=${week}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }) as NextRequest
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(auth).mockResolvedValue({ user: { id: "worker", role: "EMPLEADO" } } as any)
+  vi.mocked(readEmployeeSchedule).mockResolvedValue({ blocks: [] } as any)
+  vi.mocked(publishEmployeeSchedule).mockResolvedValue({ revision: 1, publishedAt: "2026-06-01T12:00:00Z" })
+})
+describe("schedule API", () => {
+  it("requires a real session for all methods", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any)
+    for (const [method, handler] of [["GET", GET], ["PUT", PUT], ["POST", POST]] as const) {
+      expect((await handler(request(method, method === "GET" ? undefined : {}))).status).toBe(401)
+    }
+    expect(readEmployeeSchedule).not.toHaveBeenCalled()
+  })
+  it("uses the authenticated employee, ignoring a forged user id in the query", async () => {
+    const response = await GET(new Request("http://localhost/?week=2026-06-01&userId=other") as NextRequest)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "worker", role: "EMPLEADO" }, "2026-06-01")
+  })
+  it("rejects malformed or non-Monday weeks before reading", async () => {
+    for (const week of ["oops", "2026-06-02"]) expect((await GET(request("GET", undefined, week))).status).toBe(400)
+    expect(readEmployeeSchedule).not.toHaveBeenCalled()
+  })
+  it("forbids employees from publishing or confirming attendance", async () => {
+    expect((await PUT(request("PUT", {}))).status).toBe(403)
+    expect((await POST(request("POST", {}))).status).toBe(403)
+    expect(publishEmployeeSchedule).not.toHaveBeenCalled()
+    expect(confirmScheduleHoliday).not.toHaveBeenCalled()
+  })
+  it.each(["ADMIN", "SOCIO"])("publishes as %s and does not trust a submitted actor", async (role) => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role } } as any)
+    const body = { startsOn: "2026-06-01", blocks: [], expectedRevision: 0, actorId: "forged" }
+    expect((await PUT(request("PUT", body))).status).toBe(200)
+    expect(publishEmployeeSchedule).toHaveBeenCalledWith({ id: "manager", role }, body)
+  })
+  it("returns conflicts privately without exposing internal errors", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "ADMIN" } } as any)
+    vi.mocked(publishEmployeeSchedule).mockRejectedValue(new EmployeeProfileError("Semana modificada", 409))
+    const response = await PUT(request("PUT", {}))
+    expect(response.status).toBe(409)
+    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(await response.json()).toEqual({ error: "Semana modificada" })
+  })
+  it("limits both publication and confirmation request sizes", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "ADMIN" } } as any)
+    expect((await PUT(request("PUT", { text: "x".repeat(200001) }))).status).toBe(413)
+    expect((await POST(request("POST", { text: "x".repeat(2001) }))).status).toBe(413)
+    expect(publishEmployeeSchedule).not.toHaveBeenCalled()
+    expect(confirmScheduleHoliday).not.toHaveBeenCalled()
+  })
+})
