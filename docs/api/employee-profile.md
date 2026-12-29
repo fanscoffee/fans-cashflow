@@ -9,6 +9,8 @@
 | `/api/empleados/[userId]/nominas` | POST gestor | multipart `year`, `month` 1–12, `file` PDF hasta 6 MiB; requiere perfil configurado, valida contenido y privacidad del bucket, publica/audita | [route](../../src/app/api/empleados/[userId]/nominas/route.ts) |
 | `/api/empleados/nominas/[id]` | GET propietario o gestor; DELETE gestor | GET devuelve el PDF, no URL/clave Storage; recurso ajeno/inexistente/retirado da 404. DELETE retira lógicamente/audita, conserva objeto privado | [route](../../src/app/api/empleados/nominas/[id]/route.ts) |
 
+GET incluye en `balance` el desglose `vacationEarned`, `vacationAnnual`, `holidayEarned`; `earned` y `annual` son los totales ordinarios más compensación ya generada por festivos trabajados. `available` y `annualRemaining` descuentan periodos disfrutados y reservados del saldo conjunto. Solo cuentan jornadas `worked && holiday`, desde el alta, del año consultado y hasta hoy; no se incrementa ningún contador persistido. [Fórmulas](../flows/employee-profile.md#cálculo-de-vacaciones).
+
 PATCH usa unión discriminada `action`:
 
 - `PROFILE`: `startDate` YYYY-MM-DD, `expectedUpdatedAt` obligatorio en la práctica si ya existe perfil.

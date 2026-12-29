@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("next-auth/react", () => ({ useSession: vi.fn() }))
 vi.mock("@/components/app-header", () => ({ default: ({ subtitle }: { subtitle: string }) => <header>{subtitle}</header> }))
@@ -14,7 +14,7 @@ const payload: EmployeeProfilePayload = {
   days: [{ id: "day", date: "2026-05-01T00:00:00Z", schedule: "08:00–16:00", worked: true, holiday: true, holidayName: "Fiesta local", notes: "", updatedAt: "2026-05-01T12:00:00.000Z" }],
   vacations: [{ id: "vacation", startsOn: "2026-01-01T00:00:00Z", endsOn: "2026-01-05T00:00:00Z", notes: "" }],
   payslips: [{ id: "slip", year: 2026, month: 12, fileName: "nomina.pdf", createdAt: "2026-12-20T12:00:00Z" }],
-  balance: { earned: 29.76, annual: 30, taken: 5, reserved: 0, available: 24.76, annualRemaining: 25 },
+  balance: { vacationEarned: 29.76, vacationAnnual: 30, holidayEarned: 1, earned: 30.76, annual: 31, taken: 5, reserved: 0, available: 25.76, annualRemaining: 26 },
   year: 2026, today: "2026-12-28",
 }
 beforeEach(() => {
@@ -42,6 +42,46 @@ describe("employee profile UI", () => {
     render(<EmployeeProfilePanel userId="worker" />)
     expect(await screen.findByText("Pendiente de configurar")).toBeInTheDocument()
     expect(screen.queryByText("Generadas hasta hoy")).not.toBeInTheDocument()
+  })
+  it("shows ordinary accrual and compensatory rest in the combined balance", async () => {
+    render(<EmployeeProfilePanel userId="worker" />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    for (const [label, value] of [
+      ["Vacaciones generadas", "29,76 días"],
+      ["Descanso por festivos trabajados", "1 días"],
+      ["Generadas hasta hoy", "30,76 días"],
+      ["Disponibles devengadas (menos reservas)", "25,76 días"],
+      ["Previsión de días del año", "31 días"],
+    ]) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent(value)
+    }
+  })
+  it("reloads the holiday compensation after saving actual attendance", async () => {
+    const initial = {
+      ...payload, days: [{ ...payload.days[0], worked: false }],
+      balance: { ...payload.balance!, holidayEarned: 0, earned: 29.76, annual: 30, available: 24.76, annualRemaining: 25 },
+    }
+    let saved = false
+    const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") { saved = true; return Response.json({ id: "day" }) }
+      return Response.json(saved ? payload : initial)
+    })
+    vi.stubGlobal("fetch", fetchProfile)
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    expect(screen.getByText("Descanso por festivos trabajados").parentElement).toHaveTextContent("0 días")
+    fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
+    fireEvent.click(screen.getByRole("button", { name: /Editar jornada/ }))
+    expect(screen.getByLabelText("Día festivo")).toBeChecked()
+    fireEvent.click(screen.getByLabelText("Día realmente trabajado"))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar jornada" }))
+    await waitFor(() => expect(screen.getByText("Descanso por festivos trabajados").parentElement).toHaveTextContent("1 días"))
+    expect(screen.getByText("Generadas hasta hoy").parentElement).toHaveTextContent("30,76 días")
+    const patch = fetchProfile.mock.calls.find(([, init]) => init?.method === "PATCH")
+    expect(JSON.parse(String(patch?.[1]?.body))).toMatchObject({
+      action: "DAY", date: "2026-05-01", worked: true, holiday: true, expectedUpdatedAt: payload.days[0].updatedAt,
+    })
+    expect(within(screen.getByRole("table")).getByText("Sí")).toBeInTheDocument()
   })
   it("preserves form values and reports a failed management write", async () => {
     const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => init?.method

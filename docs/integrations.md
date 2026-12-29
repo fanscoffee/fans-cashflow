@@ -31,7 +31,7 @@ Pendiente sin acceso remoto: existencia/privacidad del bucket, políticas Storag
 
 [employee-storage.ts](../src/lib/employee-storage.ts) reutiliza únicamente la configuración servidor, con depósito independiente **employee-documents**. Comprueba privacidad del bucket; el PDF se descarga a través de API con sesión/propiedad, como adjunto y sin caché, no con URL pública o firmada. Solo ADMIN/PARTNER publican/retiran. No comparte permisos de facturas ni funciones de pagos. La retirada retiene el archivo privado para histórico; no hay política de retención automática.
 
-Se revisaron changelog y documentación Storage vigente (28-12-2026). La conexión PostgreSQL se usó posteriormente, con autorización, para aplicar/verificar la migración y comprobar que el bucket aún no existe; no se operó sobre archivos. Falta la clave servidor local para usar el SDK. Revisar políticas globales de `storage.objects` en destino: que el bucket sea privado no sustituye esa comprobación. [Flujo y puesta en marcha](flows/employee-profile.md).
+Se revisaron changelog y documentación Storage vigente. Tras la migración, el 29-12-2026 se diagnosticó `Bucket not found` con la clave ya configurada y se creó `employee-documents` mediante el SDK, con autorización. Metadatos de SDK/catálogo: privado, PDF/6291456 bytes; `storage.objects` con RLS activo y cero políticas. No se abrieron/subieron archivos ni se verificó un flujo HTTP de nóminas. Revisar nuevamente las políticas si cambia la configuración. [Flujo y puesta en marcha](flows/employee-profile.md).
 
 ## OCR y PDF: procesamiento local
 
