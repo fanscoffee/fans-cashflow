@@ -50,6 +50,7 @@ function getNavigation(role?: string): HeaderNavigation {
         { href: "/gestoria", label: "Gestoría" },
         { href: "/gestoria/tickets", label: "Tickets de turnos" },
         { href: "/socio/pagos", label: "Pagos" },
+        { href: "/socio/equipo", label: "Equipo" },
         { href: "/encargos", label: "Encargos" },
         { href: "/cupones", label: "Cupones" },
       ],
@@ -69,7 +70,9 @@ function getNavigation(role?: string): HeaderNavigation {
               ? { ...link, href: "/admin/gastos" }
               : link.href === "/socio/pagos"
                 ? { ...link, href: "/admin/pagos" }
-                : link),
+                : link.href === "/socio/equipo"
+                  ? { ...link, href: "/admin/equipo" }
+                  : link),
       })),
       utility: [{ href: "/admin", label: "Admin" }],
     }
@@ -85,6 +88,7 @@ function getNavigation(role?: string): HeaderNavigation {
     return {
       primary: [
         { href: "/empleado", label: "Turno" },
+        { href: "/empleado/perfil", label: "Perfil" },
         { href: "/empleado/recepciones", label: "Recepciones" },
         { href: "/encargos", label: "Encargos" },
         { href: "/cupones", label: "Cupones" },

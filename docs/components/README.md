@@ -1,6 +1,6 @@
 # Componentes propios
 
-Inventario: **47 archivos en `src/components` + Providers + orders-client = 49 módulos, 70 componentes** fuera de páginas/layouts. Los internos se documentan en secciones de su módulo; nombres repetidos (`Input`, `Card`, `Section`) son implementaciones distintas.
+Inventario: **49 archivos en `src/components` + Providers + orders-client = 51 módulos, 72 componentes** fuera de páginas/layouts. Los internos se documentan en secciones de su módulo; nombres repetidos (`Input`, `Card`, `Section`) son implementaciones distintas.
 
 ## Contratos de lectura comunes
 
@@ -17,6 +17,8 @@ Inventario: **47 archivos en `src/components` + Providers + orders-client = 49 m
 | [providers](providers.md) (`src/app/providers.tsx`) | Providers |
 | [orders-client](orders-client.md) (`src/app/encargos/orders-client.tsx`) | OrdersPage, FilterBar |
 | [app-header](app-header.md) | AppHeader |
+| [employee-area-page](employee-area-page.md) | EmployeeAreaPage |
+| [employee-profile-panel](employee-profile-panel.md) | EmployeeProfilePanel |
 | [sign-in-card](sign-in-card.md) | SignInCard |
 | [passkey-manager](passkey-manager.md) | PasskeyManager |
 | [notification-bell](notification-bell.md) | NotificationBell, OrderCard |

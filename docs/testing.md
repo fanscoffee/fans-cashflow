@@ -2,9 +2,17 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Verificación posterior de la migración laboral
+
+28-12-2026, por autorización expresa: `prisma migrate deploy` aplicó únicamente `20261228000000_add_employee_profiles` a la base Supabase configurada. Preflight confirmó que era la única pendiente y que no existían las tablas nuevas. SQL envuelto en transacción con límites de bloqueo/ejecución.
+
+Prisma confirma esquema al día; cliente regenerado. Consultas de catálogo comprobaron cuatro tablas con RLS activo, sin SELECT de `anon`/`authenticated` ni políticas cliente, y registro de migración finalizado. La conexión runtime pudo hacer SELECT `LIMIT 0` en las cuatro tablas, sin leer filas de empleados.
+
+No se introdujeron perfiles, vacaciones ni nóminas de prueba. Bucket `employee-documents` ausente y clave servidor no configurada en el entorno local revisado. Sin verificación de carga/descarga Storage real, sesiones HTTP de empleados, navegador, concurrencia real o despliegue de código. La suite siguiente es la ejecución previa, no una repetición tras migrar.
+
 ## Última ejecución de aplicación registrada
 
-**26-12-2026**, tras el aviso previo de duplicados de Gestoría: **1.163 pruebas aprobadas en 154 archivos, 0 fallos, 0 pendientes**. También pasaron:
+**28-12-2026**, tras Perfil laboral/Equipo: **1.240 pruebas aprobadas en 159 archivos, 0 fallos, 0 pendientes**. También pasaron TypeScript, ESLint y validación del esquema Prisma:
 
 ```sh
 pnpm exec tsc --noEmit --incremental false
@@ -15,12 +23,14 @@ git diff --check
 La suite se ejecutó con:
 
 ```sh
-env DATABASE_URL=postgresql://localhost:1/duplicate_test_disabled DIRECT_URL=postgresql://localhost:1/duplicate_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/accounting-duplicates-vitest.json
+env DATABASE_URL=postgresql://localhost:1/employee_test_disabled DIRECT_URL=postgresql://localhost:1/employee_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-profile-vitest.json
 ```
 
 El informe es temporal y local; no es un archivo requerido para usar el repositorio. Al repetir, elegir un destino local aprobado y mantener servicios aislados. No se ejecutó build ni navegador/E2E ni se inspeccionaron datos reales o despliegue.
 
-La ejecución anterior de separación de Gastos (21-12-2026) pasó 1.145 pruebas en los mismos 154 archivos. Esta entrega añade 18 regresiones.
+El aviso de duplicados (26-12-2026) pasó 1.163 pruebas en 154 archivos; Perfil añade **77 casos y 5 archivos**. La separación de Gastos anterior (21-12-2026) pasó 1.145 pruebas.
+
+En la fase de implementación se generó el cliente Prisma y se validó el esquema con URLs locales no operativas. La migración se obtuvo con `prisma migrate diff` entre el esquema anterior y el nuevo, sin datasource ni ejecución SQL; se añadieron checks/RLS/revocación de grants al SQL versionado. En esa fase no se aplicó ni se verificó contra servicios reales; la aplicación y verificación posterior figuran arriba.
 
 Regresiones recientes:
 
@@ -29,6 +39,11 @@ Regresiones recientes:
 - Cambio/actualización/reintento de proveedor y descarte de respuestas antiguas del panel; validación fiscal conservada al vincular.
 - Duplicado antes de escribir en POST/PATCH, normalización de número/NIF entrantes, exclusión del propio ID, confirmación explícita y nuevas coincidencias. Dos solicitudes concurrentes coordinadas con bloqueo transaccional **simulado**, sin prueba real de PostgreSQL.
 - Formulario preservado, detalles/autor y foco en aviso, cancelación sin otra escritura, invalidación al editar, Enter sin confirmación y alerta persistida visible en listado.
+- Perfil laboral: prorrateo en meses de distinta duración/bisiestos, límite anual, periodos entre años, devengo frente a previsión y saldos negativos; fecha local Madrid.
+- Propiedad/roles en perfil y nóminas, empleado sin mutaciones/directorio, gestor autorizado, PDFs reales/6 MiB, compensación al fallar metadatos, retirada y caché privada.
+- Jornadas/versiones/solapamientos/fechas y auditoría con Prisma simulado; UI de consulta/gestión, errores, selección y respuestas obsoletas; menús móvil/escritorio y proxy.
+
+Fuentes de Perfil: [reglas](../src/lib/__tests__/employee-profile.test.ts), [persistencia simulada](../src/lib/__tests__/employee-profile-service.test.ts), [bucket privado simulado](../src/lib/__tests__/employee-storage.test.ts), [API](../src/app/api/empleados/__tests__/routes.test.ts), [UI](../src/components/employees/__tests__/employee-area.test.tsx). Las pruebas no demuestran descarga en navegador, privacidad de infraestructura real ni cumplimiento laboral.
 
 Archivos concretos en la [guía para LLM](LLM_GUIDE.md#verificar-y-entregar-sin-perder-contexto).
 
@@ -70,7 +85,7 @@ Para localizar pruebas concretas: buscar el nombre de módulo en `src/**/__tests
 | Exportación | [accounting-export](../src/lib/__tests__/accounting-export.test.ts), [csv](../src/lib/__tests__/csv.test.ts) |
 | Cupones/acceso | [coupons](../src/lib/__tests__/coupons.test.ts), [coupon-validation](../src/lib/__tests__/coupon-validation.test.ts), [auth-passkey](../src/lib/__tests__/auth-passkey.test.ts) |
 
-Son accesos representativos, no una afirmación de cobertura integral por archivo. El inventario inicial de 148 incluía también handlers, hooks e infraestructura; el último total registrado es 154.
+Son accesos representativos, no una afirmación de cobertura integral por archivo. El inventario inicial de 148 incluía también handlers, hooks e infraestructura; el último total registrado es 159.
 
 ## Límites de verificación
 
@@ -92,5 +107,6 @@ Son accesos representativos, no una afirmación de cobertura integral por archiv
 8. Facturas no vuelve a montar/consultar gastos; ambas rutas dedicadas conservan el formulario, el menú y los permisos.
 9. El proveedor visible en conciliación coincide con la lista consultada; refresco conserva proveedor y fallo/respuesta obsoleta no recupera albaranes anteriores.
 10. Duplicados no se persisten antes de revisión; confirmar no permite omitir coincidencias nuevas. El bloqueo previo a la consulta debe mantenerse en ambos endpoints y con visibilidad `ReadCommitted`.
+11. Perfil personal no puede leer/escribir datos ajenos ni descargar nóminas retiradas; no convertir horario/caja en asistencia, ni previsión anual en devengo. No activar PDFs con bucket público o sin revisión de políticas.
 
 Volver: [índice](README.md) · [desarrollo](development.md).

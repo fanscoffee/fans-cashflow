@@ -1,0 +1,110 @@
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+vi.mock("next-auth/react", () => ({ useSession: vi.fn() }))
+vi.mock("@/components/app-header", () => ({ default: ({ subtitle }: { subtitle: string }) => <header>{subtitle}</header> }))
+vi.mock("@/hooks/useAutoLogout", () => ({ useAutoLogout: vi.fn() }))
+import { useSession } from "next-auth/react"
+import EmployeeAreaPage from "../employee-area-page"
+import EmployeeProfilePanel from "../employee-profile-panel"
+import type { EmployeeProfilePayload } from "@/lib/employee-profile"
+
+const payload: EmployeeProfilePayload = {
+  user: { id: "worker", name: "Empleado Uno", email: "worker@example.test" },
+  profile: { id: "profile", startDate: "2026-01-01T00:00:00Z", updatedAt: "2026-12-01T12:00:00.000Z" },
+  days: [{ id: "day", date: "2026-05-01T00:00:00Z", schedule: "08:00–16:00", worked: true, holiday: true, holidayName: "Fiesta local", notes: "", updatedAt: "2026-05-01T12:00:00.000Z" }],
+  vacations: [{ id: "vacation", startsOn: "2026-01-01T00:00:00Z", endsOn: "2026-01-05T00:00:00Z", notes: "" }],
+  payslips: [{ id: "slip", year: 2026, month: 12, fileName: "nomina.pdf", createdAt: "2026-12-20T12:00:00Z" }],
+  balance: { earned: 29.76, annual: 30, taken: 5, reserved: 0, available: 24.76, annualRemaining: 25 },
+  year: 2026, today: "2026-12-28",
+}
+beforeEach(() => {
+  vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "worker", role: "EMPLOYEE" } } } as any)
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json(payload)))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe("employee profile UI", () => {
+  it("provides the four read-only sections with a private payroll download", async () => {
+    render(<EmployeeProfilePanel userId="worker" />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    expect(screen.getByRole("link", { name: /Descargar/ })).toHaveAttribute("href", "/api/empleados/nominas/slip")
+    fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
+    expect(screen.getByText("08:00–16:00")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Días trabajados y festivos" }))
+    expect(screen.getByText(/1 días registrados como trabajados · 1 festivos/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Vacaciones" }))
+    expect(screen.getByRole("heading", { name: "Mis vacaciones" })).toBeInTheDocument()
+    expect(screen.getByText(/no admite solicitudes/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Guardar|Publicar|Retirar|Anular|Registrar/ })).not.toBeInTheDocument()
+  })
+  it("does not display invented zero vacation balances for an unconfigured employee", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...payload, profile: null, balance: null, days: [], vacations: [], payslips: [] }))
+    render(<EmployeeProfilePanel userId="worker" />)
+    expect(await screen.findByText("Pendiente de configurar")).toBeInTheDocument()
+    expect(screen.queryByText("Generadas hasta hoy")).not.toBeInTheDocument()
+  })
+  it("preserves form values and reports a failed management write", async () => {
+    const fetchProfile = vi.fn(async (_url: string, init?: RequestInit) => init?.method
+      ? Response.json({ error: "El registro ha cambiado" }, { status: 409 })
+      : Response.json(payload))
+    vi.stubGlobal("fetch", fetchProfile)
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.change(screen.getByLabelText("Fecha de entrada"), { target: { value: "2026-02-01" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar fecha de entrada" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("El registro ha cambiado")
+    expect(screen.getByLabelText("Fecha de entrada")).toHaveValue("2026-02-01")
+    expect(JSON.parse(String(fetchProfile.mock.calls[1][1]?.body))).toEqual({
+      action: "PROFILE", startDate: "2026-02-01", expectedUpdatedAt: payload.profile!.updatedAt,
+    })
+  })
+  it("loads the existing workday before editing instead of replacing its schedule with blank fields", async () => {
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
+    fireEvent.click(screen.getByRole("button", { name: /Editar jornada/ }))
+    expect(screen.getByLabelText("Horario previsto")).toHaveValue("08:00–16:00")
+    expect(screen.getByLabelText("Día realmente trabajado")).toBeChecked()
+    expect(screen.getByLabelText("Nombre del festivo")).toHaveValue("Fiesta local")
+  })
+  it("ignores an obsolete employee response after selection changes", async () => {
+    let resolveOld!: (response: Response) => void
+    const old = new Promise<Response>((resolve) => { resolveOld = resolve })
+    const fetchProfile = vi.fn().mockReturnValueOnce(old).mockResolvedValueOnce(Response.json({ ...payload, user: { ...payload.user, id: "other", name: "Empleado Dos" } }))
+    vi.stubGlobal("fetch", fetchProfile)
+    const { rerender } = render(<EmployeeProfilePanel userId="worker" manage />)
+    rerender(<EmployeeProfilePanel userId="other" manage />)
+    await screen.findByRole("heading", { name: "Empleado Dos" })
+    await act(async () => { resolveOld(Response.json(payload)) })
+    expect(screen.queryByRole("heading", { name: "Empleado Uno" })).not.toBeInTheDocument()
+    expect(fetchProfile.mock.calls[0][1].signal.aborted).toBe(true)
+  })
+  it("allows retry after a load error", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("Sin conexión")).mockResolvedValueOnce(Response.json(payload))
+    render(<EmployeeProfilePanel userId="worker" />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión")
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }))
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+  })
+})
+
+describe("employee and management pages", () => {
+  it("uses the signed-in employee id and never loads the staff directory", async () => {
+    render(<EmployeeAreaPage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/empleados\/worker\?year=/), expect.any(Object))
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === "/api/empleados")).toBe(false)
+  })
+  it.each(["ADMIN", "SOCIO"])("lets %s select a managed employee", async (role) => {
+    vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "manager", role } } } as any)
+    vi.mocked(fetch).mockImplementation(async (url) => Response.json(url === "/api/empleados" ? { employees: [payload.user] } : payload))
+    render(<EmployeeAreaPage manage />)
+    expect(await screen.findByLabelText("Empleado")).toHaveValue("worker")
+    await screen.findByRole("button", { name: "Guardar fecha de entrada" })
+  })
+  it("denies employees the management screen without fetching private records", () => {
+    render(<EmployeeAreaPage manage />)
+    expect(screen.getByRole("alert")).toHaveTextContent("No tienes acceso")
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

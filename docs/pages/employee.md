@@ -12,6 +12,6 @@ Estado: turnos/loading, mensajes, ID cerrando, fondo y fecha. Componentes: [Open
 | Reabrir | `handleReopenShift` → PATCH ABIERTO; servidor exige PARTNER/último |
 | Registrar/borrar passkey | Gestor de credenciales propias |
 
-EMPLOYEE ve su abierto y último cerrado; ADMIN en esta UI es lectura. El servidor tiene su propia matriz, más amplia en ciertas acciones. `useAutoLogout` se activa **solo aquí y para EMPLOYEE**: 2 minutos sin actividad → logout. Inputs/acciones y cancelaciones se detallan en los componentes.
+EMPLOYEE ve su abierto y último cerrado; ADMIN en esta UI es lectura. El servidor tiene su propia matriz, más amplia en ciertas acciones. `useAutoLogout` se activa aquí y en [Perfil](employee-profile.md) para EMPLOYEE: 2 minutos sin actividad → logout. Inputs/acciones y cancelaciones se detallan en los componentes.
 
 [Turnos y fondo](../flows/shifts-fund.md) · [Producción](../flows/production.md).

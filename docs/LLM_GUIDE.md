@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **26-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **28-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -24,6 +24,8 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Un mismo código, instalaciones/bases independientes por cliente | Dirección de producto; el runtime configura una instalación, no organizaciones compartiendo base. No se ha aprovisionado aquí una segunda instalación | [Arquitectura objetivo](modularization/target-architecture.md), [capacidades](modularization/commercial-capabilities.md) |
 | Modularizar progresivamente, con Cupones como piloto | Implementado solo para ese perímetro; todos los módulos siguen activos por defecto. Los legacy no pueden desactivarse aún | [Catálogo real](../src/application/module-catalog.ts), [configuración](../src/application/customer-capabilities.ts) |
 | No integrar cobro comercial ni multitenancy implícitos | Fuera del alcance implementado. Los pagos operativos de la cafetería no son cobros por licencias | [Producto modular](modularization/README.md) |
+| Perfil del empleado solo consulta; ADMIN/PARTNER gestionan | Decisión expresa: nóminas PDF privadas, horarios, jornadas/festivos manuales y vacaciones. Migración aplicada a la base configurada; faltan bucket privado y clave servidor local para PDFs | [Perfil laboral](flows/employee-profile.md) |
+| Vacaciones por alta, no por caja | 2,5 días naturales/mes, prorrateo diario por días reales del mes, máximo 30/año; fecha de entrada explícita. No usar `User.createdAt` ni contar Shift | [Cálculo](flows/employee-profile.md#cálculo-de-vacaciones) |
 
 Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corrientes sigue usando los servicios de pagos existentes; no hay una concesión comercial independiente `gastos`.
 
@@ -38,6 +40,7 @@ Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corr
 | Albaranes ausentes al conciliar | `src/app/api/gestoria/facturas/[id]/sugerencias/route.ts`, `src/components/accounting/accounting-reconciliation-panel.tsx`; comparar con `src/app/api/inventario/facturas/albaranes/route.ts` | [Gestoría](flows/accounting.md), [contrato](api/accounting.md) |
 | Capturas repetidas por varios socios | `src/lib/accounting-invoice-duplicates.ts`, POST/PATCH de `src/app/api/gestoria/facturas`, `src/components/accounting/accounting-invoice-form.tsx` y `accounting-panel.tsx` en ese mismo directorio | [Flujo](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [formulario](components/accounting-invoice-form.md) |
 | Habilitar/deshabilitar Cupones por instalación | `src/application/customer-capabilities.ts`, `src/application/module-catalog.ts`, `src/core/capabilities`, `src/modules/coupons` | [Capacidades](modularization/commercial-capabilities.md), [desarrollar módulos](modularization/developing-modules.md) |
+| Perfil laboral, privacidad y vacaciones | `src/lib/employee-profile.ts`, `src/lib/employee-profile-service.ts`, `src/lib/employee-storage.ts`, `src/components/employees`, `src/app/api/empleados` | [Flujo y activación](flows/employee-profile.md), [API](api/employee-profile.md) |
 
 Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la aplicación.
 
@@ -79,7 +82,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución de aplicación registrada tras añadir el aviso previo de duplicados pasó **1.163 pruebas en 154 archivos**, TypeScript y ESLint (26-12-2026). Es evidencia fechada, no una ejecución nueva por leer esta guía; el bloqueo PostgreSQL no se probó contra base real. Comandos y límites: [testing.md](testing.md).
+La última ejecución de aplicación registrada tras Perfil pasó **1.240 pruebas en 159 archivos**, TypeScript, ESLint y validación Prisma (28-12-2026). Después, con autorización expresa, se aplicó la migración a la base configurada y se verificaron estado, tablas/RLS/grants y SELECT runtime sin leer filas laborales. Storage y pruebas HTTP con usuarios reales siguen pendientes. Es evidencia fechada, no una ejecución nueva por leer esta guía. Comandos y límites: [testing.md](testing.md).
 
 Al finalizar una tarea:
 
