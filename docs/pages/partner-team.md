@@ -6,7 +6,9 @@ Entrada Gestión → Equipo para PARTNER/SOCIO. Mismas funciones y acceso a nóm
 
 Selecciona trabajador/año y delega edición/publicación/anulación al [panel](../components/employee-profile-panel.md). No es un sistema de solicitudes, cálculo salarial o fichaje.
 
-La vista inicial es **Calendario semanal**, con todas las personas y bloques movibles por día/hora; guardar publica la semana. La pestaña **Perfiles y nóminas** mantiene selector individual. Los empleados consultan solo sus bloques publicados. [Interacción y límites](../components/employee-weekly-schedule.md).
+La vista inicial es **Calendario semanal**, con personas de acceso activo y bloques movibles por día/hora, franja **06:30–21:30** y tiradores para cambiar entrada/salida directamente sin formulario; guardar publica la semana. Cuentas revocadas excluidas del calendario y del selector individual de **Perfiles y nóminas**, sin borrar historial. Los empleados consultan solo sus bloques publicados. [Interacción y límites](../components/employee-weekly-schedule.md).
+
+Dentro del perfil seleccionado, **Mi horario** es consulta exclusiva del calendario publicado de esa persona, no del socio ni de todo el equipo. La tabla/formulario de jornadas queda únicamente en **Días trabajados y festivos**.
 
 Los festivos realmente trabajados generan un día libre adicional por fecha, visible en el desglose y sumado al total; se guardan ambas marcas de la jornada. Corregirlas recalcula el saldo, sin añadir días por marcar únicamente festivo.
 

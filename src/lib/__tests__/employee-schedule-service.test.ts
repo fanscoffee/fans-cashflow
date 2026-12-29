@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  $transaction: vi.fn(), $executeRaw: vi.fn(),
+  $transaction: vi.fn(), $executeRaw: vi.fn(), $queryRaw: vi.fn(),
   user: { findMany: vi.fn(), findUnique: vi.fn() },
   employeeProfile: { findMany: vi.fn(), findUnique: vi.fn() },
   employeeScheduleWeek: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -39,15 +39,42 @@ describe("schedule publication and privacy", () => {
     vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
     const result = await readEmployeeSchedule(worker, input.startsOn)
     expect(result.blocks[0]).toEqual({ id: "block", userId: "worker", date: block.date, startsAt: 480, endsAt: 960 })
-    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ blocks: expect.objectContaining({ where: { profile: { userId: "worker" } } }) }) }))
-    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "worker", role: "EMPLOYEE" } }))
-    expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: { userId: "worker" }, cancelledAt: null }) }))
+    const profileFilter = { userId: "worker", user: { role: "EMPLOYEE", authVersion: { gte: 0 } } }
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ blocks: expect.objectContaining({ where: { profile: profileFilter } }) }) }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "worker", role: "EMPLOYEE", authVersion: { gte: 0 } } }))
+    expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: profileFilter, cancelledAt: null }) }))
     expect(result).not.toHaveProperty("notes")
     expect(prisma.$executeRaw).not.toHaveBeenCalled()
   })
   it("returns an explicit unpublished week without creating data", async () => {
     expect(await readEmployeeSchedule(manager, input.startsOn)).toMatchObject({ revision: 0, publishedAt: null, blocks: [] })
     expect(prisma.employeeScheduleWeek.create).not.toHaveBeenCalled()
+  })
+  it.each(["ADMIN", "SOCIO"])("scopes every schedule query to the selected employee for %s", async (role) => {
+    await readEmployeeSchedule({ id: "manager", role }, input.startsOn, "worker")
+    const profileFilter = { userId: "worker", user: { role: "EMPLOYEE" } }
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "worker", role: "EMPLOYEE" } }))
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ blocks: expect.objectContaining({ where: { profile: profileFilter } }) }) }))
+    expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: profileFilter }) }))
+    expect(prisma.$executeRaw).not.toHaveBeenCalled()
+  })
+  it("allows a manager's read-only profile view to retrieve preserved historical blocks of a revoked employee", async () => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
+    expect((await readEmployeeSchedule(manager, input.startsOn, "worker")).blocks).toHaveLength(1)
+    expect(vi.mocked(prisma.user.findMany).mock.calls[0][0]?.where).not.toHaveProperty("authVersion")
+    expect(prisma.employeeScheduleBlock.deleteMany).not.toHaveBeenCalled()
+  })
+  it("does not allow a worker to switch the personal schedule to a colleague at service level", async () => {
+    await expect(readEmployeeSchedule(worker, input.startsOn, "colleague")).rejects.toMatchObject({ status: 403 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+  it("keeps the active-account and ownership filters for an explicitly selected self schedule", async () => {
+    await readEmployeeSchedule(worker, input.startsOn, "worker")
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "worker", role: "EMPLOYEE", authVersion: { gte: 0 } } }))
+  })
+  it("reports a missing selected employee rather than returning an unscoped calendar", async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValue([])
+    await expect(readEmployeeSchedule(manager, input.startsOn, "missing")).rejects.toMatchObject({ status: 404 })
   })
   it.each(["BAKERY", "GESTORIA", ""])("denies reads for unsupported role %s", async (role) => {
     await expect(readEmployeeSchedule({ id: "x", role }, input.startsOn)).rejects.toMatchObject({ status: 403 })
@@ -75,7 +102,7 @@ describe("schedule publication and privacy", () => {
   it("replaces a revised week and audits the previous version, including removal of every block", async () => {
     vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
     expect(await publishEmployeeSchedule(manager, { ...input, expectedRevision: 1, blocks: [] })).toMatchObject({ revision: 2 })
-    expect(prisma.employeeScheduleBlock.deleteMany).toHaveBeenCalledWith({ where: { weekId: "week" } })
+    expect(prisma.employeeScheduleBlock.deleteMany).toHaveBeenCalledWith({ where: { weekId: "week", profile: { userId: { in: ["worker"] } } } })
     expect(prisma.employeeScheduleBlock.createMany).not.toHaveBeenCalled()
     expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ before: expect.objectContaining({ revision: 1 }) }) }))
   })
@@ -94,6 +121,48 @@ describe("schedule publication and privacy", () => {
   it("rejects overlaps and invalid weeks before accessing the database", async () => {
     await expect(publishEmployeeSchedule(manager, { ...input, blocks: [block, block] })).rejects.toHaveProperty("issues")
     expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+  it("filters revoked accounts from the manager's roster, blocks and vacation indicators at query level", async () => {
+    await readEmployeeSchedule(manager, input.startsOn)
+    const active = { role: "EMPLOYEE", authVersion: { gte: 0 } }
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: active }))
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ blocks: expect.objectContaining({ where: { profile: { user: active } } }) }),
+    }))
+    expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: { user: active } }) }))
+  })
+  it("rejects an inactive employee submitted from a stale or forged roster before any schedule write", async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValue([])
+    await expect(publishEmployeeSchedule(manager, input)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("inactivo") })
+    expect(prisma.employeeScheduleWeek.create).not.toHaveBeenCalled()
+    expect(prisma.employeeScheduleBlock.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.employeeScheduleBlock.createMany).not.toHaveBeenCalled()
+  })
+  it("locks account rows before checking active access so revocation cannot race publication", async () => {
+    await publishEmployeeSchedule(manager, input)
+    expect(prisma.$queryRaw).toHaveBeenCalled()
+    const query = vi.mocked(prisma.$queryRaw).mock.calls[0][0] as { sql: string; values: unknown[] }
+    expect(query.sql).toContain('ORDER BY "id" FOR SHARE')
+    expect(query.values).toEqual(["worker"])
+    expect(vi.mocked(prisma.$queryRaw).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.user.findMany).mock.invocationCallOrder[0])
+    expect(prisma.user.findMany).toHaveBeenCalledWith({ where: { role: "EMPLOYEE", authVersion: { gte: 0 }, id: { in: ["worker"] } }, select: { id: true } })
+  })
+  it("preserves hidden blocks belonging to inactive accounts when publishing the active roster", async () => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue({
+      ...week, blocks: [...week.blocks, { ...week.blocks[0], id: "old-block", profileId: "inactive-profile", profile: { userId: "inactive-worker" } }],
+    } as any)
+    await publishEmployeeSchedule(manager, { ...input, expectedRevision: 1 })
+    expect(prisma.employeeScheduleBlock.deleteMany).toHaveBeenCalledWith({ where: { weekId: "week", profile: { userId: { in: ["worker"] } } } })
+    expect(prisma.employeeScheduleBlock.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ profileId: "profile" })] })
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ before: expect.objectContaining({ blocks: expect.arrayContaining([expect.objectContaining({ id: "old-block" })]) }) }),
+    }))
+  })
+  it("accepts active and reactivated accounts using a nonnegative access version", async () => {
+    await publishEmployeeSchedule(manager, input)
+    const filter = vi.mocked(prisma.user.findMany).mock.calls[0][0]?.where?.authVersion
+    expect(filter).toEqual({ gte: 0 })
+    expect((await readEmployeeSchedule(manager, input.startsOn)).employees).toEqual([{ id: "worker", name: "Persona", startDate: "2026-01-01" }])
   })
 })
 describe("explicit worked holiday confirmation", () => {
@@ -124,5 +193,11 @@ describe("explicit worked holiday confirmation", () => {
     vi.mocked(prisma.employeeVacation.findFirst).mockResolvedValue({ id: "vacation" } as any)
     await expect(confirmScheduleHoliday(manager, confirmation)).rejects.toMatchObject({ status: 409 })
     expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
+  })
+  it("does not confirm attendance for a revoked account even if an old published block exists", async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValue([])
+    await expect(confirmScheduleHoliday(manager, confirmation)).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
+    expect(prisma.auditEvent.create).not.toHaveBeenCalled()
   })
 })

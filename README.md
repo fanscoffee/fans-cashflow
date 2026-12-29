@@ -260,8 +260,10 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 ### Perfil del empleado y equipo
 
 - **Perfil** (`/empleado/perfil`): nóminas PDF privadas, horarios, días trabajados/festivos y vacaciones; cada empleado solo consulta lo suyo.
+- **Mi horario** muestra únicamente el calendario publicado de la persona del perfil, también al consultarlo desde Equipo; los registros/formularios de asistencia quedan en **Días trabajados y festivos**.
 - **Gestión → Equipo** (`/admin/equipo`, `/socio/equipo`): administradores y socios registran la fecha de entrada y gestionan esa información.
-- **Calendario semanal**: vista de todo el equipo por día/hora, bloques arrastrables o editables y turnos partidos. «Guardar y publicar semana» hace visible a cada empleado únicamente su horario. Incluye cobertura y vacaciones; no acredita asistencia automáticamente.
+- El desplegable de **Perfiles y nóminas** solo incluye empleados con acceso activo; las cuentas revocadas quedan ocultas, sin borrar perfiles ni nóminas históricas.
+- **Calendario semanal**: empleados con acceso activo por día/hora en franja **06:30–21:30**, bloques movibles y redimensionables estirando sus bordes sin formulario, con turnos partidos. Las cuentas revocadas no aparecen, sin borrar su historial. «Guardar y publicar semana» hace visible a cada empleado únicamente su horario. Incluye cobertura y vacaciones; no acredita asistencia automáticamente.
 - Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
 - No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
 - Cada festivo realmente trabajado suma **1 día libre adicional** al saldo; marcar solo festivo no suma. El responsable puede confirmarlo con un botón, sin duplicar días al repetir.
@@ -438,7 +440,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución registrada, del **29 de diciembre de 2026**, pasó **1.304 pruebas en 163 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras añadir calendario semanal y confirmación de festivos trabajados. No equivale a navegador/E2E, carga/descarga real de nóminas ni despliegue. Operaciones autorizadas de datos e infraestructura se documentan aparte; el [histórico](docs/testing.md) conserva evidencia y límites.
+La última ejecución registrada, del **29 de diciembre de 2026**, pasó **1.344 pruebas en 163 archivos**, TypeScript, ESLint y **build de producción**, con servicios reales aislados, tras filtrar cuentas inactivas también en el selector de perfiles. Incluye las mejoras previas de Mi horario y redimensionado. Esquema sin cambios; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

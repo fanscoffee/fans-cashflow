@@ -8,6 +8,6 @@ Sin fecha de alta muestra configuración pendiente; error/carga/reintento explí
 
 El saldo muestra vacaciones ordinarias y descanso por festivos trabajados por separado; el total generado/disponible suma ambos. Cada festivo realmente trabajado aporta un día adicional sin consumir el máximo ordinario de 30.
 
-**Mi horario** incluye el calendario semanal publicado por los responsables, filtrado exclusivamente al empleado de la sesión. No ve borradores ni horarios de compañeros, ni puede mover bloques o confirmar asistencia. Conserva los registros históricos de jornadas debajo del calendario.
+**Mi horario** muestra únicamente el calendario semanal publicado por los responsables, filtrado exclusivamente al empleado de la sesión. No ve borradores ni horarios de compañeros, ni puede mover bloques o confirmar asistencia. Los registros históricos y cómputos de asistencia se consultan en **Días trabajados y festivos**, no debajo del calendario.
 
 [Panel](../components/employee-profile-panel.md) · [Flujo y activación](../flows/employee-profile.md) · [API](../api/employee-profile.md).

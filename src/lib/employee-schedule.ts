@@ -16,6 +16,7 @@ export const scheduleWeekSchema = employeeDateSchema.refine((value) =>
   employeeDateSchema.safeParse(value).success && scheduleMonday(value) === value && employeeDateSchema.safeParse(scheduleAddDays(value, 6)).success,
   "Selecciona el lunes de una semana válida",
 )
+export const scheduleUserIdSchema = z.string().trim().min(1).max(100)
 
 export const scheduleBlockSchema = z.object({
   userId: z.string().min(1).max(100),
@@ -51,6 +52,25 @@ export const confirmScheduleHolidaySchema = z.object({
 })
 
 export type ScheduleBlock = z.infer<typeof scheduleBlockSchema> & { id: string }
+export const scheduleOpeningMinute = 6 * 60 + 30
+export const scheduleClosingMinute = 21 * 60 + 30
+export const scheduleResizeStep = 15
+export type ScheduleResizeEdge = "start" | "end"
+
+// Ajuste local del calendario: conserva el otro borde y no invade otro turno
+// de la misma persona. Los horarios históricos fuera de franja no se recortan.
+export function resizeScheduleBlock(block: ScheduleBlock, edge: ScheduleResizeEdge, delta: number, blocks: ScheduleBlock[]) {
+  if (!Number.isFinite(delta)) return block
+  const shift = Math.round(delta / scheduleResizeStep) * scheduleResizeStep
+  const others = blocks.filter((other) => other.id !== block.id && other.userId === block.userId && other.date === block.date)
+  const lower = Math.max(Math.min(scheduleOpeningMinute, block.startsAt), ...others.filter((other) => other.endsAt <= block.startsAt).map((other) => other.endsAt))
+  const upper = Math.min(Math.max(scheduleClosingMinute, block.endsAt), ...others.filter((other) => other.startsAt >= block.endsAt).map((other) => other.startsAt))
+  const minimum = Math.min(scheduleResizeStep, block.endsAt - block.startsAt)
+  return edge === "start"
+    ? { ...block, startsAt: Math.max(lower, Math.min(block.endsAt - minimum, block.startsAt + shift)) }
+    : { ...block, endsAt: Math.min(upper, Math.max(block.startsAt + minimum, block.endsAt + shift)) }
+}
+
 export interface EmployeeSchedulePayload {
   startsOn: string
   revision: number
