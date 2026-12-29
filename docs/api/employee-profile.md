@@ -1,10 +1,11 @@
 # API — perfiles laborales
 
-**4 Route Handlers**. Auth.js/`withAuth` en todos; no Supabase Auth. Respuestas de datos/descargas privadas con `no-store`. [Flujo, reglas y activación](../flows/employee-profile.md).
+**5 Route Handlers**. Auth.js/`withAuth` en todos; no Supabase Auth. Respuestas de datos/descargas privadas con `no-store`. [Flujo, reglas y activación](../flows/employee-profile.md).
 
 | URL | Métodos / acceso | Contrato | Fuente |
 |---|---|---|---|
 | `/api/empleados` | GET ADMIN/PARTNER | Directorio de usuarios EMPLOYEE, solo id/nombre/email; no contraseñas ni datos bancarios | [route](../../src/app/api/empleados/route.ts) |
+| `/api/empleados/horarios` | GET EMPLOYEE (solo propio) o gestor; PUT/POST gestor | Consulta/publicación semanal y confirmación explícita de festivo trabajado; contrato abajo | [route](../../src/app/api/empleados/horarios/route.ts) |
 | `/api/empleados/[userId]` | GET propietario EMPLOYEE o gestor; PATCH gestor | GET `year` 1900–2199, perfil/jornadas/vacaciones/PDFs/resumen; sin alta no inventa saldo. PATCH acciones descritas abajo | [route](../../src/app/api/empleados/[userId]/route.ts) |
 | `/api/empleados/[userId]/nominas` | POST gestor | multipart `year`, `month` 1–12, `file` PDF hasta 6 MiB; requiere perfil configurado, valida contenido y privacidad del bucket, publica/audita | [route](../../src/app/api/empleados/[userId]/nominas/route.ts) |
 | `/api/empleados/nominas/[id]` | GET propietario o gestor; DELETE gestor | GET devuelve el PDF, no URL/clave Storage; recurso ajeno/inexistente/retirado da 404. DELETE retira lógicamente/audita, conserva objeto privado | [route](../../src/app/api/empleados/nominas/[id]/route.ts) |
@@ -23,3 +24,12 @@ El empleado no puede llamar a ninguna mutación, aunque envíe su propio `userId
 Errores: 401 sin sesión, 403 permiso, 400 formato/regla inválida, 404 recurso, 409 versión/solapamiento/incompatibilidad, 503 migración/Storage no preparado, 502 descarga/subida externa fallida. No se exponen errores internos ni valores de conexión.
 
 La API devuelve nombres de archivo y enlaces propios, nunca credenciales, rutas de objeto, contraseñas o información de otros empleados en la consulta personal. [Permisos compartidos](../../src/lib/employee-profile.ts), [HTTP](../../src/lib/employee-profile-http.ts).
+
+## Cuadrante semanal
+
+- GET `week`: lunes YYYY-MM-DD, por defecto semana actual Madrid; devuelve `startsOn`, `revision` (0 si inexistente), `publishedAt`, `holidayDates`, `employees` (id/nombre/alta), `blocks` (id/userId/date/startsAt/endsAt), `vacations` (userId/startsOn/endsOn). EMPLOYEE obtiene exclusivamente su identidad, bloques y ausencias mediante filtros SQL. Sin correos, notas ni metadatos de nóminas. GET no escribe.
+- PUT: `{ startsOn, expectedRevision, holidayDates: string[], blocks: [{ userId, date, startsAt, endsAt }] }`. Máximo 500 bloques y 7 festivos; minutos locales enteros `0 ≤ entrada < salida ≤ 1440`, fechas de la semana, sin solapes por persona ni vacaciones/prealta. Publica semana completa de forma atómica; devuelve `{ revision, publishedAt }`. Body limitado a 200.000 caracteres.
+- POST: `{ startsOn, expectedRevision, userId, date }`. Confirma festivo realmente trabajado, no publica. Requiere festivo y bloque ya publicados, día no futuro y no coincidente con vacaciones. Conserva campos de jornadas existentes, audita y devuelve `{ ok:true, alreadyConfirmed:boolean }`. Repetir no duplica descanso; body hasta 2.000 caracteres.
+- Actor siempre de sesión. Empleado no puede escribir ni elegir otro usuario para su GET. 409 revisión obsoleta/ausencia incompatible; 400 formato/fechas/solapamiento; 413 petición excesiva; 503 tablas ausentes.
+
+[Reglas puras](../../src/lib/employee-schedule.ts) · [Transacciones y filtros](../../src/lib/employee-schedule-service.ts) · [Flujo](../flows/employee-profile.md#calendario-semanal-publicado).

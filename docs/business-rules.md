@@ -129,6 +129,8 @@ El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Es una
 - Jornada trabajada/festivo se registran manualmente y no se infieren del horario o de un Shift. Horario libre, no fichaje/horas acreditadas ni cálculo de pluses.
 - Mutaciones bajo lock por empleado, versión requerida para corregir fecha/jornada existentes; no solapar vacaciones con otras activas o trabajo registrado. Anulación/retirada conserva auditoría.
 - Nóminas PDF privadas hasta 6 MiB, propietario/gestor comprobado en cada descarga; no generan facturas ni pagos.
+- Calendario semanal: ADMIN/PARTNER planifican todo el equipo; EMPLOYEE solo ve sus bloques publicados. Publicación atómica/versionada; borrador local no persistente, sin inferir asistencia de bloques o festivos previstos. Admite turnos partidos, no solapados por persona ni durante vacaciones/prealta. Alta no puede moverse después de bloques publicados.
+- Festivo previsto y trabajado se confirman por separado: POST explícito del responsable sobre semana vigente, una vez por persona/fecha. No se duplica por tener varios bloques ni se revierte al mover/borrar el plan. Registrar vacaciones después de publicar señala conflicto al recargar, sin borrar horarios automáticamente.
 
 ## Encargos y cupones
 

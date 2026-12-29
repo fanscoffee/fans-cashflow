@@ -6,6 +6,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
   employeeDay: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
   employeeVacation: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   employeePayslip: { findMany: vi.fn() }, auditEvent: { create: vi.fn() },
+  employeeScheduleBlock: { findFirst: vi.fn() },
 } }))
 import { prisma } from "@/lib/prisma"
 import { changeEmployeeProfile, readEmployeeProfile } from "../employee-profile-service"
@@ -29,6 +30,7 @@ describe("employee profile persistence", () => {
     vi.mocked(prisma.employeeVacation.findMany).mockResolvedValue([])
     vi.mocked(prisma.employeeVacation.create).mockResolvedValue({ id: "vacation" } as any)
     vi.mocked(prisma.employeePayslip.findMany).mockResolvedValue([])
+    vi.mocked(prisma.employeeScheduleBlock.findFirst).mockResolvedValue(null)
   })
 
   it("returns an explicit unconfigured profile without guessing an employment date", async () => {
@@ -112,5 +114,10 @@ describe("employee profile persistence", () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "manager", role: "PARTNER" } as any)
     await expect(readEmployeeProfile("manager", 2026)).rejects.toMatchObject({ status: 404 })
     await expect(changeEmployeeProfile("manager", "actor", day)).rejects.toMatchObject({ status: 404 })
+  })
+  it("does not move the hire date past published work blocks", async () => {
+    vi.mocked(prisma.employeeScheduleBlock.findFirst).mockResolvedValue({ id: "planned-block" } as any)
+    await expect(changeEmployeeProfile("employee", "manager", { action: "PROFILE", startDate: "2026-05-01", expectedUpdatedAt: profile.updatedAt.toISOString() })).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
   })
 })

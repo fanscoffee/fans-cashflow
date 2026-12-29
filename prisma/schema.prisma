@@ -269,6 +269,31 @@ model EmployeeProfile {
   days      EmployeeDay[]
   vacations EmployeeVacation[]
   payslips  EmployeePayslip[]
+  scheduleBlocks EmployeeScheduleBlock[]
+}
+
+model EmployeeScheduleWeek {
+  id           String   @id @default(cuid())
+  startsOn     DateTime @unique @db.Date
+  revision     Int      @default(1)
+  holidayDates String[] @default([])
+  publishedAt  DateTime @default(now())
+  blocks       EmployeeScheduleBlock[]
+}
+
+model EmployeeScheduleBlock {
+  id        String   @id @default(cuid())
+  weekId    String
+  profileId String
+  date      DateTime @db.Date
+  startsAt  Int
+  endsAt    Int
+
+  week    EmployeeScheduleWeek @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  profile EmployeeProfile      @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([weekId, profileId, date, startsAt])
+  @@index([profileId, date])
 }
 
 model EmployeeDay {

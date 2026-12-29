@@ -81,6 +81,7 @@ Todos los módulos propios de `src/lib` quedan localizados aquí; las fichas enl
 | `accounting-export.ts`, `csv.ts` | Excel servidor; `downloadCSV`/`downloadBlob` en navegador | [Exportaciones](flows/exports.md) |
 | `payments.ts`, `payments-http.ts`, `payments-storage.ts` | Reglas de pagos, errores tipados, Storage | [Pagos](flows/payments.md) |
 | `employee-profile.ts`, `employee-profile-service.ts`, `employee-profile-http.ts`, `employee-storage.ts` | Permisos/contratos/devengo, perfiles y jornadas/vacaciones, errores y PDFs privados | [Perfil laboral](flows/employee-profile.md) |
+| `employee-schedule.ts`, `employee-schedule-service.ts` | Semanas/bloques/minutos, cobertura exacta, publicación versionada, filtros de propiedad y confirmación explícita de festivo trabajado | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
 | `current-expenses.ts`, `expense-receipts.ts` | Estados editables, exigencia de acreedor, etiquetas de justificantes | [Pagos](flows/payments.md) |
 | `coupon-automation.ts`, `coupons.ts`, `coupon-validation.ts` | Programar, compartir/activar, consultar/canjear | [Encargos/cupones](flows/orders-coupons.md) |
 | `constants.ts`, `browser-navigation.ts` | Meses, destinos, colores; `navigateWithReload` | [Cabecera](components/app-header.md), [login](pages/home.md) |
@@ -96,6 +97,7 @@ En cada fila las rutas parten de [`src/lib/`](../src/lib). Los contratos UI comp
 - Producción/merma: transacción de saldo y movimientos; stock insuficiente bloquea decrementos salvo excepción autorizada. Reversas guardan un movimiento opuesto.
 - Adjuntos combinan Storage y PostgreSQL sin transacción distribuida; hay compensación al fallar metadata, pero no garantía de limpieza frente a cualquier fallo externo.
 - Perfil laboral: mutaciones con bloqueo asesor por empleado, lecturas `RepeatableRead`, versiones para fecha/jornada, auditado con `AuditEvent` sin entidad de pagos. Nóminas con Storage separado y retirada lógica. No une turnos de caja con asistencia ni añade módulo comercial.
+- Publicación de cuadrante: lock semanal `(6432105, hashtext(lunes))`, revisión esperada y locks de empleados en orden estable. Publicar no acredita asistencia; confirmarla en un festivo exige POST independiente bajo el mismo lock semanal/empleado. Los empleados se filtran en consultas servidor, no descargando equipo completo.
 - No generalizar estas garantías a todos los CRUD: hay comprobaciones previas fuera de transacción y errores no homogéneos.
 
 ## Errores y límites

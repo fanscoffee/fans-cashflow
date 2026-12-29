@@ -32,7 +32,8 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Duplicados en Gestoría:** POST/PATCH avisa antes de persistir, muestra coincidencias con autor/fecha/importe y exige confirmación explícita de los IDs para continuar. Comparación por NIF y referencia normalizada, bloqueo transaccional por identidad; no es UNIQUE ni limpieza de históricos. [Flujo](flows/accounting.md#aviso-de-duplicado-antes-de-guardar).
 - **Perfil laboral:** `/empleado/perfil` es consulta personal de nóminas/horarios/jornadas/festivos/vacaciones; ADMIN/PARTNER gestionan en `/admin/equipo` o `/socio/equipo`. Alta explícita, 2,5 días naturales por mes de alta con prorrateo diario y máximo 30/año. No deriva asistencia de caja. Migración aplicada el 28-12-2026; bucket privado PDF/6 MiB creado y verificado el 29-12-2026 con clave servidor ya disponible. Sin abrir/subir nóminas reales ni probar sesiones HTTP. [Flujo y puesta en marcha](flows/employee-profile.md).
 - **Festivos trabajados (29-12-2026, código local):** cada jornada con `worked && holiday` genera 1 día extra en el total devengado, fuera del tope ordinario de 30. Desglose ordinarias/compensación; sin anticipar festivos futuros, duplicar al guardar ni alterar registros reales. No requiere migración.
-- Última verificación de aplicación registrada: **1.253 pruebas aprobadas en 159 archivos**, TypeScript y ESLint correctos (29-12-2026); Prisma se validó en la entrega anterior. No implica build, E2E ni despliegue. [Evidencia fechada](testing.md).
+- **Calendario semanal (29-12-2026, código local):** vista conjunta para gestores con bloques movibles, turnos partidos, cobertura exacta y publicación versionada; cada empleado solo ve sus horarios publicados. Confirmar trabajo en festivo es una acción explícita e idempotente. Migración de dos tablas aplicada/verificada con autorización; código aún sin desplegar. Se corrigieron, tras autorización expresa, seis festivos de la empleada indicada para marcar trabajo real, con seis auditorías, sin tocar otros campos ni nóminas.
+- Última verificación de aplicación registrada: **1.304 pruebas aprobadas en 163 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (29-12-2026), con servicios reales aislados. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 
@@ -47,14 +48,14 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 
 | Directorio | Responsabilidad |
 |---|---|
-| `src/app` | 24 páginas, 2 layouts, proveedor y cliente de encargos; 98 Route Handlers |
-| `src/components` | 49 módulos UI; algunos incluyen varios componentes |
+| `src/app` | 24 páginas, 2 layouts, proveedor y cliente de encargos; 99 Route Handlers |
+| `src/components` | 50 módulos UI; algunos incluyen varios componentes |
 | `src/hooks` | `useOrders`, `useOrderFilters`, `useAutoLogout` |
-| `src/lib` | 55 módulos de reglas, esquemas, persistencia, OCR y compatibilidad |
+| `src/lib` | 57 módulos de reglas, esquemas, persistencia, OCR y compatibilidad |
 | `src/types` | Contratos de turnos/encargos y ampliación de Auth.js |
 | `src/core/capabilities`, `src/modules/coupons`, `src/application` | Resolver comercial, dominio/puertos públicos de Cupones y composición/adaptador de la instalación |
 | `src/utils/supabase` | Factories SSR/browser sin uso observado en el circuito principal |
-| `prisma` | 62 modelos, 28 enums, 41 migraciones SQL y seed; migración laboral aplicada en la base configurada, sin introducir información laboral |
+| `prisma` | 64 modelos, 28 enums, 42 migraciones SQL y seed; migraciones laboral/semanal aplicadas en la base configurada, sin crear semanas de ejemplo |
 | `scripts` | Informes, preparación legacy, demo y reparaciones puntuales |
 | `public` | Logos y workers/modelos OCR locales; no inventariar librerías minificadas como componentes |
 
