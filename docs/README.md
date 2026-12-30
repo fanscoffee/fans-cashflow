@@ -14,6 +14,8 @@ Contexto técnico en español para mantener y ampliar el proyecto. **Fuente de v
 
 Calendario semanal añadido localmente: gestores planifican todo el equipo y publican; empleados consultan solo sus bloques. Confirmación explícita de festivos trabajados. Migración semanal aplicada/verificada con autorización; despliegue de código pendiente. Estado y evidencia en [mantenimiento](maintenance.md).
 
+**30-12-2026, refuerzo local:** Auth.js y repositorio público conservados; dependencias corregidas, política de alta/reset, sesiones acotadas y auditoría de descargas. Permisos RRHH nominativos y Redis preparados, **no activados**; MFA y recuperación pendientes. No se retiran accesos hasta confirmar responsables. [Plan, activación y límites](security-hardening.md).
+
 ## Índice
 
 | Documento | Contenido |
@@ -25,6 +27,7 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 | [Modelo de datos](data-model.md) | 62 modelos Prisma, relaciones, restricciones SQL y almacenamiento |
 | [Integraciones](integrations.md) | Auth.js, WebAuthn, Supabase Storage, OCR, WhatsApp y exportaciones |
 | [Configuración](configuration.md) | Variables —solo nombres y finalidad—, dependencias y políticas |
+| [Refuerzo de seguridad](security-hardening.md) | Estado local, activación por fases de RRHH/Redis, MFA pendiente y checklist organizativa |
 | [Desarrollo](development.md) | Comandos reales y operaciones peligrosas |
 | [Pruebas](testing.md) | Inventario, alcance observado y resultado de verificación |
 | [Glosario](glossary.md) | Vocabulario y equivalencias de identificadores |

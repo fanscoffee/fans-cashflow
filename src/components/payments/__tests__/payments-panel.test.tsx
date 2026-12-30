@@ -26,13 +26,13 @@ const invoice = {
 }
 const expense = {
   id: "expense-1", entity: "BAKERY", creditorId: creditor.id, creditor,
-  status: "AUTORIZADO", amount: "20", concept: "Reparación", applications: [],
+  status: "REGISTERED", amount: "20", concept: "Reparación", applications: [],
 }
 const dashboard = { invoices: [invoice], expenses: [expense], pendingExpenses: [], payments: [], cashAccounts: [], methods: [] }
 
 afterEach(() => vi.unstubAllGlobals())
 
-it("excludes paid documents and expenses without authorization, applies a partial payment and refreshes the list", async () => {
+it("excludes paid documents and draft expenses, applies a partial payment and refreshes the list", async () => {
   const user = userEvent.setup()
   const fetchPayments = vi.fn()
     .mockResolvedValueOnce(Response.json(config))
@@ -43,7 +43,7 @@ it("excludes paid documents and expenses without authorization, applies a partia
         { ...invoice, id: "paid", number: "A/43", confirmedAmount: "30" },
         { ...invoice, id: "without-creditor", number: "A/44", creditorId: null, creditor: null },
       ],
-      expenses: [expense, { ...expense, id: "draft", status: "DRAFT", concept: "Sin autorizar" }],
+      expenses: [expense, { ...expense, id: "draft", status: "DRAFT", concept: "Borrador" }],
     }))
     .mockResolvedValueOnce(Response.json({ number: 17 }, { status: 201 }))
     .mockResolvedValueOnce(Response.json(config))
@@ -53,7 +53,7 @@ it("excludes paid documents and expenses without authorization, applies a partia
 
   const invoiceRow = await screen.findByRole("row", { name: /Factura A\/42.*70.00 €/ })
   expect(screen.getByRole("row", { name: /Reparación.*20.00 €/ })).toBeInTheDocument()
-  expect(screen.queryByRole("row", { name: /A\/43|A\/44|Sin autorizar/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole("row", { name: /A\/43|A\/44|Borrador/ })).not.toBeInTheDocument()
   await user.click(within(invoiceRow).getByRole("button", { name: "Pagar" }))
   const appliedAmount = screen.getByRole("spinbutton", { name: "Aplicar" })
   expect(appliedAmount).toHaveValue(70)
@@ -83,50 +83,33 @@ it("excludes paid documents and expenses without authorization, applies a partia
   expect(screen.queryByRole("heading", { name: "Registrar pago" })).not.toBeInTheDocument()
 })
 
-it.each([
-  { action: "Autorizar", approve: true, message: "Gasto autorizado" },
-  { action: "Rechazar", approve: false, message: "Gasto rechazado" },
-])("$action a pending expense using the version that was reviewed", async ({ action, approve, message }) => {
+it.each(["REGISTERED", "REGISTRADO", "PENDING_AUTHORIZATION", "PENDIENTE_AUTORIZACION", "AUTHORIZED", "AUTORIZADO"])("pays a %s expense directly without approval controls or requests", async (status) => {
   const user = userEvent.setup()
-  const pendingExpense = {
-    ...expense, entity: "COFFEE_SHOP", category: { name: "Mantenimiento" },
-    requester: { name: null, email: "turno@example.test" }, updatedAt: "2026-10-04T10:00:00Z",
-  }
   const fetchPayments = vi.fn()
     .mockResolvedValueOnce(Response.json(config))
-    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [], expenses: [], pendingExpenses: [pendingExpense] }))
-    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [], expenses: [{ ...expense, status }], pendingExpenses: [expense] }))
+    .mockResolvedValueOnce(Response.json({ number: 18 }, { status: 201 }))
     .mockResolvedValueOnce(Response.json(config))
-    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [], expenses: approve ? [expense] : [] }))
+    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [], expenses: [] }))
   vi.stubGlobal("fetch", fetchPayments)
   render(<PaymentsPanel />)
 
-  await user.click(await screen.findByRole("button", { name: action }))
-  expect(await screen.findByRole("status")).toHaveTextContent(message)
-  expect(fetchPayments).toHaveBeenNthCalledWith(3, "/api/pagos/gastos/expense-1/autorizar", expect.objectContaining({
-    method: "PATCH",
-    body: JSON.stringify({
-      authorizerId: "admin-1", updatedAt: pendingExpense.updatedAt, approve,
-      rejectionReason: approve ? undefined : "Revisar justificante y concepto",
-    }),
-  }))
-  expect(screen.queryByRole("button", { name: action })).not.toBeInTheDocument()
+  await user.click(await screen.findByRole("button", { name: "Pagar" }))
+  expect(screen.queryByRole("button", { name: /Autorizar|Rechazar/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole("heading", { name: /Autorizaciones pendientes/ })).not.toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Confirmar salida" }))
+  expect(await screen.findByRole("status")).toHaveTextContent("Pago Obrador-18 registrado correctamente")
+  expect(fetchPayments).toHaveBeenNthCalledWith(3, "/api/pagos", expect.objectContaining({ method: "POST" }))
+  expect(fetchPayments.mock.calls.some(([url]) => url.includes("/autorizar"))).toBe(false)
 })
 
-it("refreshes stale approvals and shows why the old version could not be approved", async () => {
-  const user = userEvent.setup()
-  const fetchPayments = vi.fn()
-    .mockResolvedValueOnce(Response.json(config))
-    .mockResolvedValueOnce(Response.json({ ...dashboard, expenses: [], pendingExpenses: [expense] }))
-    .mockResolvedValueOnce(Response.json({ code: "EXPENSE_CHANGED", error: "El gasto cambió" }, { status: 409 }))
-    .mockResolvedValueOnce(Response.json(config))
-    .mockResolvedValueOnce(Response.json({ ...dashboard, expenses: [], pendingExpenses: [{ ...expense, concept: "Reparación revisada" }] }))
-  vi.stubGlobal("fetch", fetchPayments)
+it("does not reactivate rejected, void, closed or fully paid expenses for payment", async () => {
+  const rows = ["REJECTED", "VOID", "CLOSED", "DRAFT", "PAID"].map((status) => ({ ...expense, id: status, status }))
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(config))
+    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [], expenses: rows })))
   render(<PaymentsPanel />)
-
-  await user.click(await screen.findByRole("button", { name: "Autorizar" }))
-  expect(await screen.findByRole("alert")).toHaveTextContent("El gasto cambió")
-  expect(screen.getByText("Reparación revisada")).toBeInTheDocument()
+  expect(await screen.findByText("No hay documentos pendientes de pago.")).toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Pagar" })).not.toBeInTheDocument()
 })
 
 it("reloads both endpoints when changing entity and keeps the selected expense on a payment error", async () => {

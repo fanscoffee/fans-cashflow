@@ -6,12 +6,13 @@ const getPaymentDashboard = vi.hoisted(() => vi.fn())
 const createAdvance = vi.hoisted(() => vi.fn())
 const getIndicators = vi.hoisted(() => vi.fn())
 const requirePaymentFunction = vi.hoisted(() => vi.fn())
-const authorizeExpense = vi.hoisted(() => vi.fn())
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     advance: { findMany: vi.fn() },
+    invoice: { findMany: vi.fn() },
+    currentExpense: { findMany: vi.fn(), update: vi.fn() },
   },
 }))
 vi.mock("@/lib/payments", async () => {
@@ -23,7 +24,6 @@ vi.mock("@/lib/payments", async () => {
     createAdvance,
     getIndicators,
     requirePaymentFunction,
-    authorizeExpense,
   }
 })
 
@@ -31,6 +31,7 @@ import { GET as getPayments, POST as postPayment } from "../route"
 import { GET as getIndicatorsRoute } from "../indicadores/route"
 import { GET as getAdvances, POST as postAdvance } from "../anticipos/route"
 import { PATCH as patchAuthorizeExpense } from "../gastos/[id]/autorizar/route"
+import { GET as getDocuments } from "../documentos/route"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { PaymentDomainError } from "@/lib/payments"
@@ -118,20 +119,36 @@ describe("payment workflow routes", () => {
     await expect(created.json()).resolves.toMatchObject({ id: "advance-1" })
   })
 
-  it("parses expense authorization payloads and delegates to the domain service", async () => {
-    vi.mocked(authorizeExpense).mockResolvedValue({ id: "expense-1", status: "AUTORIZADO" } as any)
+  it("retires expense authorization without reading or changing expenses", async () => {
     const response = await patchAuthorizeExpense(request("http://localhost/api/pagos/gastos/expense-1", "PATCH", {
       authorizerId: "admin-1",
       approve: true,
     }), context)
 
-    expect(response.status).toBe(200)
-    await expect(response.json()).resolves.toEqual({ id: "expense-1", status: "AUTORIZADO" })
-    expect(authorizeExpense).toHaveBeenCalledWith({ id: "admin-1", role: "ADMIN" }, "expense-1", {
-      authorizerId: "admin-1",
-      approve: true,
-    })
+    expect(response.status).toBe(410)
+    await expect(response.json()).resolves.toMatchObject({ code: "EXPENSE_AUTHORIZATION_REMOVED" })
+    expect((await patchAuthorizeExpense(request("http://localhost/api/pagos/gastos/expense-1", "PATCH", {}), context)).status).toBe(410)
+    expect(prisma.currentExpense.update).not.toHaveBeenCalled()
+    expect(requirePaymentFunction).not.toHaveBeenCalled()
+  })
 
-    expect((await patchAuthorizeExpense(request("http://localhost/api/pagos/gastos/expense-1", "PATCH", {}), context)).status).toBe(400)
+  it("still requires a session for the retired authorization endpoint", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any)
+    expect((await patchAuthorizeExpense(request("http://localhost/api/pagos/gastos/expense-1", "PATCH", {}), context)).status).toBe(401)
+  })
+
+  it("lists registered and formerly pending expenses as payable documents, preserving execution access", async () => {
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([])
+    vi.mocked(prisma.currentExpense.findMany).mockResolvedValue([{ id: "registered", status: "REGISTERED" }] as any)
+    const response = await getDocuments(request("http://localhost/api/pagos/documentos?entity=BAKERY"))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ expenses: [{ id: "registered" }] })
+    expect(requirePaymentFunction).toHaveBeenCalledWith("admin-1", "EXECUTE", "BAKERY", "ADMIN")
+    expect(prisma.currentExpense.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { entity: "BAKERY", status: { in: ["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED"] } },
+      include: expect.objectContaining({
+        applications: { where: { payment: { status: { not: "VOID" } } }, select: { appliedAmount: true } },
+      }),
+    }))
   })
 })

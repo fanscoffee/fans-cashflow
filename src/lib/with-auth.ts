@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { auth } from "@/lib/auth"
 import type { Session } from "next-auth"
+import { isTrustedMutation } from "@/lib/request-security"
 
 type AuthenticatedSession = Session & {
   user: NonNullable<Session["user"]> & { id: string; role: string }
@@ -21,6 +22,7 @@ type AuthenticatedRoute = {
 
 export function withAuth(handler: AuthenticatedHandler) {
   const routeHandler = async (req: NextRequest, context?: RouteContext) => {
+    if (!isTrustedMutation(req)) return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 })
     const session = await auth()
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 })

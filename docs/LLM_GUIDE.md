@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **29-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **30-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -17,7 +17,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Decisión | Estado y motivo | Fuente |
 |---|---|---|
 | Separar Gastos corrientes de Facturas | Implementado: dos pantallas propias, sin duplicar registros. La convivencia de ambos paneles bajo «Facturas» generaba confusión | [Contexto y mapa](PROJECT_CONTEXT.md#mapa-financiero-actual), [páginas](pages/README.md) |
-| Mantener autorización y ejecución en Pagos | Implementado: el traslado del seguimiento no cambia el circuito financiero ni sus permisos | [Flujo de gastos/pagos](flows/payments.md) |
+| Gastos sin aprobación; ejecución en Pagos | Nueva decisión del 30-12-2026: gasto alta/edición REGISTERED, sin AUTHORIZE ni cola de aprobación; antiguos pendientes/autorizados compatibles, rechazos no reactivados. EXECUTE y controles financieros permanecen, facturas/anticipos conservan circuito propio. Migración aditiva aplicada/verificada con autorización en la base configurada; despliegue no comprobado | [Flujo y activación](flows/payments.md) |
 | Coordinar proveedor y albaranes en Gestoría | Corrección local con regresiones: el proveedor visible podía no ser el consultado; cambiarlo ahora recarga sus albaranes | [Flujo contable](flows/accounting.md), [panel](components/accounting-reconciliation-panel.md) |
 | Advertir duplicados de captura antes de persistir | Implementado: 409 con coincidencias; continuar requiere confirmación explícita. POST/PATCH serializados por identidad. No se eliminan históricos ni se impone UNIQUE | [Duplicados](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [API](api/accounting.md) |
 | No tratar nombre/OCR como prueba fiscal | Implementado: nombre exacto único permite revisar; vincular conserva NIF o motivo explícito de excepción | [Reglas](business-rules.md), [conciliación](../src/lib/accounting-reconciliation.ts) |
@@ -27,10 +27,12 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Perfil del empleado solo consulta; ADMIN/PARTNER gestionan | Decisión expresa: nóminas PDF privadas, horarios, jornadas/festivos manuales y vacaciones. Migración y bucket privado preparados en el proyecto configurado; sin prueba con nóminas reales | [Perfil laboral](flows/employee-profile.md) |
 | Vacaciones por alta, no por caja | 2,5 días naturales/mes, prorrateo diario por días reales del mes, máximo 30/año; fecha de entrada explícita. No usar `User.createdAt` ni contar Shift | [Cálculo](flows/employee-profile.md#cálculo-de-vacaciones) |
 | Festivos trabajados generan descanso adicional | Código local: 1 día por fecha con `worked && holiday`, desde alta y hasta hoy, fuera del tope ordinario de 30; total y previsión incluyen compensación ya generada. Recalcular desde jornadas, no incrementar contadores ni corregir registros automáticamente | [Cálculo y saldo conjunto](flows/employee-profile.md#cálculo-de-vacaciones) |
+| Acumular pendientes desde 2026 | Decisión expresa: saldo ordinario y compensatorio pendiente pasa a los años siguientes sin caducidad automática; conservar déficits, descontar periodos activos una sola vez y excluir saldos anteriores a 2026. Separar arrastre devengado de previsto en años futuros. Recalcular del histórico autorizado, sin créditos persistidos ni migración | [Fórmulas y ejemplo](flows/employee-profile.md#cálculo-de-vacaciones) |
 | Planificación semanal conjunta, consulta personal | ADMIN/PARTNER ven/mueven bloques de todas las personas y publican semana; empleados ven solo sus horarios publicados, según confirmación expresa. Planificar festivos no genera descanso; confirmar trabajo es POST separado. Dos tablas nuevas y control de revisión/locks | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
 | Duración visual sin formulario y franja del local | Tiradores Pointer Events/teclado, pasos de 15 minutos y previsualización; soltar edita el borrador, no publica. Vista habitual 06:30–21:30; no recortar registros antiguos fuera de franja ni cambiar contrato API/esquema implícitamente | [Interacción](components/employee-weekly-schedule.md) |
 | Solo cuentas activas en calendario y selector | Reutiliza `authVersion >= 0` de `user-access.ts`, no nombres ni nuevo estado laboral. Calendario y GET `/api/empleados` excluyen revocados; publicar/confirmar horario exige acceso activo bajo locks. No borrar históricos; consultas individuales por ID autorizado de gestor se conservan | [Criterio y conservación](flows/employee-profile.md#calendario-semanal-publicado) |
 | Mi horario separado de asistencia | Perfil propio o seleccionado por gestor: solo calendario publicado de esa persona, readonly. Jornadas/tablas/formularios en Días trabajados y festivos. `GET horarios?userId=` requiere propiedad o rol gestor; histórico individual de revocados solo para gestores, sin incluirlos en el roster activo | [Panel](components/employee-profile-panel.md), [API](api/employee-profile.md#cuadrante-semanal) |
+| Reforzar Auth.js y mantener repositorio público | Parches y controles locales, sesiones de 8 horas, política de altas/reset, origen y auditoría. RRHH nominativo y límites Redis preparados, no activados; confirmar responsables antes de retirar permisos y preparar enrolamiento/recuperación antes de imponer MFA | [Plan y límites](security-hardening.md) |
 
 Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corrientes sigue usando los servicios de pagos existentes; no hay una concesión comercial independiente `gastos`.
 
@@ -57,6 +59,7 @@ Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la
 - Se reutiliza `CurrentExpensesTracking` en ambas páginas dedicadas; Facturas ya no lo monta ni consulta su listado.
 - La lista usa `GET /api/pagos/gastos` con paginación, búsqueda y mes de devengo; excluye `VOID`. El contrato sin parámetros conserva una respuesta array para consumidores legacy: no unificar formatos sin revisar llamadas.
 - Alta extra usa `POST /api/pagos/gastos`; correcciones/anulación, `PATCH`/`DELETE /api/pagos/gastos/[id]`. `DELETE` anula, no borra físicamente.
+- No restaurar aprobación de gastos: REGISTERED para nuevos/corregidos, PENDING_AUTHORIZATION/AUTHORIZED históricos tratados como registrados sin reescritura. PATCH autorizar retirado con 410 autenticado. No aplicar el nuevo criterio a anticipos ni eliminar AUTHORIZE globalmente.
 - No confundir mostrar el panel a ADMIN/PARTNER con autorizar cualquier operación. El GET exige además REQUEST; las otras operaciones validan funciones, estado, periodo, propiedad y aplicaciones según su contrato.
 - Los gastos de turno siguen registrándose desde empleado. Corregirlos puede recalcular el fondo histórico; mover la pantalla no debe cambiar esa regla.
 
@@ -88,7 +91,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución pasó **1.344 pruebas en 163 archivos**, TypeScript, ESLint y build de producción (29-12-2026), tras filtrar también el desplegable de Perfiles y nóminas por acceso activo. Incluye cambios locales previos de Mi horario, redimensionado y calendario activo. Esquema sin cambios; servicios reales aislados, sin consultas/mutaciones ni migraciones. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, HTTP real, navegador ni despliegue. [Comandos y límites](testing.md).
+La última ejecución pasó **1.433 pruebas en 168 archivos**, TypeScript, ESLint, validación Prisma y build de producción (30-12-2026), con el refuerzo de seguridad verificado en local y sin comprobación de despliegue. Audit completo y `--prod`: 0 avisos en esa instantánea. Incluye gastos sin autorización `cf0f801`, acumulación laboral `237b1b7` y mejoras anteriores `920de6d`. Suite con servicios reales aislados. La aplicación/verificación previa de REGISTERED fue una tarea independiente autorizada: 43 migraciones, checksums correctos, cast y SELECT runtime `LIMIT 0`, sin leer/modificar gastos. Ninguna migración ni operación real en esta fase de seguridad. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, Redis real, HTTP real, navegador ni despliegue. GET de descarga de nómina ahora escribe auditoría. [Comandos y límites](testing.md).
 
 Al finalizar una tarea:
 

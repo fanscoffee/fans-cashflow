@@ -9,7 +9,7 @@ vi.mock("../employee-weekly-schedule", () => ({ default: ({ userId, manage }: { 
 import { useSession } from "next-auth/react"
 import EmployeeAreaPage from "../employee-area-page"
 import EmployeeProfilePanel from "../employee-profile-panel"
-import type { EmployeeProfilePayload } from "@/lib/employee-profile"
+import { vacationBalance, type EmployeeProfilePayload } from "@/lib/employee-profile"
 
 const payload: EmployeeProfilePayload = {
   user: { id: "worker", name: "Empleado Uno", email: "worker@example.test" },
@@ -17,7 +17,7 @@ const payload: EmployeeProfilePayload = {
   days: [{ id: "day", date: "2026-05-01T00:00:00Z", schedule: "08:00–16:00", worked: true, holiday: true, holidayName: "Fiesta local", notes: "", updatedAt: "2026-05-01T12:00:00.000Z" }],
   vacations: [{ id: "vacation", startsOn: "2026-01-01T00:00:00Z", endsOn: "2026-01-05T00:00:00Z", notes: "" }],
   payslips: [{ id: "slip", year: 2026, month: 12, fileName: "nomina.pdf", createdAt: "2026-12-20T12:00:00Z" }],
-  balance: { vacationEarned: 29.76, vacationAnnual: 30, holidayEarned: 1, earned: 30.76, annual: 31, taken: 5, reserved: 0, available: 25.76, annualRemaining: 26 },
+  balance: { carryover: 0, carryoverAnnual: 0, vacationEarned: 29.76, vacationAnnual: 30, holidayEarned: 1, earned: 30.76, annual: 31, taken: 5, reserved: 0, available: 25.76, annualRemaining: 26 },
   year: 2026, today: "2026-12-28",
 }
 beforeEach(() => {
@@ -47,6 +47,16 @@ describe("employee profile UI", () => {
     expect(await screen.findByText("Pendiente de configurar")).toBeInTheDocument()
     expect(screen.queryByText("Generadas hasta hoy")).not.toBeInTheDocument()
   })
+  it("hides payroll controls and files from a manager without HR permission while retaining the profile", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      ...payload, payslips: [], payrollAccess: { read: false, manage: false },
+    }))
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByText("La consulta de nóminas está reservada a los responsables de RRHH autorizados.")
+    expect(screen.queryByRole("link", { name: /Descargar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Publicar nómina" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Guardar fecha de entrada" })).toBeInTheDocument()
+  })
   it("shows ordinary accrual and compensatory rest in the combined balance", async () => {
     render(<EmployeeProfilePanel userId="worker" />)
     await screen.findByRole("heading", { name: "Empleado Uno" })
@@ -59,6 +69,28 @@ describe("employee profile UI", () => {
     ]) {
       expect(screen.getByText(label).parentElement).toHaveTextContent(value)
     }
+  })
+  it("shows the prior-year carryover separately and includes it in the available balance", async () => {
+    const next = { ...payload, year: 2027, today: "2027-01-31", balance: vacationBalance("2026-01-01", 2027, "2027-01-31", [{ startsOn: "2026-08-01", endsOn: "2026-08-20" }], [
+      { date: "2026-01-02", worked: true, holiday: true }, { date: "2026-02-02", worked: true, holiday: true },
+    ]) }
+    vi.mocked(fetch).mockImplementation(async (url) => Response.json(String(url).includes("year=2027") ? next : payload))
+    render(<EmployeeProfilePanel userId="worker" />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.change(screen.getByLabelText("Año del perfil"), { target: { value: "2027" } })
+    await waitFor(() => expect(screen.getByText("Acumuladas de años anteriores").parentElement).toHaveTextContent("12 días"))
+    expect(screen.getByText("Vacaciones generadas").parentElement).toHaveTextContent("2,5 días")
+    expect(screen.getByText("Disponibles devengadas (menos reservas)").parentElement).toHaveTextContent("14,5 días")
+    expect(screen.getByText(/Desde 2026, los días pendientes se acumulan/)).toBeInTheDocument()
+  })
+  it("labels future carryover estimates as forecasts rather than already accrued days", async () => {
+    const next = { ...payload, year: 2027, today: "2026-06-30", balance: vacationBalance("2026-01-01", 2027, "2026-06-30", []) }
+    vi.mocked(fetch).mockImplementation(async (url) => Response.json(String(url).includes("year=2027") ? next : payload))
+    render(<EmployeeProfilePanel userId="worker" />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.change(screen.getByLabelText("Año del perfil"), { target: { value: "2027" } })
+    await screen.findByText(/Previsión de acumuladas al comenzar 2027: 30 días/)
+    expect(screen.getByText("Acumuladas de años anteriores").parentElement).toHaveTextContent("15 días")
   })
   it("reloads the holiday compensation after saving actual attendance", async () => {
     const initial = {

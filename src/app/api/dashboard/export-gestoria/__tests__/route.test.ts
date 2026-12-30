@@ -64,5 +64,10 @@ describe("Dashboard API /api/dashboard/export-gestoria", () => {
         },
       }),
     }))
+    expect(prisma.currentExpense.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        status: { in: ["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED", "PAID", "CLOSED"] },
+      }),
+    }))
   })
 })

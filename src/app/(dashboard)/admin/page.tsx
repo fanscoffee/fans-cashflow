@@ -9,11 +9,12 @@ import AppHeader from "@/components/app-header"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole, normalizeRole } from "@/lib/roles"
 import { REVOCABLE_USER_ROLES } from "@/lib/user-access"
+import { newPasswordSchema } from "@/lib/password-policy"
 
 const userSchema = z.object({
   name: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
   email: z.string().email("Email no válido"),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
+  password: newPasswordSchema,
   role: z.enum([UserRole.ADMIN, UserRole.PARTNER, UserRole.EMPLOYEE, UserRole.BAKERY]),
 })
 
@@ -121,16 +122,9 @@ export default function AdminPage() {
   async function handleSavePassword(user: User) {
     setError(null)
     setSuccess(null)
-    if (newPassword.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres")
-      return
-    }
-    if (!newPassword.trim()) {
-      setError("Introduce una contraseña válida")
-      return
-    }
-    if (new TextEncoder().encode(newPassword).length > 72) {
-      setError("La contraseña es demasiado larga")
+    const passwordCheck = newPasswordSchema.safeParse(newPassword)
+    if (!passwordCheck.success) {
+      setError(passwordCheck.error.issues[0].message)
       return
     }
     const reactivate = user.accessRevoked
@@ -344,7 +338,7 @@ export default function AdminPage() {
                     type="password"
                     {...register("password")}
                     className="mt-1 block w-full"
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 15 caracteres"
                   />
                   {errors.password && (
                     <p className="mt-1 text-xs text-red-500">{errors.password.message}</p>

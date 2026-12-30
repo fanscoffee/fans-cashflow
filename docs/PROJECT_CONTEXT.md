@@ -1,6 +1,6 @@
 # Contexto inicial para un LLM
 
-**Último contraste: 29-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
+**Último contraste: 30-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
 
 **Migración en curso:** consultar [producto modular](modularization/README.md). Cupones utiliza API pública en `src/modules/coupons` y adaptador/composición en `src/application`; `lib/coupon-*` conserva fachadas. Solo Cupones admite desactivación comercial completa, con todo activo por defecto. Las cifras siguientes describen la base funcional, no un inventario de los nuevos archivos de infraestructura.
 
@@ -18,14 +18,15 @@ Dirección de producto: mismo código configurable, instalaciones y bases indepe
 |---|---|---|
 | Facturas | `/admin/facturas`, `/socio/facturas` | Documentos operativos `Invoice`, líneas/albaranes y conformidad; **sin seguimiento de gastos corrientes** |
 | Gastos corrientes | `/admin/gastos`, `/socio/gastos` | Seguimiento de `CurrentExpense` de turnos y extra; alta extra, edición y anulación permitidas |
-| Pagos | `/admin/pagos`, `/socio/pagos` | Autorizar/rechazar gastos y registrar pagos; funciones y segregación comprobadas por servidor |
+| Pagos | `/admin/pagos`, `/socio/pagos` | Registrar pagos; gastos sin aprobación previa, facturas/anticipos conservan sus controles y segregación en servidor |
 | Gestoría | `/gestoria` | Capturas `AccountingInvoice`, impuestos, exportación y vinculación documental |
 | Turno del empleado | `/empleado` | Mantiene el registro de gastos de su turno; estos aparecen también en el seguimiento de gestores |
 
-Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `CurrentExpensesTracking` y las APIs `/api/pagos/gastos`; la separación fue de navegación/composición, sin migración, duplicación de datos ni módulo comercial nuevo. Detalle: [flujo](flows/payments.md), [admin](pages/admin-expenses.md), [socio](pages/partner-expenses.md).
+Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `CurrentExpensesTracking` y las APIs `/api/pagos/gastos`; la separación inicial fue de navegación/composición. Desde la nueva decisión del 30-12-2026 se elimina su autorización y se añade REGISTERED con migración aditiva aplicada/verificada con autorización en la base configurada, sin duplicar registros ni crear un módulo comercial. Detalle: [flujo y activación](flows/payments.md), [admin](pages/admin-expenses.md), [socio](pages/partner-expenses.md).
 
 ## Cambios recientes que condicionan el mantenimiento
 
+- **Gastos sin autorización (30-12-2026, `cf0f801`):** alta/edición REGISTERED, sin matriz/OTR/aprobación/rechazo ni bloqueo por autorizador histórico al pagar. Pendientes/autorizados antiguos tratados como registrados; rechazos no reactivados automáticamente. Pagos mantiene EXECUTE, importes, cuentas, periodos y locks; facturas/anticipos conservan su circuito. Enum aplicado/verificado con autorización: 43 migraciones al día y checksums correctos, cast y consulta runtime `LIMIT 0` sin leer/modificar gastos reales. No certifica despliegue. [Flujo](flows/payments.md).
 - **Conciliación:** el servidor resuelve proveedor explícito, NIF, guardado o nombre exacto normalizado único, en ese orden. El nombre solo habilita revisión; confirmar sigue exigiendo identidad fiscal o motivo de excepción.
 - El selector recarga albaranes al cambiar proveedor, descarta selecciones/respuestas antiguas y conserva proveedor al actualizar. Una consulta explícita por `supplierId` no guarda la elección; el GET sin ese parámetro **puede escribir** estado/proveedor. [Contrato](api/accounting.md).
 - Vincular albaranes desde Gestoría crea una factura operativa nueva; no completa otra ni conforma/paga automáticamente. La discrepancia se reprodujo en local, sin consultar los registros reales del proveedor afectado.
@@ -36,13 +37,15 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Redimensionado directo (29-12-2026, código local):** tiradores superior/inferior y teclado ajustan duración sin formulario, en pasos de 15 minutos, con previsualización, cancelación y protección de solapes. Vista habitual 06:30–21:30; preserva registros anteriores fuera de franja. Sin cambio de API/esquema, migraciones ni operaciones reales.
 - **Cuentas inactivas (29-12-2026, código local):** calendario y desplegable de Perfiles y nóminas filtran por rol y acceso no revocado (`authVersion >= 0`); PUT/POST de horarios rechazan inactivos bajo locks. Los bloques ocultos y perfiles históricos se conservan; consultas individuales por ID mantienen permiso gestor. No se modifica ninguna cuenta real.
 - **Mi horario individual (29-12-2026, código local):** perfil propio o seleccionado por gestor muestra solo calendario publicado de esa persona, en consulta; formulario/tablas de jornadas solo en Días trabajados y festivos. GET semanal admite `userId` con autorización/filtrado servidor, sin permitir consultas entre empleados. Gestores pueden leer históricos individuales de bajas sin incluirlos en el cuadrante conjunto.
-- Última verificación de aplicación registrada: **1.344 pruebas aprobadas en 163 archivos**, TypeScript, ESLint y **build de producción** correctos (29-12-2026), con servicios reales aislados; esquema sin cambios. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
+- **Acumulación laboral (30-12-2026, código local):** por decisión expresa, vacaciones y descanso por festivos pendientes se acumulan desde 2026 para años siguientes, sin caducidad automática; déficits conservados. Desglose de arrastre devengado y previsto para años futuros, sin saldos anteriores a 2026 ni créditos persistidos. Depende del histórico registrado. Sin migraciones ni consultas/mutaciones reales. [Fórmulas](flows/employee-profile.md#cálculo-de-vacaciones).
+- **Refuerzo de seguridad (30-12-2026, verificado en local; despliegue no comprobado):** Auth.js y repositorio público conservados; Next/sharp y transitivas corregidas, 0 avisos de audit en esta instantánea. Nueva política de alta/reset, sesiones de 8 horas con transición, comprobación de origen y auditoría de cuentas/descargas de nóminas. RRHH nominativo y Redis preparados **sin activar**; MFA, recuperación y configuración externa pendientes. No retirar permisos hasta confirmar responsables. GET de descarga escribe auditoría. [Plan y límites](security-hardening.md).
+- Última verificación de aplicación registrada: **1.433 pruebas aprobadas en 168 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (30-12-2026), con servicios reales aislados. Sin migraciones/consultas reales en la fase de seguridad; la migración del enum se aplicó/verificó separadamente en la tarea anterior autorizada. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 
 Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](../prisma/schema.prisma).
 
-- Next.js **16.3.4**, App Router; React/React DOM **19.2.4**, TypeScript estricto.
+- Next.js **16.5.3**, App Router; React/React DOM **19.2.4**, TypeScript estricto.
 - Auth.js/NextAuth **5.0.0-beta.32**, sesiones JWT, credenciales y rutas WebAuthn propias con SimpleWebAuthn 14.
 - Prisma 7 con adaptador PostgreSQL `@prisma/adapter-pg`; PostgreSQL asociado a Supabase. Storage privado separado.
 - Tailwind CSS 4, Recharts; React Hook Form + Zod 4.
@@ -58,7 +61,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 | `src/types` | Contratos de turnos/encargos y ampliación de Auth.js |
 | `src/core/capabilities`, `src/modules/coupons`, `src/application` | Resolver comercial, dominio/puertos públicos de Cupones y composición/adaptador de la instalación |
 | `src/utils/supabase` | Factories SSR/browser sin uso observado en el circuito principal |
-| `prisma` | 64 modelos, 28 enums, 42 migraciones SQL y seed; migraciones laboral/semanal aplicadas en la base configurada, sin crear semanas de ejemplo |
+| `prisma` | 64 modelos, 28 enums, 43 migraciones SQL y seed; laboral/semanal y enum REGISTERED aplicados en la base configurada; otras instalaciones requieren su propia activación |
 | `scripts` | Informes, preparación legacy, demo y reparaciones puntuales |
 | `public` | Logos y workers/modelos OCR locales; no inventariar librerías minificadas como componentes |
 
@@ -75,7 +78,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 ## Conceptos que no se deben confundir
 
 1. **`Invoice` ≠ `AccountingInvoice`**: factura operativa pagable frente a captura independiente de gestoría. Relación opcional 1:1, confirmada por humanos.
-2. **`Expense` ≠ `CurrentExpense`**: gasto histórico simple frente a solicitud actual autorizable y auditable.
+2. **`Expense` ≠ `CurrentExpense`**: gasto histórico simple frente a registro actual auditable, sin autorización previa; tampoco equivale a un pago.
 3. **Fondo de turno ≠ `FundsAccount`**: el primero se hereda entre turnos; las segundas tienen un libro de movimientos para pagos. `CashTracking` solo clasifica efectivo.
 4. **Conteo físico ≠ libro de existencias**: guardar una recepción o un conteo no publica movimientos en `InventoryBalance`. Producción/mermas usan el libro; comparación mensual usa conteos/recepciones.
 5. **Rol ≠ entidad ≠ función de pago**: `BAKERY` puede ser rol (interfaz de encargos), entidad (Obrador) o valor de enum según el campo.
@@ -84,13 +87,13 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 ## Invariantes y precauciones
 
 - Leer [AGENTS.md](../AGENTS.md) y las guías **instaladas** de Next antes de cambiar convenciones. Aquí existe `src/proxy.ts`, no un middleware Next activo. `params` en handlers es una promesa.
-- `withAuth` solo comprueba sesión con `user.id`; cada endpoint debe mantener sus controles de rol/función/propiedad. Ocultar un botón no autoriza la operación.
+- `withAuth` comprueba sesión con `user.id` y origen de escrituras; cada endpoint debe mantener sus controles de rol/función/propiedad. Ocultar un botón no autoriza la operación.
 - Enums de Prisma en inglés, valores SQL históricos en español mediante `@map`. [database-enums.ts](../src/lib/database-enums.ts) acepta aliases en entradas concretas. No traducir indiscriminadamente strings ni retirar compatibilidad sin revisar consumidores.
 - La extensión Prisma convierte texto persistido a mayúsculas recursivamente salvo excepciones; el proveedor hace algo parecido con inputs. `data-preserve-input` solo evita la transformación de interfaz.
 - No sustituir `Decimal` por sumas flotantes en pagos. Preservar bloqueos transaccionales y restricciones SQL no representadas en Prisma.
 - Un solo turno abierto globalmente; fecha/franja única; reapertura solo `PARTNER` y último turno por **creación**.
 - Fondo final = apertura − gastos legacy − gastos corrientes no anulados. Cambiar un gasto histórico puede propagar diferencias a turnos posteriores.
-- No autorizar el gasto propio ni ejecutar un pago autorizado por uno mismo. Ver matices reales de `confirmedById` en [maintenance.md](maintenance.md).
+- Gastos corrientes no requieren aprobación; se conservan permisos de registro/ejecución y límites financieros. Facturas/anticipos mantienen segregación conformador/autorizador y ejecutor. Ver matices reales de `confirmedById` en [maintenance.md](maintenance.md).
 - Recetas con producción histórica conservan sus versiones/costes. No reescribir consumos antiguos ni borrar movimientos: se reversan.
 - OCR propone datos, no demuestra exactitud fiscal. Factura operativa, adjunto y conformidad son **tres peticiones**, con éxito parcial posible.
 - No ejecutar seeds, migraciones, reparaciones ni handlers —ni siquiera asumir que todo GET es de solo lectura— sobre un entorno real durante una investigación.

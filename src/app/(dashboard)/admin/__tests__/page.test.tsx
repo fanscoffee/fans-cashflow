@@ -146,17 +146,17 @@ describe("AdminPage", () => {
     fireEvent.click(reactivate)
     const [submit] = screen.getAllByRole("button", { name: "Confirmar reactivación" })
     fireEvent.click(submit)
-    expect(screen.getByRole("alert")).toHaveTextContent("La contraseña debe tener al menos 6 caracteres")
+    expect(screen.getByRole("alert")).toHaveTextContent("Utiliza una contraseña de al menos 15 caracteres")
     expect(global.fetch).not.toHaveBeenCalledWith("/api/admin/users/u1", expect.anything())
 
     const [password] = screen.getAllByLabelText("Nueva contraseña para Juan")
-    fireEvent.input(password, { target: { value: "new-secret" } })
+    fireEvent.input(password, { target: { value: "new-secure-secret" } })
     fireEvent.click(submit)
 
     expect(await screen.findByRole("status")).toHaveTextContent("Cuenta de Juan reactivada")
     expect(global.fetch).toHaveBeenCalledWith("/api/admin/users/u1", {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: "new-secret", reactivate: true }),
+      body: JSON.stringify({ password: "new-secure-secret", reactivate: true }),
     })
     expect(screen.queryByText("Sin acceso")).not.toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: "Eliminar acceso de Juan" })).toHaveLength(2)
@@ -175,7 +175,7 @@ describe("AdminPage", () => {
     const [, reactivate] = await screen.findAllByRole("button", { name: "Reactivar a Ana" })
     fireEvent.click(reactivate)
     const [, password] = screen.getAllByLabelText("Nueva contraseña para Ana")
-    fireEvent.input(password, { target: { value: "new-secret" } })
+    fireEvent.input(password, { target: { value: "new-secure-secret" } })
     const [, submit] = screen.getAllByRole("button", { name: "Confirmar reactivación" })
     fireEvent.click(submit)
 
@@ -196,7 +196,7 @@ describe("AdminPage", () => {
     fireEvent.click(screen.getByText("+ Nuevo empleado"))
     expect(screen.getByPlaceholderText("Nombre del empleado")).toBeInTheDocument()
     expect(screen.getByPlaceholderText("email@ejemplo.com")).toBeInTheDocument()
-    expect(screen.getByPlaceholderText("Mínimo 6 caracteres")).toBeInTheDocument()
+    expect(screen.getByPlaceholderText("Mínimo 15 caracteres")).toBeInTheDocument()
   })
 
   it("creates user on form submit", async () => {
@@ -223,7 +223,7 @@ describe("AdminPage", () => {
 
     fireEvent.input(screen.getByPlaceholderText("Nombre del empleado"), { target: { value: "Pedro" } })
     fireEvent.input(screen.getByPlaceholderText("email@ejemplo.com"), { target: { value: "pedro@test.com" } })
-    fireEvent.input(screen.getByPlaceholderText("Mínimo 6 caracteres"), { target: { value: "123456" } })
+    fireEvent.input(screen.getByPlaceholderText("Mínimo 15 caracteres"), { target: { value: "new-secure-secret" } })
 
     fireEvent.click(screen.getByText("Crear empleado"))
 
@@ -255,7 +255,7 @@ describe("AdminPage", () => {
 
     fireEvent.input(screen.getByPlaceholderText("Nombre del empleado"), { target: { value: "Dup" } })
     fireEvent.input(screen.getByPlaceholderText("email@ejemplo.com"), { target: { value: "juan@test.com" } })
-    fireEvent.input(screen.getByPlaceholderText("Mínimo 6 caracteres"), { target: { value: "123456" } })
+    fireEvent.input(screen.getByPlaceholderText("Mínimo 15 caracteres"), { target: { value: "new-secure-secret" } })
 
     fireEvent.click(screen.getByText("Crear empleado"))
 
@@ -311,7 +311,7 @@ describe("AdminPage", () => {
     fireEvent.click(editButtons[0])
 
     const pwInputs = screen.getAllByPlaceholderText("Nueva contraseña")
-    fireEvent.input(pwInputs[0], { target: { value: "newpass123" } })
+    fireEvent.input(pwInputs[0], { target: { value: "new-secure-secret" } })
 
     const saveButtons = screen.getAllByText("Guardar")
     fireEvent.click(saveButtons[0])
@@ -357,7 +357,7 @@ describe("AdminPage", () => {
 
     fireEvent.input(screen.getByPlaceholderText("Nombre del empleado"), { target: { value: "Pedro" } })
     fireEvent.input(screen.getByPlaceholderText("email@ejemplo.com"), { target: { value: "pedro@test.com" } })
-    fireEvent.input(screen.getByPlaceholderText("Mínimo 6 caracteres"), { target: { value: "123456" } })
+    fireEvent.input(screen.getByPlaceholderText("Mínimo 15 caracteres"), { target: { value: "new-secure-secret" } })
 
     fireEvent.click(screen.getByText("Crear empleado"))
 

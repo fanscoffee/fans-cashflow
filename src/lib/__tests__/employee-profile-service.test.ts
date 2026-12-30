@@ -67,6 +67,43 @@ describe("employee profile persistence", () => {
       expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
     } finally { vi.useRealTimers() }
   })
+  it("reads only this profile's history since 2026 for carryover but returns rows and payroll only for the selected year", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2027-01-31T12:00:00Z"))
+    try {
+      const oldDay = { id: "old-day", profileId: "profile", date: new Date("2026-05-01T00:00:00Z"), worked: true, holiday: true }
+      const currentDay = { ...oldDay, id: "current-day", date: new Date("2027-01-06T00:00:00Z") }
+      const pastLeave = { id: "past", startsOn: new Date("2026-08-01T00:00:00Z"), endsOn: new Date("2026-08-20T00:00:00Z") }
+      const crossingLeave = { id: "crossing", startsOn: new Date("2026-12-30T00:00:00Z"), endsOn: new Date("2027-01-03T00:00:00Z") }
+      const reservedLeave = { id: "reserved", startsOn: new Date("2027-07-01T00:00:00Z"), endsOn: new Date("2027-07-05T00:00:00Z") }
+      vi.mocked(prisma.employeeDay.findMany).mockResolvedValue([oldDay, currentDay] as any)
+      vi.mocked(prisma.employeeVacation.findMany).mockResolvedValue([pastLeave, crossingLeave, reservedLeave] as any)
+      const result = await readEmployeeProfile("employee", 2027)
+      expect(result.days).toEqual([currentDay])
+      expect(result.vacations).toEqual([crossingLeave, reservedLeave])
+      expect(result.balance).toMatchObject({ carryover: 9, carryoverAnnual: 9, earned: 12.5, taken: 3, reserved: 5, available: 4.5, annual: 40 })
+      expect(prisma.employeeDay.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+        profileId: "profile", date: { gte: new Date("2026-01-01T00:00:00Z"), lt: new Date("2028-01-01T00:00:00Z") },
+      } }))
+      expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+        profileId: "profile", cancelledAt: null, startsOn: { lt: new Date("2028-01-01T00:00:00Z") }, endsOn: { gte: new Date("2026-01-01T00:00:00Z") },
+      } }))
+      expect(prisma.employeePayslip.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { profileId: "profile", year: 2027, withdrawnAt: null } }))
+      expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
+      expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+  it("keeps years before the rollover baseline bounded to the requested year", async () => {
+    await readEmployeeProfile("employee", 2025)
+    expect(prisma.employeeDay.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      profileId: "profile", date: { gte: new Date("2025-01-01T00:00:00Z"), lt: new Date("2026-01-01T00:00:00Z") },
+    } }))
+  })
+  it("does not query payroll metadata when the route denies HR access", async () => {
+    const result = await readEmployeeProfile("employee", 2026, false)
+    expect(result.payslips).toEqual([])
+    expect(prisma.employeePayslip.findMany).not.toHaveBeenCalled()
+  })
   it("locks, records a day and audits the actor without touching cash shifts", async () => {
     await changeEmployeeProfile("employee", "manager", day)
     expect(prisma.$executeRaw).toHaveBeenCalled()

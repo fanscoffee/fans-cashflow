@@ -10,11 +10,12 @@ import {
 } from "@/lib/accounting-export"
 import { CurrentExpenseStatus, InvoiceWorkflowStatus, PaymentStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
+import { registeredExpenseStatuses } from "@/lib/current-expenses"
 
 export const runtime = "nodejs"
 
 const INVOICE_STATES = [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED, InvoiceWorkflowStatus.VOID] as const
-const EXPENSE_STATES = [CurrentExpenseStatus.AUTHORIZED, CurrentExpenseStatus.PAID, CurrentExpenseStatus.CLOSED] as const
+const EXPENSE_STATES = [...registeredExpenseStatuses, CurrentExpenseStatus.PAID, CurrentExpenseStatus.CLOSED]
 
 function parsePeriod(request: Request) {
   const { searchParams } = new URL(request.url)

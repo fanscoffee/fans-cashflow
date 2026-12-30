@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
 import { UserRole } from "@/lib/database-enums"
-import { dateOnly, employeeChangeSchema, employeeToday, vacationBalance } from "@/lib/employee-profile"
+import { dateOnly, employeeCarryoverStartYear, employeeChangeSchema, employeeToday, vacationBalance } from "@/lib/employee-profile"
 
 export class EmployeeProfileError extends Error {
   constructor(message: string, public readonly status = 400) { super(message) }
@@ -20,7 +20,7 @@ export async function auditEmployee(tx: Prisma.TransactionClient, actorId: strin
   } })
 }
 
-export async function readEmployeeProfile(userId: string, year: number) {
+export async function readEmployeeProfile(userId: string, year: number, includePayslips = true) {
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: userId }, select: { id: true, name: true, email: true, role: true },
@@ -31,21 +31,24 @@ export async function readEmployeeProfile(userId: string, year: number) {
     if (!profile) return { user: { id: user.id, name: user.name, email: user.email }, profile: null, days: [], vacations: [], payslips: [], balance: null, year, today }
     const from = new Date(`${year}-01-01T00:00:00Z`)
     const to = new Date(`${year + 1}-01-01T00:00:00Z`)
-    const [days, vacations, payslips] = await Promise.all([
-      tx.employeeDay.findMany({ where: { profileId: profile.id, date: { gte: from, lt: to } }, orderBy: { date: "asc" } }),
-      tx.employeeVacation.findMany({ where: { profileId: profile.id, cancelledAt: null, startsOn: { lt: to }, endsOn: { gte: from } }, orderBy: { startsOn: "asc" } }),
-      tx.employeePayslip.findMany({
+    const calculationFrom = year > employeeCarryoverStartYear ? new Date(`${employeeCarryoverStartYear}-01-01T00:00:00Z`) : from
+    const [historyDays, historyVacations, payslips] = await Promise.all([
+      tx.employeeDay.findMany({ where: { profileId: profile.id, date: { gte: calculationFrom, lt: to } }, orderBy: { date: "asc" } }),
+      tx.employeeVacation.findMany({ where: { profileId: profile.id, cancelledAt: null, startsOn: { lt: to }, endsOn: { gte: calculationFrom } }, orderBy: { startsOn: "asc" } }),
+      includePayslips ? tx.employeePayslip.findMany({
         where: { profileId: profile.id, year, withdrawnAt: null },
         select: { id: true, year: true, month: true, fileName: true, createdAt: true },
         orderBy: [{ month: "desc" }, { createdAt: "desc" }],
-      }),
+      }) : Promise.resolve([]),
     ])
+    const days = historyDays.filter((day) => day.date >= from && day.date < to)
+    const vacations = historyVacations.filter((period) => period.startsOn < to && period.endsOn >= from)
     return {
       user: { id: user.id, name: user.name, email: user.email }, profile, days, vacations, payslips, year, today,
       balance: vacationBalance(
         dateOnly(profile.startDate), year, today,
-        vacations.map((period) => ({ startsOn: dateOnly(period.startsOn), endsOn: dateOnly(period.endsOn) })),
-        days,
+        historyVacations.map((period) => ({ startsOn: dateOnly(period.startsOn), endsOn: dateOnly(period.endsOn) })),
+        historyDays,
       ),
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })

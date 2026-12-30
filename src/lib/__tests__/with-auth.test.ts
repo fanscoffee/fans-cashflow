@@ -35,4 +35,13 @@ describe("withAuth", () => {
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ userId: "user-1", role: "ADMIN", id: "record-1" })
   })
+  it("rejects cross-site mutations before evaluating a session or running a write", async () => {
+    const handler = vi.fn()
+    const response = await withAuth(handler as any)(new Request("http://localhost/api/test", {
+      method: "DELETE", headers: { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+    }) as NextRequest, context)
+    expect(response.status).toBe(403)
+    expect(handler).not.toHaveBeenCalled()
+    expect(auth).not.toHaveBeenCalled()
+  })
 })

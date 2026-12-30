@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/with-auth"
 import { prisma } from "@/lib/prisma"
-import { canManageEmployees, canReadEmployee } from "@/lib/employee-profile"
+import { canManagePayroll, canReadPayroll } from "@/lib/payroll-access"
 import { auditEmployee, EmployeeProfileError, lockEmployee } from "@/lib/employee-profile-service"
 import { employeeErrorResponse, employeePrivateHeaders } from "@/lib/employee-profile-http"
 import { getEmployeeStorage } from "@/lib/employee-storage"
@@ -12,14 +12,16 @@ export const GET = withAuth(async (_request, session, context) => {
     const payslip = await prisma.employeePayslip.findUnique({
       where: { id }, include: { profile: { select: { userId: true } } },
     })
-    if (!payslip || payslip.withdrawnAt || !canReadEmployee(session.user, payslip.profile.userId)) {
+    if (!payslip || payslip.withdrawnAt || !canReadPayroll(session.user, payslip.profile.userId)) {
       throw new EmployeeProfileError("Nómina no encontrada", 404)
     }
     const storage = await getEmployeeStorage()
     const download = await storage.download(payslip.storageKey)
     if (download.error || !download.data) throw new EmployeeProfileError("No se pudo descargar la nómina", 502)
+    const content = new Uint8Array(await download.data.arrayBuffer())
+    await auditEmployee(prisma, session.user.id, payslip.profile.userId, "EMPLOYEE_PAYSLIP_SERVED", { id: payslip.id })
     const safeName = payslip.fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "nomina.pdf"
-    return new NextResponse(new Uint8Array(await download.data.arrayBuffer()), {
+    return new NextResponse(content, {
       headers: {
         ...employeePrivateHeaders, "Content-Type": "application/pdf", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `attachment; filename="${safeName}"`,
@@ -29,7 +31,7 @@ export const GET = withAuth(async (_request, session, context) => {
 })
 
 export const DELETE = withAuth(async (_request, session, context) => {
-  if (!canManageEmployees(session.user.role)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  if (!canManagePayroll(session.user)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   try {
     const { id } = await context.params
     await prisma.$transaction(async (tx) => {

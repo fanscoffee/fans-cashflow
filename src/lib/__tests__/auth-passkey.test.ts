@@ -102,6 +102,29 @@ describe("account access and JWT sessions", () => {
       token: { id: "user-1", role: "EMPLEADO", authVersion: 1 },
     })).resolves.toBeNull()
   })
+  it("limits newly authenticated sessions to eight hours without extending their initial login timestamp", async () => {
+    const user = { id: "staff-1", authVersion: 0, role: "EMPLOYEE" }
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(user as any)
+    const issued = Math.floor(Date.now() / 1000)
+    const token = await captured.options.callbacks.jwt({ token: {}, user })
+    expect(token.authenticatedAt).toBeGreaterThanOrEqual(issued)
+    expect(captured.options.session.maxAge).toBe(28800)
+    const refreshed = await captured.options.callbacks.jwt({ token })
+    expect(refreshed.authenticatedAt).toBe(token.authenticatedAt)
+    expect(await captured.options.callbacks.jwt({ token: { ...token, authenticatedAt: issued - 28801 } })).toBeNull()
+  })
+  it("gives legacy tokens a single transition window rather than exempting every renewal", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "staff-1", role: "EMPLOYEE", authVersion: 0 } as any)
+    const now = Math.floor(Date.now() / 1000)
+    const renewed = await captured.options.callbacks.jwt({ token: { id: "staff-1", authVersion: 0 } })
+    expect(renewed.authenticatedAt).toBeGreaterThanOrEqual(now)
+    expect((await captured.options.callbacks.jwt({ token: renewed })).authenticatedAt).toBe(renewed.authenticatedAt)
+    expect(await captured.options.callbacks.jwt({ token: { ...renewed, authenticatedAt: now - 28801 } })).toBeNull()
+  })
+  it.each(["invalid", null, 1.5, Number.MAX_SAFE_INTEGER])("rejects malformed or future authentication timestamps (%s)", async (authenticatedAt) => {
+    expect(await captured.options.callbacks.jwt({ token: { id: "staff-1", authenticatedAt } })).toBeNull()
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+  })
 
   it.each([undefined, 0, -1])("invalidates sessions for a revoked user (token version: %s)", async (authVersion) => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ authVersion: -1, id: "staff-1", role: "EMPLEADO" } as any)

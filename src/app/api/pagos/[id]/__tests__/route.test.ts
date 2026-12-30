@@ -47,8 +47,8 @@ it("returns the payment detail only to a user with execution access", async () =
 })
 
 it.each([
-  { remaining: 0, invoiceStatus: "PENDIENTE", expenseStatus: "AUTHORIZED", advanceAmount: "0" },
-  { remaining: 5, invoiceStatus: "PARCIAL", expenseStatus: "AUTHORIZED", advanceAmount: "0" },
+  { remaining: 0, invoiceStatus: "PENDIENTE", expenseStatus: "REGISTERED", advanceAmount: "0" },
+  { remaining: 5, invoiceStatus: "PARCIAL", expenseStatus: "REGISTERED", advanceAmount: "0" },
   { remaining: 20, invoiceStatus: "PAGADA", expenseStatus: "PAID", advanceAmount: "15" },
 ])("reverses the payment and recalculates application balances when $remaining remains applied", async ({ remaining, invoiceStatus, expenseStatus, advanceAmount }) => {
   db.payment.findUnique.mockResolvedValueOnce({ ...payment, fundsMovement: remaining ? payment.fundsMovement : null })

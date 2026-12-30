@@ -127,7 +127,7 @@ it.each([
   expect(screen.getByRole("button", { name: "+ Gasto extra" })).toBeEnabled()
   expect(screen.queryByRole("heading", { name: "Facturas operativas" })).not.toBeInTheDocument()
   expect(fetchModules.mock.calls.some(([url]) => url.startsWith("/api/inventario/facturas"))).toBe(false)
-  expect(screen.getByText("La autorización de gastos y el registro de pagos se realizan en Pagos.")).toBeInTheDocument()
+  expect(screen.getByText("Los gastos se registran sin autorización previa. El registro de pagos se realiza en Pagos.")).toBeInTheDocument()
 })
 
 it.each([AdminExpenses, PartnerExpenses])("does not fetch expense tracking for an employee", (Page) => {
