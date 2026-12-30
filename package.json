@@ -11,6 +11,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:postgres": "vitest run --config vitest.postgres.config.mts",
+    "test:postgres:local": "node scripts/test-postgres-local.mjs",
     "postinstall": "prisma generate",
     "db:seed": "npx tsx prisma/seed.ts",
     "db:migrate-payments-legacy": "npx tsx scripts/migrate-payments-legacy.ts",

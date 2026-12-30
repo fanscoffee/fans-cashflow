@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const captured = vi.hoisted(() => ({ options: null as any }))
 
@@ -16,6 +16,10 @@ vi.mock("@auth/prisma-adapter", () => ({
 vi.mock("bcryptjs", () => ({
   default: { compare: vi.fn() },
 }))
+vi.mock("../rate-limit", () => ({
+  requestAddress: vi.fn(() => "test-address"),
+  checkAuthenticationRateLimit: vi.fn(),
+}))
 
 vi.mock("../prisma", () => ({
   prisma: {
@@ -28,9 +32,12 @@ import "../auth"
 import bcrypt from "bcryptjs"
 import { prisma } from "../prisma"
 import { FIRST_REACTIVATED_AUTH_VERSION } from "../user-access"
+import { issuePasskeyBrowserChallenge, passkeyBrowserCookieName } from "../passkey-browser-binding"
+import { checkAuthenticationRateLimit } from "../rate-limit"
 
 describe("passkey NextAuth provider", () => {
   beforeEach(() => vi.clearAllMocks())
+  afterEach(() => vi.unstubAllEnvs())
 
   it("does not authenticate from a user id alone", async () => {
     const provider = captured.options.providers.find((item: any) => item.options?.id === "passkey-credentials")
@@ -72,10 +79,47 @@ describe("passkey NextAuth provider", () => {
     await expect(provider.options.authorize({ challenge: "removed-challenge" })).resolves.toBeNull()
     expect(prisma.user.findUnique).toHaveBeenCalledBefore(vi.mocked(prisma.webAuthnChallenge.updateMany))
   })
+  it("enforces optional browser binding inside the provider, not only the custom signin route", async () => {
+    vi.stubEnv("PASSKEY_BROWSER_BINDING", "required")
+    vi.stubEnv("AUTH_SECRET", "test-secret-for-browser-binding-only-1234")
+    const provider = captured.options.providers.find((item: any) => item.options?.id === "passkey-credentials")
+    const request = new Request("http://localhost")
+    const binding = issuePasskeyBrowserChallenge(request)!
+    expect(await provider.options.authorize({ challenge: binding.challenge }, request)).toBeNull()
+    expect(prisma.webAuthnChallenge.findFirst).not.toHaveBeenCalled()
+    expect(prisma.webAuthnChallenge.updateMany).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.webAuthnChallenge.findFirst).mockResolvedValue({ id: "grant-1", verifiedUserId: "real-user" } as any)
+    vi.mocked(prisma.webAuthnChallenge.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "real-user", authVersion: 0 } as any)
+    const bound = new Request("http://localhost", { headers: { cookie: `${passkeyBrowserCookieName()}=${binding.token}` } })
+    expect(await provider.options.authorize({ challenge: binding.challenge }, bound)).toMatchObject({ id: "real-user" })
+  })
 })
 
 describe("account access and JWT sessions", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(checkAuthenticationRateLimit).mockResolvedValue({ allowed: true, retryAfterSeconds: 60 })
+  })
+
+  it("does not create arbitrary account counters or query users once the address is blocked", async () => {
+    const provider = captured.options.providers.find((item: any) => item.options?.credentials?.password)
+    vi.mocked(checkAuthenticationRateLimit).mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 60 })
+    expect(await provider.options.authorize({ email: "worker@example.test", password: "previous-password" }, new Request("http://localhost"))).toBeNull()
+    expect(checkAuthenticationRateLimit).toHaveBeenCalledTimes(1)
+    expect(checkAuthenticationRateLimit).toHaveBeenCalledWith("password-login:test-address", 20, 60000)
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+    expect(bcrypt.compare).not.toHaveBeenCalled()
+  })
+  it("checks a normalized account limit only after accepting the address", async () => {
+    const provider = captured.options.providers.find((item: any) => item.options?.credentials?.password)
+    vi.mocked(checkAuthenticationRateLimit).mockResolvedValueOnce({ allowed: true, retryAfterSeconds: 60 })
+      .mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 900 })
+    expect(await provider.options.authorize({ email: " Worker@Example.Test ", password: "previous-password" }, new Request("http://localhost"))).toBeNull()
+    expect(checkAuthenticationRateLimit).toHaveBeenNthCalledWith(2, "password-account:worker@example.test", 10, 900000)
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+  })
 
   it("blocks password sign-in for revoked users without checking the password", async () => {
     const provider = captured.options.providers.find((item: any) => item.options?.credentials?.password)

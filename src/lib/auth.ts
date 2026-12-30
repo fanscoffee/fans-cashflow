@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs"
 import { prisma } from "./prisma"
 import { checkAuthenticationRateLimit, requestAddress } from "./rate-limit"
 import { FIRST_REACTIVATED_AUTH_VERSION, isUserAccessRevoked } from "./user-access"
+import { verifyPasskeyBrowserChallenge } from "./passkey-browser-binding"
 
 const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
 
@@ -25,11 +26,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const password = typeof credentials?.password === "string" ? credentials.password : ""
 
         if (!email || email.length > 254 || !password || password.length > 1024) return null
-        const [addressLimit, accountLimit] = await Promise.all([
-          checkAuthenticationRateLimit(`password-login:${requestAddress(request)}`, 20, 60_000),
-          checkAuthenticationRateLimit(`password-account:${email}`, 10, 15 * 60_000),
-        ])
-        if (!addressLimit.allowed || !accountLimit.allowed) return null
+        const addressLimit = await checkAuthenticationRateLimit(`password-login:${requestAddress(request)}`, 20, 60_000)
+        if (!addressLimit.allowed) return null
+        // No crear contadores por emails arbitrarios si la dirección ya se bloqueó.
+        const accountLimit = await checkAuthenticationRateLimit(`password-account:${email}`, 10, 15 * 60_000)
+        if (!accountLimit.allowed) return null
 
         const user = await prisma.user.findUnique({ where: { email } })
         if (!user || isUserAccessRevoked(user.authVersion)) return null
@@ -52,9 +53,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       credentials: {
         challenge: { label: "WebAuthn challenge", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const challenge = typeof credentials?.challenge === "string" ? credentials.challenge : ""
         if (!challenge) return null
+        if (!verifyPasskeyBrowserChallenge(request, challenge)) return null
 
         const now = new Date()
         const grant = await prisma.webAuthnChallenge.findFirst({

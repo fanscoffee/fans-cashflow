@@ -17,6 +17,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Perfil laboral: empleado solo consulta sus datos; ADMIN/PARTNER gestionan. Vacaciones por fecha de alta y días naturales, no por turnos de caja. Nóminas privadas y activación con migración/bucket: [flujo](docs/flows/employee-profile.md).
 - Revisar `git status` y conservar trabajo previo. No consultar datos reales ni ejecutar seeds, migraciones o reparaciones por defecto; un GET de sugerencias de Gestoría puede escribir.
 - Seguridad por fases: Auth.js y repositorio público conservados; no activar RRHH restringido sin confirmar responsables ni imponer MFA antes de enrolamiento/recuperación. GET de descarga de nómina ahora escribe auditoría. [Plan y límites](docs/security-hardening.md).
+- No añadir proveedores de seguridad: usar Supabase/PostgreSQL existente, no Redis. Migración de contadores aplicada/verificada con autorización en la base configurada; backend PostgreSQL y vinculación de passkeys siguen apagados hasta activación separada. No editar el SQL ya aplicado. Ensayo local Docker sin datos reales; no exigir un tercer proyecto de pago. Preservar operativa y contraseñas.
 - Al cambiar comportamiento, actualizar las fichas afectadas y su flujo; registrar evidencia y límites en [docs/maintenance.md](docs/maintenance.md). Los recuentos/resultados documentados son instantáneas, no garantías del árbol actual.
 
 <!-- BEGIN:nextjs-agent-upgrade -->

@@ -14,7 +14,9 @@ Disparador: submit en [`/`](../pages/home.md) o [`/login`](../pages/login.md); p
 4. POST verify valida desafío/origen/RP/credencial, actualiza contador y estado de desafío.
 5. POST passkey-signin canjea token de challenge a sesión Auth.js.
 
-Cancelar dispositivo no registra éxito ni debe marcarse como login. Rate limit en memoria por defecto o Redis REST configurable, sin degradación a memoria cuando el backend elegido falla; errors 400/401/429 según fase. Redis no se ha provisionado ni activado en esta tarea. POST propios verifican origen; SameSite/CSRF de Auth.js permanecen.
+Cancelar dispositivo no registra éxito ni debe marcarse como login. Rate limit en memoria por defecto o PostgreSQL configurable sobre Prisma/Supabase, sin degradación a memoria cuando el backend elegido falla; errors 400/401/429 según fase. Migración aditiva de tabla distribuida **aplicada/verificada con autorización en la base configurada**, pero backend **sin activar**; Redis retirado por decisión expresa de no añadir proveedores. POST propios verifican origen; SameSite/CSRF de Auth.js permanecen.
+
+Vinculación del navegador preparada con `PASSKEY_BROWSER_BINDING=required`, por defecto **off**: opciones emite challenge con MAC y cookie HttpOnly; verify y signin, incluido proveedor Auth.js, exigen el navegador emisor. Se reutiliza el secreto actual, TTL/consumo actuales y formato de passkeys. No hay migración para esta opción, pero sí pruebas de navegadores/rollout pendientes antes de activarla. Opciones normaliza email y devuelve éxito sin caché. No se elimina todavía el flujo sin email. [Plan y reversión sin tocar cuentas](../security-hardening.md).
 
 ## Registro/borrado propios
 

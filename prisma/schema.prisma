@@ -357,6 +357,15 @@ model Passkey {
   createdAt    DateTime @default(now())
 }
 
+// Contadores efímeros solo servidor; no contienen email/IP ni relaciones de usuarios.
+model AuthenticationRateLimit {
+  keyHash   String   @id @db.VarChar(64)
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
 model WebAuthnChallenge {
   id             String    @id @default(cuid())
   challenge      String    @unique
