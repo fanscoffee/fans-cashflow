@@ -1,6 +1,6 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [42 migraciones](../prisma/migrations), **64 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026 y calendario semanal aplicado/verificado con autorización el 29-12-2026. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **64 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026, calendario semanal aplicado/verificado con autorización el 29-12-2026 y enum REGISTERED aplicado/verificado con autorización el 30-12-2026 en la base configurada. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
 
 ## Relaciones por dominio
 
@@ -112,7 +112,7 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 | `AuthorizationRule` | Tramo importe, función, entidad/vigencia/versión y modificador; índice no equivale a exclusión de solapamiento |
 | `UserPaymentAssignment` | Usuario/entidad opcional/función, activo y vigencia; cascade de usuario |
 | `RecurringContract` | Acreedor/categoría/entidad, esperado/tolerancia, fechas, autorizador; no implica cron de generación |
-| `CurrentExpense` | Devengo/categoría/acreedor/contrato opcionales, entidad/importe/concepto/justificante, turno opcional SetNull, solicitante/autorizador/rechazo/estado |
+| `CurrentExpense` | Devengo/categoría/acreedor/contrato opcionales, entidad/importe/concepto/justificante, turno opcional SetNull, solicitante/estado; aprobador/rechazo conservados para histórico. Alta/edición en servicio usa REGISTERED sin aprobación |
 | `Advance` | Acreedor, entidad, fecha, importe/aplicado, solicitante/autorizador y estado de gasto |
 | `PaymentSequence` | Contador por entidad, usado para número de pago |
 | `Payment` | Entidad/número únicos; fecha/acreedor/medio/cuenta, importe total, ejecutor, estado/conciliación/anulación y autorización excepcional |
@@ -127,6 +127,8 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 | `PaymentAttachment` | Factura, clave Storage única, nombre/MIME/tamaño, subidor; cascade de factura; SQL exige factura no nula |
 | `MonthlyClose` | Entidad/año/mes únicos; estado, notas/fecha/usuario |
 | `CloseMetric` | Cierre/código únicos; cantidad/importe/porcentaje, cascade de cierre |
+
+`CurrentExpenseStatus.REGISTERED` mapea a `REGISTRADO`: [migración aditiva](../prisma/migrations/20261230000000_register_current_expenses_without_authorization/migration.sql) aplicada/verificada con autorización el 30-12-2026 en la base configurada (43 migraciones al día, checksums correctos). No cambia filas ni defaults históricos ni elimina valores usados por Advance. Los gastos anteriores pendientes/autorizados se interpretan como registrados en el circuito nuevo; no se convierten rechazos en pagables ni se borra auditoría. [Activación](flows/payments.md#activación-del-estado-registrado).
 | `AuditEvent` | Actor opcional, acción/tipo/id/entidad, antes/después JSON y fecha; índices por registro y entidad |
 
 ## Precisión, JSON y traducción de esquema

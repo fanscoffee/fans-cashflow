@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react"
 import { useSession } from "next-auth/react"
 import AppHeader from "@/components/app-header"
 import { toN } from "@/lib/money"
+import { currentExpenseStatusLabel } from "@/lib/current-expenses"
 import type { CurrentExpense } from "@/types/shift"
 
 interface Expense {
@@ -272,7 +273,7 @@ export default function HistorialShiftsPage() {
                                     <div className="space-y-1">
                                       {currentExpenses.map((expense) => (
                                         <div key={expense.id} className="flex justify-between gap-3 text-xs">
-                                          <span className="min-w-0 break-words text-gray-700 [overflow-wrap:anywhere]">{expense.concept} · {expense.category.code} · {expense.status === "PENDIENTE_AUTORIZACION" ? "Pendiente de autorización" : expense.status} · {expense.requester.name || expense.requester.email}</span>
+                                          <span className="min-w-0 break-words text-gray-700 [overflow-wrap:anywhere]">{expense.concept} · {expense.category.code} · {currentExpenseStatusLabel(expense.status)} · {expense.requester.name || expense.requester.email}</span>
                                           <span className="shrink-0 whitespace-nowrap font-medium text-gray-900">{toN(expense.amount).toFixed(2)}</span>
                                         </div>
                                       ))}

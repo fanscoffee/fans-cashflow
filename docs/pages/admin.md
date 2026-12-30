@@ -8,7 +8,7 @@ Carga GET `/api/admin/users` al autenticar. Estado: usuarios/loading, mensajes, 
 |---|---|
 | Mostrar alta / cancelar | Alterna formulario local; cancelar no escribe |
 | Crear usuario | RHF/Zod; POST users con nombre/email/clave/rol permitido; éxito resetea, cierra y recarga listado |
-| Cambiar contraseña | Editor por usuario; PATCH `[userId]`; mínimo 6, sin truncado bcrypt; mensaje y recarga |
+| Cambiar contraseña | Editor por usuario; PATCH `[userId]`; política compartida de 15 caracteres útiles y máximo 72 bytes UTF-8; auditoría sin clave/hash, mensaje y recarga |
 | Reactivar | PATCH con `reactivate:true` y clave nueva; actualiza authVersion, no crea otra identidad |
 | Revocar acceso | Confirmación y DELETE; revocación lógica solo de roles permitidos, invalida sesiones/passkeys; no borra historial |
 

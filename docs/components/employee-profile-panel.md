@@ -6,9 +6,9 @@ GET perfil/año con `no-store` y AbortController. Estados: payload, año, aparta
 
 Muestra identidad, fecha de entrada y resumen de vacaciones; si falta alta no inventa saldo. Cuatro botones de apartado con `aria-pressed`:
 
-El resumen desglosa vacaciones ordinarias (`vacationEarned`) y descanso por festivos trabajados (`holidayEarned`); «Generadas hasta hoy» y disponibles incluyen ambos. La previsión suma únicamente compensación ya generada, sin anticipar festivos futuros. El formulario explica que deben guardarse ambas marcas, festivo y realmente trabajado. Tras corregir una jornada, el GET recalcula el saldo sin duplicar aportaciones.
+El resumen desglosa «Acumuladas de años anteriores» (`carryover`), vacaciones ordinarias (`vacationEarned`) y descanso por festivos trabajados (`holidayEarned`); «Generadas hasta hoy» y disponibles incluyen los tres. Desde 2026, pendientes y déficits pasan al año siguiente, sin caducidad automática; el límite de 30 afecta solo al nuevo devengo ordinario anual. Para años futuros se informa del arrastre previsto (`carryoverAnnual`) separado del devengado hasta hoy. No se anticipan festivos futuros; el saldo depende del histórico registrado. Tras corregir jornadas o anular vacaciones, el GET recalcula sin duplicar aportaciones ni crear créditos persistidos.
 
-- Nóminas: enlaces a descarga autenticada, vacío; gestión multipart PDF/mes y retirada confirmada.
+- Nóminas: enlaces a descarga autenticada, vacío; gestión multipart PDF/mes y retirada confirmada. GET devuelve `payrollAccess`; sin permiso de lectura oculta archivos y muestra aviso RRHH, sin permiso de gestión no ofrece publicar/retirar. Calendario/jornadas permanecen separados.
 - Mi horario: únicamente [calendario semanal publicado](employee-weekly-schedule.md) de `userId`, en modo consulta **también al abrirlo desde Equipo como gestor**. Sin formulario de jornada ni tabla/cómputo de asistencia. La consulta se filtra en servidor a la persona seleccionada; el empleado no puede elegir otra. La planificación/edición conjunta vive en Calendario de Equipo.
 - Días trabajados y festivos: conserva las jornadas históricas, su tabla, resumen de días/festivos realmente marcados y formularios autorizados del gestor. No deduce presencia del horario o de caja.
 - Vacaciones: lista de periodos; gestor registra o anula con confirmación. Sin solicitudes de empleado.

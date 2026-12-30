@@ -70,7 +70,7 @@ export const PATCH = withAuth(async (req, session, context) => {
           const expense = await tx.currentExpense.findUnique({ where: { id: application.currentExpenseId }, select: { id: true, amount: true, status: true } })
           if (expense && expense.status === CurrentExpenseStatus.PAID) {
             const applied = await existingApplicationTotal(tx, "currentExpenseId", expense.id)
-            await tx.currentExpense.update({ where: { id: expense.id }, data: { status: applied.gte(expense.amount) ? CurrentExpenseStatus.PAID : CurrentExpenseStatus.AUTHORIZED } })
+            await tx.currentExpense.update({ where: { id: expense.id }, data: { status: applied.gte(expense.amount) ? CurrentExpenseStatus.PAID : CurrentExpenseStatus.REGISTERED } })
           }
         }
 

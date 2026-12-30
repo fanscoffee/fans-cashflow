@@ -32,7 +32,6 @@ import {
   PaymentDomainError,
   type CreatePaymentInput,
   authorizeAdvance,
-  authorizeExpense,
   deleteCurrentExpense,
   createAdvance,
   createPayment,
@@ -40,7 +39,6 @@ import {
   createExpense,
   createPaymentSchema,
   authorizeAdvanceSchema,
-  authorizeExpenseSchema,
   ensureCreditorForSupplier,
   getIndicators,
   serializePaymentError,
@@ -136,7 +134,6 @@ describe("payment module rules", () => {
 
   it("normalizes legacy authorization decision fields", () => {
     expect(authorizeAdvanceSchema.parse({ authorizerId: "user-1", aprobar: true })).toEqual({ authorizerId: "user-1", approve: true })
-    expect(authorizeExpenseSchema.parse({ authorizerId: "user-1", aprobar: false, rejectionReason: "Motivo" })).toEqual({ authorizerId: "user-1", approve: false, rejectionReason: "Motivo" })
   })
 
   it("requires at least one application when creating a payment", () => {
@@ -296,11 +293,12 @@ describe("payment module rules", () => {
     })).rejects.toMatchObject({ code: "CREDITOR_REQUIRED" })
   })
 
-  it("requires direction for other expenses and rejects unavailable merchandise creditors", async () => {
+  it("registers other expenses with REQUEST only, without direction approval", async () => {
     vi.mocked(prisma.expenseCategory.findUnique).mockResolvedValue({ id: "cat-otr", code: "OTR", active: true } as any)
-    vi.mocked(prisma.userPaymentAssignment.findFirst)
-      .mockResolvedValueOnce({ id: "request-assignment" } as any)
-      .mockResolvedValueOnce(null)
+    vi.mocked(prisma.userPaymentAssignment.findFirst).mockImplementation((args) =>
+      Promise.resolve(args?.where?.function === "REQUEST" ? { id: "request-assignment" } : null) as any)
+    vi.mocked(prisma.creditor.findUnique).mockResolvedValue({ id: "creditor-1", type: "SERVICES", status: "ACTIVE" } as any)
+    vi.mocked(prisma.currentExpense.create).mockResolvedValue({ id: "other-expense", status: "REGISTERED" } as any)
     await expect(createExpense({ id: "employee-1", role: "EMPLEADO" }, {
       entity: "BAKERY",
       categoryId: "cat-otr",
@@ -309,8 +307,18 @@ describe("payment module rules", () => {
       accrualDate: "2026-08-23",
       amount: 10,
       receipt: "INVOICE",
-    })).rejects.toMatchObject({ code: "OTHER_CATEGORY_REQUIRES_DIRECTION" })
+    })).resolves.toMatchObject({ status: "REGISTERED" })
+    expect(prisma.currentExpense.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: "REGISTERED", requesterId: "employee-1" }),
+    }))
+    expect(prisma.userPaymentAssignment.findFirst).toHaveBeenCalledOnce()
+    expect(prisma.authorizationRule.findMany).not.toHaveBeenCalled()
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: "GASTO_CREADO" }),
+    }))
+  })
 
+  it("rejects unavailable merchandise creditors for current expenses", async () => {
     vi.mocked(prisma.expenseCategory.findUnique).mockResolvedValue({ id: "cat", code: "SUM", active: true } as any)
     vi.mocked(prisma.creditor.findUnique).mockResolvedValue(null)
     await expect(createExpense({ id: "user-1", role: "ADMIN" }, {
@@ -388,7 +396,7 @@ describe("payment module rules", () => {
       amount: 25,
     })).resolves.toMatchObject({ id: "shift-expense" })
     expect(prisma.currentExpense.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ shiftId: "shift-1", entity: "COFFEE_SHOP" }),
+      data: expect.objectContaining({ shiftId: "shift-1", entity: "COFFEE_SHOP", status: "REGISTERED" }),
     }))
     expect(prisma.shift.update).toHaveBeenCalledWith({ where: { id: "shift-1" }, data: { closingFund: 470 } })
   })
@@ -495,38 +503,6 @@ describe("payment module rules", () => {
     })).rejects.toMatchObject({ code: "SEGREGATION_VIOLATION" })
   })
 
-  it("prevents the requester from authorizing their own expense", async () => {
-    vi.mocked(prisma.currentExpense.findUnique).mockResolvedValue({
-      id: "gasto-1",
-      entity: "BAKERY",
-      requesterId: "user-1",
-      accrualDate: new Date("2026-08-23"),
-      status: "PENDING_AUTHORIZATION",
-      category: { code: "SUM" },
-    } as any)
-    await expect(authorizeExpense({ id: "user-1", role: "ADMIN" }, "gasto-1", { authorizerId: "user-1", approve: true })).rejects.toMatchObject({ code: "SEGREGATION_VIOLATION" })
-  })
-
-  it("allows rejecting an expense without an authorization matrix", async () => {
-    vi.mocked(prisma.currentExpense.findUnique).mockResolvedValue({
-      id: "gasto-1",
-      entity: "COFFEE_SHOP",
-      requesterId: "employee-1",
-      accrualDate: new Date("2026-08-23"),
-      status: "PENDING_AUTHORIZATION",
-      amount: 125.5,
-      category: { code: "PER" },
-    } as any)
-    vi.mocked(prisma.currentExpense.update).mockResolvedValue({ id: "gasto-1", status: "RECHAZADO" } as any)
-
-    await expect(authorizeExpense({ id: "partner-1", role: "ADMIN" }, "gasto-1", {
-      authorizerId: "partner-1",
-      approve: false,
-      rejectionReason: "Revisar el importe",
-    })).resolves.toMatchObject({ id: "gasto-1", status: "RECHAZADO" })
-    expect(prisma.authorizationRule.findMany).not.toHaveBeenCalled()
-  })
-
   it("voids a shift expense and recalculates the fund", async () => {
     vi.mocked(prisma.currentExpense.findUnique).mockResolvedValue({
       id: "gasto-1",
@@ -590,7 +566,7 @@ describe("payment module rules", () => {
     expect(prisma.shift.update).not.toHaveBeenCalled()
   })
 
-  it("corrects a closed shift expense, carries the difference forward and requires approval again", async () => {
+  it("corrects a closed shift expense and carries the difference forward without requiring approval", async () => {
     const expense = {
       id: "gasto-1",
       shiftId: "shift-1",
@@ -617,7 +593,7 @@ describe("payment module rules", () => {
     vi.mocked(prisma.currentExpense.update).mockResolvedValue({
       ...expense,
       amount: new Prisma.Decimal(36),
-      status: "PENDING_AUTHORIZATION",
+      status: "REGISTERED",
       authorizerId: null,
       authorizedAt: null,
     })
@@ -630,10 +606,10 @@ describe("payment module rules", () => {
     await expect(updateCurrentExpense({ id: "partner-1", role: "SOCIO" }, expense.id, {
       amount: 36,
       updatedAt: expense.updatedAt.toISOString(),
-    })).resolves.toMatchObject({ shiftId: "shift-1", requesterId: "employee-1", status: "PENDING_AUTHORIZATION" })
+    })).resolves.toMatchObject({ shiftId: "shift-1", requesterId: "employee-1", status: "REGISTERED" })
     expect(prisma.currentExpense.update).toHaveBeenCalledWith({
       where: { id: expense.id },
-      data: expect.objectContaining({ amount: new Prisma.Decimal(36), authorizerId: null, authorizedAt: null }),
+      data: expect.objectContaining({ amount: new Prisma.Decimal(36), status: "REGISTERED", authorizerId: null, authorizedAt: null }),
     })
     expect(prisma.shift.update).toHaveBeenCalledWith({ where: { id: "shift-1" }, data: { closingFund: 64 } })
     expect(prisma.shift.updateMany).toHaveBeenCalledWith({
@@ -688,12 +664,14 @@ describe("payment module rules", () => {
     const dashboard = await getPaymentDashboard("BAKERY")
 
     expect(prisma.currentExpense.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { entity: "BAKERY", status: "PENDING_AUTHORIZATION" },
+      where: { entity: "BAKERY", status: { in: ["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED"] } },
       include: expect.objectContaining({
         requester: { select: { id: true, name: true, email: true } },
       }),
     }))
     expect(dashboard.expenses[0]).toMatchObject({ requester: { name: "Ana García" } })
+    expect(dashboard.pendingExpenses).toEqual([])
+    expect(prisma.currentExpense.findMany).toHaveBeenCalledOnce()
   })
 
   it("calculates payment indicators from non-annulled movements and documents", async () => {
@@ -798,13 +776,87 @@ describe("payment module rules", () => {
     }))
   })
 
-  it("applies payments to an authorized expense and advance", async () => {
+  it.each(["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED"])("pays a %s expense with EXECUTE only, ignoring historical authorizers, and leaves partial payments registered", async (status) => {
+    const tx = makePaymentTransaction()
+    vi.mocked(prisma.userPaymentAssignment.findFirst).mockImplementation((args) =>
+      Promise.resolve(args?.where?.function === "EXECUTE" ? { id: "execute-only" } : null) as any)
+    tx.currentExpense.findUnique.mockResolvedValue({
+      id: "expense-1", entity: "BAKERY", creditorId: "acr-1", status,
+      requesterId: "executor-1", authorizerId: "executor-1",
+      amount: new Prisma.Decimal(50), category: { code: "SUM" },
+    })
+    tx.paymentApplication.aggregate.mockResolvedValueOnce({ _sum: { appliedAmount: 0 } })
+      .mockResolvedValueOnce({ _sum: { appliedAmount: 10 } })
+    await expect(createPayment({ id: "executor-1", role: "EMPLOYEE" }, makePaymentInput({
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
+    }))).resolves.toMatchObject({ id: "payment-1" })
+    expect(tx.currentExpense.update).toHaveBeenCalledWith({ where: { id: "expense-1" }, data: { status: "REGISTERED" } })
+    expect(prisma.userPaymentAssignment.findFirst).toHaveBeenCalledOnce()
+    expect(prisma.authorizationRule.findMany).not.toHaveBeenCalled()
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(["DRAFT", "REJECTED", "VOID", "CLOSED"])("does not turn a %s historical expense into a payable document", async (status) => {
+    const tx = makePaymentTransaction()
+    tx.currentExpense.findUnique.mockResolvedValue({
+      id: "expense-1", entity: "BAKERY", creditorId: "acr-1", status,
+      amount: new Prisma.Decimal(50), category: { code: "SUM" },
+    })
+    await expect(createPayment({ id: "executor-1", role: "ADMIN" }, makePaymentInput({
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
+    }))).rejects.toMatchObject({ code: "DOCUMENT_NOT_PAYABLE" })
+    expect(tx.payment.create).not.toHaveBeenCalled()
+    expect(tx.fundsMovement.create).not.toHaveBeenCalled()
+  })
+
+  it("still prevents overpayment of a registered expense", async () => {
+    const tx = makePaymentTransaction()
+    tx.currentExpense.findUnique.mockResolvedValue({
+      id: "expense-1", entity: "BAKERY", creditorId: "acr-1", status: "REGISTERED",
+      amount: new Prisma.Decimal(50), category: { code: "SUM" },
+    })
+    tx.paymentApplication.aggregate.mockResolvedValue({ _sum: { appliedAmount: 45 } })
+    await expect(createPayment({ id: "executor-1", role: "ADMIN" }, makePaymentInput({
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
+    }))).rejects.toMatchObject({ code: "AMOUNT_OVER_PENDING" })
+    expect(tx.payment.create).not.toHaveBeenCalled()
+  })
+
+  it("does not grant payment execution access when registering expenses no longer requires approval", async () => {
+    const tx = makePaymentTransaction()
+    vi.mocked(prisma.userPaymentAssignment.findFirst).mockResolvedValue(null)
+    await expect(createPayment({ id: "employee-1", role: "EMPLOYEE" }, makePaymentInput({
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
+    }))).rejects.toMatchObject({ code: "PAYMENT_FORBIDDEN" })
+    expect(tx.payment.create).not.toHaveBeenCalled()
+  })
+
+  it.each(["INVOICE", "ADVANCE"] as const)("keeps segregation of duties for %s payments", async (destinationType) => {
+    const tx = makePaymentTransaction()
+    if (destinationType === "INVOICE") {
+      tx.invoice.findUnique.mockResolvedValue({
+        id: "fac-1", entity: "BAKERY", creditorId: "acr-1", workflowStatus: "CONFIRMED",
+        confirmedAmount: new Prisma.Decimal(100), withheldAmount: new Prisma.Decimal(0), confirmedById: "executor-1",
+      } as any)
+    } else {
+      tx.advance.findUnique.mockResolvedValue({
+        id: "advance-1", entity: "BAKERY", creditorId: "acr-1", status: "AUTHORIZED",
+        amount: new Prisma.Decimal(100), appliedAmount: new Prisma.Decimal(0), authorizedById: "executor-1",
+      })
+    }
+    await expect(createPayment({ id: "executor-1", role: "ADMIN" }, makePaymentInput({
+      applications: [{ destinationType, destinationId: destinationType === "INVOICE" ? "fac-1" : "advance-1", appliedAmount: 10 }],
+    }))).rejects.toMatchObject({ code: "SEGREGATION_VIOLATION" })
+    expect(tx.payment.create).not.toHaveBeenCalled()
+  })
+
+  it("applies payments to a registered expense and an authorized advance", async () => {
     const expenseTransaction = makePaymentTransaction()
     vi.mocked(expenseTransaction.currentExpense.findUnique).mockResolvedValue({
       id: "expense-1",
       entity: "BAKERY",
       creditorId: "acr-1",
-      status: "AUTHORIZED",
+      status: "REGISTERED",
       amount: new Prisma.Decimal(50),
       category: { code: "SUM" },
     } as any)

@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto"
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/with-auth"
 import { prisma } from "@/lib/prisma"
-import { canManageEmployees, payslipPeriodSchema } from "@/lib/employee-profile"
+import { payslipPeriodSchema } from "@/lib/employee-profile"
+import { canManagePayroll } from "@/lib/payroll-access"
 import { auditEmployee, EmployeeProfileError, lockEmployee } from "@/lib/employee-profile-service"
 import { employeeErrorResponse, employeePrivateHeaders } from "@/lib/employee-profile-http"
 import { getEmployeeStorage, maxPayslipBytes } from "@/lib/employee-storage"
 
 export const POST = withAuth(async (request, session, context) => {
-  if (!canManageEmployees(session.user.role)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  if (!canManagePayroll(session.user)) return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   try {
     const { userId } = await context.params
     const form = await request.formData()

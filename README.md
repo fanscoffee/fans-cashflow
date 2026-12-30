@@ -173,11 +173,14 @@ La API también dispone de acciones de activación, desactivación e inicializac
 - Registro desde el turno abierto o como gasto extra sin turno.
 - Clasificación por entidad, categoría, acreedor y tipo de justificante según el caso.
 - Seguimiento con filtros, búsqueda y paginación.
-- Edición de gastos permitidos, anulación con historial y autorización o rechazo desde pagos.
+- Registro y edición **sin autorización previa**, también para gastos extra y de turno; estado «Registrado».
+- Anulación con historial y registro del pago aparte en Pagos. Los antiguos pendientes de autorizar no requieren aprobación; los rechazos históricos no se reactivan automáticamente.
 
 Guardar una factura, subir su archivo y conformarla son operaciones separadas: un fallo posterior puede dejarla guardada. Los gastos corrientes no admiten adjuntos; el alta del antiguo circuito de gastos de turno está retirada.
 
-[Facturas operativas](docs/flows/invoices.md) · [Gastos y autorización](docs/flows/payments.md).
+La migración `20261230000000_register_current_expenses_without_authorization` añade el estado sin reescribir gastos históricos; **aplicada y verificada con autorización el 30-12-2026** en la base configurada. Otros entornos deben aplicarla antes de desplegar.
+
+[Facturas operativas](docs/flows/invoices.md) · [Gastos y pagos](docs/flows/payments.md).
 
 ### 9. Gestoría y vinculación documental
 
@@ -200,9 +203,9 @@ Vincular no conforma ni paga. Las sugerencias no crean vínculos automáticament
 **Desde las pantallas de pagos:**
 
 - Consulta por entidad de documentos y saldos del circuito.
-- Autorización o rechazo de gastos corrientes.
+- Gastos corrientes registrados disponibles para pagar con acreedor e importe pendiente, sin autorización/rechazo.
 - Registro de pagos contra un documento, indicando fecha, importe, medio y cuenta de origen.
-- Control de importe pendiente, autorizaciones previas y separación entre quien autoriza y quien ejecuta.
+- Control de importe pendiente, cuentas, medios y periodos; conformidad/autorización y segregación de facturas/anticipos se conservan, no se exigen para gastos corrientes.
 
 **Capacidades adicionales de la API, sin una pantalla completa para cada una:**
 
@@ -264,7 +267,7 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 - **Gestión → Equipo** (`/admin/equipo`, `/socio/equipo`): administradores y socios registran la fecha de entrada y gestionan esa información.
 - El desplegable de **Perfiles y nóminas** solo incluye empleados con acceso activo; las cuentas revocadas quedan ocultas, sin borrar perfiles ni nóminas históricas.
 - **Calendario semanal**: empleados con acceso activo por día/hora en franja **06:30–21:30**, bloques movibles y redimensionables estirando sus bordes sin formulario, con turnos partidos. Las cuentas revocadas no aparecen, sin borrar su historial. «Guardar y publicar semana» hace visible a cada empleado únicamente su horario. Incluye cobertura y vacaciones; no acredita asistencia automáticamente.
-- Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
+- Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 nuevos días al año. Desde **2026**, vacaciones y descanso por festivos pendientes se acumulan para los años siguientes, sin caducidad automática ni saldos anteriores a 2026. Desglose de acumuladas, devengadas, disfrutadas, programadas y previsión; depende del histórico registrado.
 - No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
 - Cada festivo realmente trabajado suma **1 día libre adicional** al saldo; marcar solo festivo no suma. El responsable puede confirmarlo con un botón, sin duplicar días al repetir.
 
@@ -440,7 +443,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución registrada, del **29 de diciembre de 2026**, pasó **1.344 pruebas en 163 archivos**, TypeScript, ESLint y **build de producción**, con servicios reales aislados, tras filtrar cuentas inactivas también en el selector de perfiles. Incluye las mejoras previas de Mi horario y redimensionado. Esquema sin cambios; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
+La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.391 pruebas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras quitar la autorización de gastos corrientes. Incluye las mejoras laborales previas. Migración del enum aplicada/verificada separadamente por petición expresa; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

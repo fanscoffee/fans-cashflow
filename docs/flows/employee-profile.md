@@ -8,11 +8,12 @@ El aviso «Configura el depósito employee-documents como privado» agrupaba var
 
 ## Decisiones confirmadas
 
-- **Administrador y socios** gestionan la información laboral y pueden consultar nóminas de los empleados.
+- **Administrador y socios** gestionan la información laboral. Nóminas mantiene su acceso actual en modo `legacy`; la restricción a responsables RRHH nominativos está preparada, pendiente de confirmar personas y activarla expresamente.
 - El empleado (`EMPLOYEE`/alias `EMPLEADO`) **solo consulta sus propios datos** y descarga sus PDFs; no solicita vacaciones ni altera saldos.
 - Registrar la fecha real de entrada en la empresa; no reutilizar la fecha de creación de la cuenta.
 - Vacaciones: **2,5 días naturales por mes de alta, máximo 30 por año**, con prorrateo diario de meses incompletos.
 - Cada **festivo realmente trabajado genera 1 día libre adicional**, fuera del máximo ordinario de 30. Requiere `worked=true` y `holiday=true`; marcar solo festivo no acredita trabajo ni genera descanso.
+- **Acumulación desde 2026**, por decisión expresa: las vacaciones y compensaciones pendientes pasan a los años siguientes, sin caducidad automática ni límite de 30 sobre el saldo acumulado. No se incorporan saldos anteriores a 2026.
 - Horarios previstos, trabajo realizado y festivos los registra el responsable. Los turnos de caja **no son fichajes** ni se usan para deducir asistencia.
 
 ## Pantallas y recorrido
@@ -47,17 +48,23 @@ La fecha actual se interpreta en `Europe/Madrid`; las fechas laborales son DATE,
 
 El resumen distingue:
 
+- `carryover`: saldo de años anteriores desde 2026, devengado hasta hoy, menos todos sus periodos activos disfrutados o reservados; puede ser negativo.
+- `carryoverAnnual`: previsión de ese saldo al comenzar el año seleccionado, suponiendo continuidad de alta. Solo difiere del anterior al consultar años futuros; no anticipa festivos futuros.
 - `vacationEarned`: vacaciones ordinarias generadas hasta hoy, acotadas al año consultado.
 - `vacationAnnual`: previsión de vacaciones ordinarias al 31 de diciembre si continúa de alta.
 - `holidayEarned`: un día por fecha única con `worked && holiday`, del año consultado, desde el alta y hasta hoy. No anticipa festivos futuros.
-- `earned`: total generado hasta hoy = `vacationEarned + holidayEarned`.
+- `earned`: total generado hasta hoy = `carryover + vacationEarned + holidayEarned`.
 - `taken`: días naturales de vacaciones registrados hasta hoy.
 - `reserved`: días registrados posteriores a hoy, dentro del año.
 - `available`: `earned − taken − reserved`; puede ser negativo.
-- `annual`: `vacationAnnual + holidayEarned`; solo proyecta vacaciones ordinarias, no trabajo futuro en festivos.
+- `annual`: `carryoverAnnual + vacationAnnual + holidayEarned`; solo proyecta vacaciones ordinarias, no trabajo futuro en festivos.
 - `annualRemaining`: `annual − taken − reserved`, **no devengo ya adquirido**.
 
-Periodos que cruzan el 31 de diciembre se reparten por año. No hay arrastre automático de saldos, reglas de convenio, suspensiones de contrato ni fecha de baja implementadas. Los datos históricos deben introducirlos los responsables: no se reconstruyen desde caja.
+Periodos que cruzan el 31 de diciembre se reparten por año, sin descontar dos veces los mismos días. Desde 2026 se acumula el saldo pendiente: suma de devengos ordinarios de años anteriores y festivos realmente trabajados, menos vacaciones activas de esos años. El primer año se prorratea desde la fecha de alta; los déficits también se conservan. Se recalcula en cada lectura, sin crear créditos persistidos ni ejecutar un cierre anual; corregir jornadas o anular vacaciones históricas actualiza el arrastre.
+
+Ejemplo: en 2026 se generan 30 días ordinarios y 2 por festivos trabajados, y se disfrutan 20: **12 días acumulados para 2027**. A 31 de enero de 2027, sin nuevos festivos ni vacaciones, hay **14,5 días devengados disponibles** (12 + 2,5).
+
+La lectura para calcular el arrastre consulta únicamente el perfil autorizado, desde 2026 hasta el final del año seleccionado; las listas de jornadas/vacaciones y las nóminas siguen limitadas al año solicitado (incluidos periodos que lo atraviesan). Consultar 2026 o años anteriores no añade arrastre. Sin reglas de convenio, suspensiones de contrato ni fecha de baja implementadas. La fiabilidad depende del histórico registrado por responsables: no se reconstruye desde caja ni se modifican registros reales automáticamente.
 
 Ejemplo: **15 días ordinarios + 2 festivos trabajados = 17 generados hasta hoy**; con un año completo de alta, la previsión es 32. Los periodos de descanso se registran desde Vacaciones y se descuentan del saldo conjunto, sin una bolsa de consumo separada. No se duplica la compensación al guardar otra vez una jornada: se recalcula desde los registros actuales; desmarcar trabajado/festivo elimina su aportación. No se modifican jornadas existentes automáticamente ni se necesita migración para esta regla.
 
@@ -99,11 +106,13 @@ PUT y POST vuelven a comprobar acceso activo: una pantalla antigua no puede asig
 
 Cambiar fecha de entrada también comprueba bloques publicados. Registrar vacaciones posteriormente no borra el plan: al recargar, el calendario señala el conflicto y excluye esos bloques de cobertura; el responsable corrige/publica. Cambiar/borrar planificación o desmarcar festivo de la semana **no revierte** asistencia ya confirmada; se corrige en el perfil con auditoría.
 
-Cobertura: segmentos según las horas exactas de cada bloque, con nombres y número de personas simultáneas; sin personal se muestra gris. Franja operativa visual 06:30–21:30; no hay dotación mínima, descansos legales, alertas reglamentarias, cálculo salarial, turnos nocturnos que crucen medianoche en un único bloque, notificaciones ni arrastre de saldos. Horas previstas de reloj local, no cómputo salarial de cambios de hora.
+Cobertura: segmentos según las horas exactas de cada bloque, con nombres y número de personas simultáneas; sin personal se muestra gris. Franja operativa visual 06:30–21:30; no hay dotación mínima, descansos legales, alertas reglamentarias, cálculo salarial, turnos nocturnos que crucen medianoche en un único bloque ni notificaciones. El arrastre de vacaciones se calcula en el perfil, no en la planificación. Horas previstas de reloj local, no cómputo salarial de cambios de hora.
 
 Seguridad: ambas tablas con RLS y sin grants/políticas cliente; Auth.js/Prisma servidor comprueba roles/propiedad. El empleado se filtra en consultas de bloques, identidad y ausencias, no después de descargar el equipo al cliente. [Panel y estados](../components/employee-weekly-schedule.md), [API](../api/employee-profile.md).
 
 ## Nóminas privadas
+
+Permiso de RRHH preparado por decisión del 30-12-2026: modo predeterminado `legacy` conserva gestores actuales; `restricted` usa IDs nominativos ADMIN/PARTNER, sin ampliar acceso a empleados ni cambiar permisos de horarios. **No activado hasta confirmar responsables.** GET del perfil comunica permisos y no consulta documentos sin autorización. Descarga autorizada audita actor/empleado/documento antes de enviar el PDF; si falla la auditoría no entrega. No demuestra apertura del archivo por el destinatario. [Guía de activación](../security-hardening.md).
 
 PDF real por cabecera `%PDF-`, MIME `application/pdf`, tamaño positivo hasta **6 MiB**. Se publica para un empleado y mes/año; se admite más de un PDF por periodo (p. ej., paga extra).
 
@@ -136,6 +145,6 @@ Sin migración, la API informa 503 cuando detecta tablas ausentes; sin depósito
 5. Iniciar sesión como ADMIN o SOCIO → **Gestión → Equipo** → seleccionar empleado.
 6. Registrar y guardar su **fecha de entrada**, si aún no está configurada.
 7. Seleccionar el **año**, apartado **Nóminas**, mes y PDF individual del empleado; pulsar **Publicar nómina**. No subir un PDF colectivo con las nóminas de varias personas.
-8. El empleado entra con su propia cuenta → **Perfil → Nóminas** y descarga únicamente sus documentos. ADMIN/PARTNER mantienen acceso de gestión a todos, según la decisión del producto.
+8. El empleado entra con su propia cuenta → **Perfil → Nóminas** y descarga únicamente sus documentos. ADMIN/PARTNER mantienen acceso de gestión a todos mientras siga `legacy`; con RRHH restringido solo los responsables nominados gestionan/consultan nóminas ajenas. No activar sin confirmarlos.
 
 La vinculación al empleado se hace desde Equipo al publicar; no basta con copiar archivos manualmente al bucket. Si se publicó al empleado equivocado, retirar el documento y publicarlo para el correcto. Retirar no revoca archivos ya descargados.

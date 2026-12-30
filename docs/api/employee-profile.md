@@ -10,7 +10,9 @@
 | `/api/empleados/[userId]/nominas` | POST gestor | multipart `year`, `month` 1–12, `file` PDF hasta 6 MiB; requiere perfil configurado, valida contenido y privacidad del bucket, publica/audita | [route](../../src/app/api/empleados/[userId]/nominas/route.ts) |
 | `/api/empleados/nominas/[id]` | GET propietario o gestor; DELETE gestor | GET devuelve el PDF, no URL/clave Storage; recurso ajeno/inexistente/retirado da 404. DELETE retira lógicamente/audita, conserva objeto privado | [route](../../src/app/api/empleados/nominas/[id]/route.ts) |
 
-GET incluye en `balance` el desglose `vacationEarned`, `vacationAnnual`, `holidayEarned`; `earned` y `annual` son los totales ordinarios más compensación ya generada por festivos trabajados. `available` y `annualRemaining` descuentan periodos disfrutados y reservados del saldo conjunto. Solo cuentan jornadas `worked && holiday`, desde el alta, del año consultado y hasta hoy; no se incrementa ningún contador persistido. [Fórmulas](../flows/employee-profile.md#cálculo-de-vacaciones).
+GET incluye en `balance` el desglose `carryover`, `carryoverAnnual`, `vacationEarned`, `vacationAnnual`, `holidayEarned`. `earned = carryover + vacationEarned + holidayEarned`; `annual = carryoverAnnual + vacationAnnual + holidayEarned`. `available` y `annualRemaining` descuentan periodos disfrutados y reservados del año seleccionado. Solo cuentan festivos realmente trabajados desde el alta y hasta hoy.
+
+Desde 2026 se arrastra el saldo ordinario y compensatorio de años anteriores, descontando sus vacaciones activas una sola vez. `carryoverAnnual` prevé el arrastre al comienzo del año consultado si es futuro, sin anticipar festivos; `carryover` solo incorpora devengo adquirido hasta hoy. Ambos pueden ser negativos y valen cero al consultar 2026 o años anteriores. El cálculo lee histórico del mismo perfil desde 2026, pero `days`, `vacations` y `payslips` mantienen su alcance anual. No se escribe ningún crédito ni contador persistido. [Fórmulas y límites](../flows/employee-profile.md#cálculo-de-vacaciones).
 
 PATCH usa unión discriminada `action`:
 
@@ -24,6 +26,10 @@ El empleado no puede llamar a ninguna mutación, aunque envíe su propio `userId
 Errores: 401 sin sesión, 403 permiso, 400 formato/regla inválida, 404 recurso, 409 versión/solapamiento/incompatibilidad, 503 migración/Storage no preparado, 502 descarga/subida externa fallida. No se exponen errores internos ni valores de conexión.
 
 La API devuelve nombres de archivo y enlaces propios, nunca credenciales, rutas de objeto, contraseñas o información de otros empleados en la consulta personal. [Permisos compartidos](../../src/lib/employee-profile.ts), [HTTP](../../src/lib/employee-profile-http.ts).
+
+**RRHH por fases:** `PAYROLL_ACCESS_MODE=legacy` mantiene ADMIN/PARTNER; `restricted` permite gestionar/leer nóminas ajenas solo a los IDs ADMIN/PARTNER confirmados en `PAYROLL_MANAGER_USER_IDS`. EMPLOYEE conserva consulta propia. La restricción aún no se ha activado; no cambia horarios/jornadas/vacaciones. GET del perfil añade `payrollAccess: {read, manage}` y no consulta ni devuelve metadatos de nóminas cuando se deniega. Subida/retirada/descarga verifican el mismo permiso en servidor.
+
+GET de descarga autorizado genera `EMPLOYEE_PAYSLIP_SERVED` con actor/empleado/ID antes de responder; si falla auditoría no entrega PDF. Es entrega preparada, no prueba de apertura por el usuario. No registra contenido ni claves. Este GET ahora escribe auditoría; no ejecutarlo como una lectura inocua en investigaciones. [Activación y pendientes](../security-hardening.md).
 
 ## Cuadrante semanal
 

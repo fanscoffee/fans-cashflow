@@ -6,11 +6,12 @@ import { withAuth } from "@/lib/with-auth"
 import { UserRole, userRoleSchema } from "@/lib/database-enums"
 import { isRole } from "@/lib/roles"
 import { isUserAccessRevoked } from "@/lib/user-access"
+import { newPasswordSchema } from "@/lib/password-policy"
 
 const createUserSchema = z.object({
   name: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
-  email: z.string().email("Email no válido"),
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres"),
+  email: z.string().trim().toLowerCase().email("Email no válido").max(254),
+  password: newPasswordSchema,
   role: userRoleSchema,
 })
 
@@ -55,21 +56,17 @@ export const POST = withAuth(async (req, session) => {
 
     const hashedPassword = await bcrypt.hash(data.password, 10)
 
-    const user = await prisma.user.create({
-      data: {
-        name: data.name,
-        email: data.email,
-        password: hashedPassword,
-        role: data.role,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      const saved = await tx.user.create({
+        data: { name: data.name, email: data.email.trim().toLowerCase(), password: hashedPassword, role: data.role },
+        select: { id: true, name: true, email: true, role: true },
+      })
+      await tx.auditEvent.create({ data: {
+        actorId: session.user.id, action: "USUARIO_CREADO", recordType: "User", recordId: saved.id,
+        after: { role: saved.role },
+      } })
+      return saved
     })
-
     return NextResponse.json(user, { status: 201 })
   } catch (error) {
     if (error instanceof z.ZodError) {

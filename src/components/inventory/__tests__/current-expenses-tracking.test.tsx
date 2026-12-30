@@ -133,7 +133,7 @@ describe("CurrentExpensesTracking extra expenses", () => {
     const fetchExpenses = vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") {
         const response = save()
-        if (response.ok) rows = [{ ...entry, concept: "Material de limpieza", status: "PENDING_AUTHORIZATION" }]
+        if (response.ok) rows = [{ ...entry, concept: "Material de limpieza", status: "REGISTERED" }]
         return response
       }
       if (url.startsWith("/api/pagos/configuracion")) return Response.json({
@@ -159,8 +159,8 @@ describe("CurrentExpensesTracking extra expenses", () => {
     expect(screen.getByLabelText("Importe")).toHaveValue(20)
     await user.click(submit)
 
-    expect(await screen.findByText("Gasto extra registrado y enviado a autorización")).toBeInTheDocument()
-    expect(await screen.findByRole("row", { name: /Obrador.*Material de limpieza.*20.00 €.*turno@example.test.*Sin turno.*Pendiente/ })).toBeInTheDocument()
+    expect(await screen.findByText("Gasto extra registrado correctamente")).toBeInTheDocument()
+    expect(await screen.findByRole("row", { name: /Obrador.*Material de limpieza.*20.00 €.*turno@example.test.*Sin turno.*Registrado/ })).toBeInTheDocument()
     const [url, init] = fetchExpenses.mock.calls.find(([, request]) => request?.method === "POST")!
     expect(url).toBe(expensesUrl)
     expect(JSON.parse(String(init?.body))).toEqual({
@@ -189,7 +189,7 @@ describe("CurrentExpensesTracking extra expenses", () => {
     expect(screen.getByRole("row", { name: /Compra pagada.*Factura.*Pagado/ })).toBeInTheDocument()
     expect(screen.getByRole("row", { name: /Compra cerrada.*Cerrado/ })).toBeInTheDocument()
     expect(screen.getByRole("row", { name: /Compra anulada.*Anulado/ })).toBeInTheDocument()
-    expect(screen.getByRole("row", { name: /Aplicación parcial.*Autorizado/ })).toBeInTheDocument()
+    expect(screen.getByRole("row", { name: /Aplicación parcial.*Registrado/ })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Editar gasto: Compra borrador" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Editar gasto: Aplicación parcial" })).not.toBeInTheDocument()
   })

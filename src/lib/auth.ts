@@ -3,7 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import { PrismaAdapter } from "@auth/prisma-adapter"
 import bcrypt from "bcryptjs"
 import { prisma } from "./prisma"
-import { checkRateLimit, requestAddress } from "./rate-limit"
+import { checkAuthenticationRateLimit, requestAddress } from "./rate-limit"
 import { FIRST_REACTIVATED_AUTH_VERSION, isUserAccessRevoked } from "./user-access"
 
 const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
@@ -24,9 +24,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const email = typeof credentials?.email === "string" ? credentials.email.trim().toLowerCase() : ""
         const password = typeof credentials?.password === "string" ? credentials.password : ""
 
-        if (!email || !password) return null
-        const addressLimit = checkRateLimit(`password-login:${requestAddress(request)}`, 20, 60_000)
-        const accountLimit = checkRateLimit(`password-account:${email}`, 10, 15 * 60_000)
+        if (!email || email.length > 254 || !password || password.length > 1024) return null
+        const [addressLimit, accountLimit] = await Promise.all([
+          checkAuthenticationRateLimit(`password-login:${requestAddress(request)}`, 20, 60_000),
+          checkAuthenticationRateLimit(`password-account:${email}`, 10, 15 * 60_000),
+        ])
         if (!addressLimit.allowed || !accountLimit.allowed) return null
 
         const user = await prisma.user.findUnique({ where: { email } })
@@ -102,9 +104,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id
         token.authVersion = authVersion
         token.reactivatedAccess = typeof authVersion === "number" && authVersion >= FIRST_REACTIVATED_AUTH_VERSION
+        token.authenticatedAt = Math.floor(Date.now() / 1000)
       }
 
       if (typeof token.id !== "string") return null
+      // Los tokens anteriores reciben una ventana de transición al renovar
+      // cookie; no pueden seguir renovándose sin un límite absoluto.
+      const now = Math.floor(Date.now() / 1000)
+      if (token.authenticatedAt === undefined) token.authenticatedAt = now
+      if (typeof token.authenticatedAt !== "number" || !Number.isSafeInteger(token.authenticatedAt) ||
+        token.authenticatedAt > now || now - token.authenticatedAt >= 8 * 60 * 60) return null
 
       const currentUser = await prisma.user.findUnique({
         where: { id: token.id },
@@ -136,6 +145,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
   session: {
     strategy: "jwt",
+    maxAge: 8 * 60 * 60,
   },
   ...(authSecret ? { secret: authSecret } : {}),
 })

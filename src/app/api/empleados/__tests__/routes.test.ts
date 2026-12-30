@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { NextRequest } from "next/server"
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({ prisma: {
@@ -27,6 +27,7 @@ const storage = { upload: vi.fn(), remove: vi.fn(), download: vi.fn() }
 function as(role: string, id = "manager") { vi.mocked(auth).mockResolvedValue({ user: { id, role } } as any) }
 
 describe("employee API privacy and payroll", () => {
+  afterEach(() => vi.unstubAllEnvs())
   beforeEach(() => {
     vi.resetAllMocks()
     as("ADMIN")
@@ -114,6 +115,29 @@ describe("employee API privacy and payroll", () => {
     expect(response.headers.get("cache-control")).toContain("no-store")
     expect(await response.text()).toBe("%PDF-private")
     expect(storage.download).toHaveBeenCalledWith("private.pdf")
+    expect(auditEmployee).toHaveBeenCalledWith(prisma, "worker", "worker", "EMPLOYEE_PAYSLIP_SERVED", { id: "payslip" })
+  })
+  it("keeps scheduling/profile management separate from restricted HR access, without loading payroll", async () => {
+    vi.stubEnv("PAYROLL_ACCESS_MODE", "restricted")
+    vi.stubEnv("PAYROLL_MANAGER_USER_IDS", "hr-manager")
+    as("PARTNER", "scheduler")
+    const response = await profile(req(), context)
+    expect(response.status).toBe(200)
+    expect(readEmployeeProfile).toHaveBeenCalledWith("worker", 2026, false)
+    expect(await response.json()).toMatchObject({ payrollAccess: { read: false, manage: false } })
+    expect((await download(req(), payslipContext)).status).toBe(404)
+    expect((await upload(req("POST"), context)).status).toBe(403)
+    expect((await withdraw(req("DELETE"), payslipContext)).status).toBe(403)
+    expect(getEmployeeStorage).not.toHaveBeenCalled()
+    expect((await PATCH(req("PATCH", { action: "PROFILE", startDate: "2026-01-01" }), context)).status).toBe(200)
+  })
+  it("permits explicitly assigned HR managers and does not send PDFs when auditing fails", async () => {
+    vi.stubEnv("PAYROLL_ACCESS_MODE", "restricted")
+    vi.stubEnv("PAYROLL_MANAGER_USER_IDS", "hr-manager")
+    as("PARTNER", "hr-manager")
+    expect((await download(req(), payslipContext)).status).toBe(200)
+    vi.mocked(auditEmployee).mockRejectedValueOnce(new Error("audit unavailable"))
+    expect((await download(req(), payslipContext)).status).toBe(500)
   })
   it("keeps withdrawn payslips unavailable even to the employee who owns them", async () => {
     as("EMPLOYEE", "worker")

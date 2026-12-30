@@ -6,6 +6,6 @@ Entrada **Gestión → Gastos corrientes** para socio. Reutiliza el panel retira
 
 La sesión habilita el panel para ADMIN/PARTNER; el servidor sigue comprobando funciones y restricciones en las mismas APIs. Cargar una pantalla no concede derechos nuevos.
 
-Autorización/rechazo y ejecución permanecen en **Pagos**; el registro de gasto desde turno no cambia. Sin migración de datos ni cambio de importes o estados. [Facturas](partner-invoices.md) queda dedicada a documentos operativos.
+Los gastos se registran **sin autorización previa**, también desde turno; **Pagos** mantiene la ejecución separada. Estado REGISTERED nuevo y pendientes/autorizados históricos mostrados como registrados, sin convertir rechazos ni crear pagos automáticamente. Requiere [migración aditiva del enum](../flows/payments.md#activación-del-estado-registrado), sin reescritura masiva de datos. [Facturas](partner-invoices.md) conserva su propio circuito.
 
 Loading de sesión propio; resto de estados/cancelaciones/mensajes en el componente. [Flujo](../flows/payments.md).

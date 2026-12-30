@@ -69,6 +69,7 @@ describe("/api/shifts/[shiftId]/gastos", () => {
         shiftId: "shift-1",
         receipt: "NO_RECEIPT",
         requesterId: "employee-1",
+        status: "REGISTERED",
       }),
     })
   })

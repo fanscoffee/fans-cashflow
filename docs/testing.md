@@ -2,6 +2,65 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Refuerzo de seguridad por fases
+
+**30-12-2026, verificación local:** **1.433 pruebas aprobadas en 168 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build de producción Next 16.5.3 correctos. `pnpm audit --json` y `pnpm audit --prod --json`: **0 avisos en todas las severidades**, una instantánea del registro, no una certificación.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled pnpm exec prisma validate
+pnpm audit --json
+pnpm audit --prod --json
+```
+
+Suite definitiva después de regenerar Prisma durante el build, sin ejecución simultánea. Informes JSON completos en el directorio temporal privado de OpenCode, no en el repositorio público.
+
+- [Política de contraseñas](../src/lib/__tests__/password-policy.test.ts) y [rutas de cuentas](../src/app/api/admin/__tests__/users-routes.test.ts): alta/reset coherentes, Unicode, espacios, longitud UTF-8 sin truncado, normalización de email, auditoría sin secretos y propagación del fallo dentro de la transacción simulada.
+- [JWT](../src/lib/__tests__/auth-passkey.test.ts): corte absoluto de sesiones nuevas, ventana de transición al renovar tokens anteriores sin moverla en nuevos refrescos, rechazo de timestamp inválido y revocación/reactivación conservada.
+- [Origen](../src/lib/__tests__/request-security.test.ts) y [withAuth](../src/lib/__tests__/with-auth.test.ts): origen ajeno/cross-site rechazado antes de ejecutar escrituras, sin confiar en host reenviado; compatibilidad de clientes sin Origin.
+- [Límites](../src/lib/__tests__/authentication-rate-limit.test.ts): memoria compatible, comando Redis atómico sin identificador en claro, TTL/counter inválidos, caída/configuración incompleta denegadas sin degradar a memoria. **Fetch simulado; no se ha ejecutado EVAL en un Redis real.**
+- [RRHH](../src/lib/__tests__/payroll-access.test.ts), [API](../src/app/api/empleados/__tests__/routes.test.ts), [servicio](../src/lib/__tests__/employee-profile-service.test.ts) y [UI](../src/components/employees/__tests__/employee-area.test.tsx): legacy intacto, IDs nominativos restringidos, propiedad de empleado, sin cargar metadatos cuando se deniega, calendario/perfil separados y auditoría antes de servir PDF; fallo de auditoría impide entrega.
+
+No se ejecutaron migraciones, seeds ni lecturas/escrituras reales. Prisma/Auth/Storage/Redis simulados; las pruebas no demuestran rollback SQL, RLS remoto, coordinación entre instancias, enrolamiento MFA, navegación/E2E ni despliegue. GitHub Actions/Dependabot preparados pero no ejecutados en remoto. Redis y RRHH restringido siguen sin activar; [plan y participación humana pendiente](security-hardening.md).
+
+Vitest emite un aviso no bloqueante sobre el futuro cambio de `configLoader: 'native'` en Vite; no se ha migrado la configuración de módulos como parte de esta corrección de seguridad.
+
+## Gastos corrientes sin autorización
+
+**30-12-2026:** **1.391 pruebas aprobadas en 164 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build de producción correctos.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/current-expenses-no-authorization-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled pnpm exec prisma validate
+```
+
+Suite definitiva tras el build, sin regeneración simultánea. [Estados](../src/lib/__tests__/current-expenses.test.ts): REGISTERED/REGISTRADO, compatibilidad pendientes/autorizados y no reactivación de otros estados. [Servicio](../src/lib/__tests__/payments.test.ts): OTR con REQUEST sin AUTHORIZE, altas/correcciones registradas, pagos con EXECUTE sin aprobación ni bloqueo por autorizador histórico, parciales, no exceso, segregación de facturas/anticipos intacta. [API](../src/app/api/pagos/__tests__/workflow-routes.test.ts): 410 autenticado sin escrituras y documentos pagables compatibles. [Reversión](../src/app/api/pagos/[id]/__tests__/route.test.ts), [alta de turno](../src/app/api/shifts/[shiftId]/gastos/__tests__/route.test.ts), [exportación](../src/app/api/dashboard/export-gestoria/__tests__/route.test.ts) y UI de [pagos](../src/components/payments/__tests__/payments-panel.test.tsx), [seguimiento](../src/components/inventory/__tests__/current-expenses-tracking.test.tsx), páginas e historial actualizadas al contrato nuevo.
+
+La suite anterior no ejecutó migraciones ni consultas/mutaciones contra servicios reales. Las pruebas anteriores de autorización de gastos se sustituyen por regresiones de su retirada, sin retirar las de anticipos/facturas. Sin E2E/navegador, SQL concurrente ni despliegue.
+
+**Verificación de activación separada (30-12-2026, autorizada):** preflight confirmó única migración pendiente y 42 anteriores con checksum correcto. `pnpm exec prisma migrate deploy` aplicó `20261230000000_register_current_expenses_without_authorization`; `pnpm exec prisma migrate status` quedó al día. Consulta posterior del historial: **43 completadas, 0 pendientes/fallidas y 0 diferencias de checksum**. Cast a `CurrentExpenseStatus` de `REGISTRADO` correcto; SELECT runtime sobre CurrentExpense filtrando el nuevo estado con `LIMIT 0` correcto, en solo lectura y sin leer filas de gastos. `pnpm exec prisma generate` correcto. No se insertaron/modificaron gastos ni se verificó el flujo HTTP/despliegue de Vercel. Esta evidencia de catálogo no equivale a una prueba real de registro/pago.
+
+## Acumulación laboral desde 2026
+
+**30-12-2026:** **1.357 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; 13 casos nuevos. TypeScript, ESLint y build de producción correctos, con servicios reales aislados.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-carryover-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Suite después del build que regenera Prisma, no simultánea. [Reglas](../src/lib/__tests__/employee-profile.test.ts): pendientes ordinarios y compensatorios desde 2026, varios años sin tope/caducidad, exclusión de años anteriores, alta parcial/futura, cruce de año, déficits, reservas, previsiones y recálculo sin duplicados. [Servicio](../src/lib/__tests__/employee-profile-service.test.ts): lectura por perfil desde 2026, vacaciones no anuladas y listas/nóminas limitadas al año seleccionado, sin escrituras. [UI](../src/components/employees/__tests__/employee-area.test.tsx): acumuladas separadas e incluidas en disponibles y aviso de arrastre previsto para años futuros.
+
+Sin consultas/mutaciones reales, esquema/migraciones, navegador/E2E, SQL concurrente ni comprobación de despliegue. Las pruebas usan datos ficticios; no certifican que el histórico real esté completo.
+
 ## Selector de perfiles con acceso activo
 
 **29-12-2026:** **1.344 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; tres casos nuevos. TypeScript, ESLint y build de producción correctos.
@@ -196,7 +255,7 @@ Son accesos representativos, no una afirmación de cobertura integral por archiv
 ## Regresión prioritaria
 
 1. No duplicar fondo al aportar con turno abierto; propagación de gasto histórico; reapertura/revisión.
-2. Gasto propio no autorizable; edición invalida autorización; periodo cerrado y aplicaciones bloquean cambios.
+2. Gasto nuevo/editado registrado sin aprobación, pendientes históricos compatibles y endpoint antiguo 410 sin escribir; periodo cerrado y aplicaciones bloquean cambios. No retirar conformidad/autorización ni segregación de facturas/anticipos.
 3. Pago concurrente sin sobreaplicar ni saldo efectivo insuficiente; conciliación/anulación segregadas.
 4. Producción pendiente de revisión publica una sola vez; reversa no se duplica; receta con historia crea versión.
 5. Recepción/conteo no actualizan libro accidentalmente; OCR no fuerza datos no revisados.

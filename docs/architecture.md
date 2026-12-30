@@ -32,11 +32,13 @@ Confirmado en [app](../src/app), [componentes](../src/components), [proxy](../sr
 
 Estas interpretaciones se contrastaron con las guías locales Next 16.3.4: `01-app/01-getting-started/{03-layouts-and-pages,05-server-and-client-components}.md` y `01-app/03-api-reference/03-file-conventions/{route,proxy}.md` bajo `node_modules/next/dist/docs/`.
 
+Actualización de seguridad del 30-12-2026: Next 16.5.3; releída su guía instalada `app/api-reference/file-conventions/route.md`. Las rutas de documentación anteriores corresponden al contraste histórico, no a la distribución actual.
+
 ## Fronteras de navegación financiera
 
 [Facturas admin](pages/admin-invoices.md) y [socio](pages/partner-invoices.md) montan únicamente `InvoicesPanel`. [Gastos admin](pages/admin-expenses.md) y [socio](pages/partner-expenses.md) montan `CurrentExpensesTracking` con el mismo `canAccess` ADMIN/PARTNER usado antes de separarlo. [AppHeader](components/app-header.md) enlaza las nuevas rutas desde Gestión, adaptando `/socio/gastos` a `/admin/gastos` para ADMIN.
 
-El seguimiento continúa consumiendo `/api/pagos/gastos` y el formulario compartido; no hay endpoint `/api/gastos` ni almacenamiento nuevo por mover la UI. `PaymentsPanel` conserva autorización/rechazo y ejecución. El gasto desde turno mantiene su ruta original. Véase el [mapa financiero](PROJECT_CONTEXT.md#mapa-financiero-actual).
+El seguimiento continúa consumiendo `/api/pagos/gastos` y el formulario compartido; no hay endpoint `/api/gastos` ni almacenamiento nuevo por mover la UI. Los gastos corrientes se registran sin autorización; `PaymentsPanel` conserva la ejecución. Facturas y anticipos mantienen sus controles propios. El gasto desde turno mantiene su ruta original. Véase el [mapa financiero](PROJECT_CONTEXT.md#mapa-financiero-actual).
 
 Esta separación no extrae un dominio ni añade una licencia independiente: los servicios siguen en `src/lib/payments.ts`. Solo Cupones tiene el perímetro modular implementado; no inferir módulos comercialmente desactivables a partir de carpetas o menús.
 
@@ -46,7 +48,7 @@ Esta separación no extrae un dominio ni añade una licencia independiente: los 
 
 La API no pasa por este matcher. [withAuth](../src/lib/with-auth.ts) devuelve 401 sin usuario; los permisos adicionales son explícitos y no uniformes. Hay lecturas de catálogo/recepciones para cualquier sesión, mientras la gestión de pagos usa asignaciones vigentes. Ver [API](api/README.md) y [flujo de acceso](flows/access.md).
 
-`auth.ts` vuelve a consultar el usuario al evaluar JWT, conserva rol/email/nombre actuales y comprueba `authVersion`. La revocación no borra el historial del usuario. El rate limit de [rate-limit.ts](../src/lib/rate-limit.ts) es memoria del proceso, no un límite distribuido.
+`auth.ts` vuelve a consultar el usuario al evaluar JWT, conserva rol/email/nombre actuales y comprueba `authVersion`. La revocación no borra historial. Nuevos logins: cookie/JWT y corte absoluto de 8 horas; tokens anteriores reciben ventana transitoria al renovar cookie, sin exención perpetua. [rate-limit.ts](../src/lib/rate-limit.ts) usa memoria acotada por defecto o Redis REST configurable (no activado aquí); si Redis elegido falla, deniega sin degradación. Rutas propias comprueban origen de escrituras. [Despliegue por fases](security-hardening.md).
 
 ## Carga de datos y estado
 
