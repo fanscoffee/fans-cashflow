@@ -204,6 +204,7 @@ export function parseExpenseReceiptType(value: string | null | undefined): Datab
 export function parseCurrentExpenseStatus(value: string | null | undefined): DatabaseCurrentExpenseStatus | undefined {
   return normalizeValue(value, CurrentExpenseStatus, {
     BORRADOR: CurrentExpenseStatus.DRAFT,
+    REGISTRADO: CurrentExpenseStatus.REGISTERED,
     PENDIENTE_AUTORIZACION: CurrentExpenseStatus.PENDING_AUTHORIZATION,
     AUTORIZADO: CurrentExpenseStatus.AUTHORIZED,
     RECHAZADO: CurrentExpenseStatus.REJECTED,

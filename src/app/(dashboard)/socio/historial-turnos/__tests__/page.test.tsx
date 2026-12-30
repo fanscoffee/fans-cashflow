@@ -188,7 +188,7 @@ describe("ShiftsPage", () => {
     render(<ShiftsPage />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Horas extras empleado · PER · Pendiente de autorización/)).toBeInTheDocument()
+      expect(screen.getByText(/Horas extras empleado · PER · Registrado/)).toBeInTheDocument()
     })
   })
 

@@ -173,11 +173,14 @@ La API también dispone de acciones de activación, desactivación e inicializac
 - Registro desde el turno abierto o como gasto extra sin turno.
 - Clasificación por entidad, categoría, acreedor y tipo de justificante según el caso.
 - Seguimiento con filtros, búsqueda y paginación.
-- Edición de gastos permitidos, anulación con historial y autorización o rechazo desde pagos.
+- Registro y edición **sin autorización previa**, también para gastos extra y de turno; estado «Registrado».
+- Anulación con historial y registro del pago aparte en Pagos. Los antiguos pendientes de autorizar no requieren aprobación; los rechazos históricos no se reactivan automáticamente.
 
 Guardar una factura, subir su archivo y conformarla son operaciones separadas: un fallo posterior puede dejarla guardada. Los gastos corrientes no admiten adjuntos; el alta del antiguo circuito de gastos de turno está retirada.
 
-[Facturas operativas](docs/flows/invoices.md) · [Gastos y autorización](docs/flows/payments.md).
+La migración `20261230000000_register_current_expenses_without_authorization` añade el estado sin reescribir gastos históricos; está preparada localmente, **pendiente de aplicar antes de desplegar**.
+
+[Facturas operativas](docs/flows/invoices.md) · [Gastos y pagos](docs/flows/payments.md).
 
 ### 9. Gestoría y vinculación documental
 
@@ -200,9 +203,9 @@ Vincular no conforma ni paga. Las sugerencias no crean vínculos automáticament
 **Desde las pantallas de pagos:**
 
 - Consulta por entidad de documentos y saldos del circuito.
-- Autorización o rechazo de gastos corrientes.
+- Gastos corrientes registrados disponibles para pagar con acreedor e importe pendiente, sin autorización/rechazo.
 - Registro de pagos contra un documento, indicando fecha, importe, medio y cuenta de origen.
-- Control de importe pendiente, autorizaciones previas y separación entre quien autoriza y quien ejecuta.
+- Control de importe pendiente, cuentas, medios y periodos; conformidad/autorización y segregación de facturas/anticipos se conservan, no se exigen para gastos corrientes.
 
 **Capacidades adicionales de la API, sin una pantalla completa para cada una:**
 
@@ -440,7 +443,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.357 pruebas en 163 archivos**, TypeScript, ESLint y **build de producción**, con servicios reales aislados, tras añadir acumulación laboral desde 2026. Incluye las mejoras previas del selector activo, Mi horario y redimensionado. Esquema sin cambios; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
+La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.391 pruebas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras quitar la autorización de gastos corrientes. Incluye las mejoras laborales previas. Migración de enum preparada, sin aplicar; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

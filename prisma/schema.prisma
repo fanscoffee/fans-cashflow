@@ -105,6 +105,7 @@ enum ExpenseReceiptType {
 
 enum CurrentExpenseStatus {
   DRAFT                 @map("BORRADOR")
+  REGISTERED            @map("REGISTRADO")
   PENDING_AUTHORIZATION @map("PENDIENTE_AUTORIZACION")
   AUTHORIZED            @map("AUTORIZADO")
   REJECTED              @map("RECHAZADO")

@@ -2,6 +2,22 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Gastos corrientes sin autorización
+
+**30-12-2026:** **1.391 pruebas aprobadas en 164 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build de producción correctos.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/current-expenses-no-authorization-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/expense_test_disabled DIRECT_URL=postgresql://localhost:1/expense_test_disabled pnpm exec prisma validate
+```
+
+Suite definitiva tras el build, sin regeneración simultánea. [Estados](../src/lib/__tests__/current-expenses.test.ts): REGISTERED/REGISTRADO, compatibilidad pendientes/autorizados y no reactivación de otros estados. [Servicio](../src/lib/__tests__/payments.test.ts): OTR con REQUEST sin AUTHORIZE, altas/correcciones registradas, pagos con EXECUTE sin aprobación ni bloqueo por autorizador histórico, parciales, no exceso, segregación de facturas/anticipos intacta. [API](../src/app/api/pagos/__tests__/workflow-routes.test.ts): 410 autenticado sin escrituras y documentos pagables compatibles. [Reversión](../src/app/api/pagos/[id]/__tests__/route.test.ts), [alta de turno](../src/app/api/shifts/[shiftId]/gastos/__tests__/route.test.ts), [exportación](../src/app/api/dashboard/export-gestoria/__tests__/route.test.ts) y UI de [pagos](../src/components/payments/__tests__/payments-panel.test.tsx), [seguimiento](../src/components/inventory/__tests__/current-expenses-tracking.test.tsx), páginas e historial actualizadas al contrato nuevo.
+
+La migración aditiva del enum está revisada en archivo y el cliente generado, **no ejecutada ni probada contra PostgreSQL real**. Sin consultas/mutaciones reales, migraciones aplicadas, E2E/navegador, SQL concurrente ni despliegue. Las pruebas anteriores de autorización de gastos se sustituyen por regresiones de su retirada, sin retirar las de anticipos/facturas.
+
 ## Acumulación laboral desde 2026
 
 **30-12-2026:** **1.357 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; 13 casos nuevos. TypeScript, ESLint y build de producción correctos, con servicios reales aislados.
@@ -211,7 +227,7 @@ Son accesos representativos, no una afirmación de cobertura integral por archiv
 ## Regresión prioritaria
 
 1. No duplicar fondo al aportar con turno abierto; propagación de gasto histórico; reapertura/revisión.
-2. Gasto propio no autorizable; edición invalida autorización; periodo cerrado y aplicaciones bloquean cambios.
+2. Gasto nuevo/editado registrado sin aprobación, pendientes históricos compatibles y endpoint antiguo 410 sin escribir; periodo cerrado y aplicaciones bloquean cambios. No retirar conformidad/autorización ni segregación de facturas/anticipos.
 3. Pago concurrente sin sobreaplicar ni saldo efectivo insuficiente; conciliación/anulación segregadas.
 4. Producción pendiente de revisión publica una sola vez; reversa no se duplica; receta con historia crea versión.
 5. Recepción/conteo no actualizan libro accidentalmente; OCR no fuerza datos no revisados.

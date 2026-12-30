@@ -17,7 +17,7 @@ Real usa netSales de tickets en turnos cerrados del mes. Falta de conteos/config
 Dashboard → GET `/api/dashboard/export-gestoria?month&year`, G → [accounting-export](../../src/lib/accounting-export.ts).
 
 - Facturas por **issueDate**, workflow CONFIRMED/PARTIALLY_CONFIRMED/VOID.
-- Gastos actuales por **accrualDate**, AUTHORIZED/PAID/CLOSED.
+- Gastos actuales por **accrualDate**, REGISTERED/PAID/CLOSED y estados históricos PENDING_AUTHORIZATION/AUTHORIZED tratados como registrados; no exige aprobarlos para exportar. Excluye borradores/rechazos/anulados, sin reescribirlos.
 - Legacy por fecha del turno.
 - Aplicaciones de pagos VOID excluidas al determinar forma de pago.
 - Factura con captura se etiqueta «FACTURA OPERATIVA + GESTORÍA», sin una segunda fila de captura.

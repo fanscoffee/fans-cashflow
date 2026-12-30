@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { CreditorType, CurrentExpenseStatus, ExpenseReceiptType, PaymentEntity, parseCurrentExpenseStatus, parseExpenseReceiptType, parsePaymentEntity, type DatabaseExpenseReceiptType, type DatabasePaymentEntity } from "@/lib/database-enums"
+import { CreditorType, ExpenseReceiptType, PaymentEntity, parseExpenseReceiptType, parsePaymentEntity, type DatabaseExpenseReceiptType, type DatabasePaymentEntity } from "@/lib/database-enums"
 import { expenseRequiresCreditor } from "@/lib/current-expenses"
 import { expenseReceiptLabel } from "@/lib/expense-receipts"
 import type { CurrentExpense } from "@/types/shift"
@@ -163,8 +163,6 @@ export default function CurrentExpenseForm({
     }
   }
 
-  const expenseStatus = parseCurrentExpenseStatus(expense?.status)
-
   return (
     <form onSubmit={submit} className="my-4 rounded-md border border-blue-200 bg-blue-50 p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
@@ -174,12 +172,10 @@ export default function CurrentExpenseForm({
           </h3>
           {!expense && <p className="text-xs text-blue-800">
             {isShiftRegistration
-              ? "Se registra en Cafetería, sin justificante, y queda pendiente de autorización."
-              : "Se registra sin turno ni factura y queda pendiente de autorización."}
+              ? "Se registra en Cafetería, sin justificante y sin autorización previa."
+              : "Se registra sin turno ni factura, sin autorización previa. El pago se registra aparte en Pagos."}
           </p>}
-          {expenseStatus === CurrentExpenseStatus.AUTHORIZED && (
-            <p className="text-xs text-blue-800">Al guardar cambios, el gasto volverá a quedar pendiente de autorización.</p>
-          )}
+          {expense && <p className="text-xs text-blue-800">Los cambios se registran directamente, sin volver a autorizar el gasto.</p>}
         </div>
         <button type="button" onClick={onCancel} disabled={saving} className="rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs text-gray-700 disabled:opacity-50">
           Cancelar

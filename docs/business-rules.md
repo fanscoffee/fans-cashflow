@@ -102,16 +102,16 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 
 [payments.ts](../src/lib/payments.ts), [current-expenses.ts](../src/lib/current-expenses.ts), [API pagos](api/payments.md).
 
-El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Es una separación de pantallas: alta de turno se mantiene en empleado; autorización/rechazo y registro de pagos siguen en Pagos. No cambia cálculos, estados ni permisos.
+El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Alta de turno se mantiene en empleado; el registro de pagos sigue en Pagos. Por decisión expresa, los gastos corrientes se registran sin aprobación/rechazo, no las facturas ni los anticipos.
 
-- Gasto nuevo → PENDING_AUTHORIZATION. En turno se fuerza COFFEE_SHOP + NO_RECEIPT, incluso si cliente enviara otra intención; sin turno exige REQUEST y concepto con más de una palabra.
-- Categoría, acreedor y origen se validan; proveedores de mercancía no admiten gastos ni anticipos de este circuito. Compra menor `MEN` puede crear acreedor genérico; `OTR` fuera de turno exige autorización de dirección al reclasificar/crear.
-- Estados editables definidos por `isEditableExpenseStatus`; no se permiten aplicaciones existentes. Edición efectiva vuelve a pendiente y borra autorizer/fecha/rechazo. Sin cambios no crea auditoría.
+- Gasto nuevo → REGISTERED, sin autorizar ni atribuir aprobador. En turno se fuerza COFFEE_SHOP + NO_RECEIPT, incluso si cliente enviara otra intención; sin turno exige REQUEST y concepto con más de una palabra.
+- Categoría, acreedor y origen se validan; proveedores de mercancía no admiten gastos ni anticipos de este circuito. Compra menor `MEN` puede crear acreedor genérico; `OTR` ya no exige AUTHORIZE al crear/reclasificar.
+- Estados editables definidos por `isEditableExpenseStatus`; no se permiten aplicaciones existentes. Edición efectiva deja REGISTERED, limpia aprobador/fecha/rechazo antiguos y audita antes/después, sin nueva autorización. Sin cambios no crea auditoría.
 - Empleado solo edita gasto solicitado por él en turno propio abierto. Gestor puede corregir históricos sujeto a periodos. Borrado es VOID auditable, no eliminación física.
-- Autorizar requiere ser el usuario autenticado, no solicitante y, al aprobar cambios, no último editor auditado; comparación de versión si se envía. Rechazo exige motivo.
-- Pago tiene ≥1 aplicación, destinos únicos, misma entidad/acreedor, documento conformado/autorizado y pendiente suficiente. Total se calcula con Decimal desde aplicaciones.
+- Pendientes/autorizados históricos se tratan como registrados sin reescribirlos; REJECTED sigue histórico y no es pagable automáticamente. DRAFT/VOID/CLOSED tampoco se reactivan. Endpoint antiguo de autorización da 410 autenticado, sin escrituras. Anticipos conservan su aprobación/matriz.
+- Pago tiene ≥1 aplicación, destinos únicos, misma entidad/acreedor, factura conformada/gasto registrado/anticipo autorizado y pendiente suficiente. Total se calcula con Decimal desde aplicaciones.
 - No se acepta exceso mediante campos de autorización en petición: el código los rechaza. Compra menor solo caja chica; efectivo solo caja/caja chica con saldo suficiente; se respeta límite de medio.
-- Ejecutor no puede ser `confirmedById` de factura, autorizador de gasto/anticipo. Pago ORDERED crea salida negativa en `FundsMovement` y decrementa cuenta; actualiza saldo pagado de documentos.
+- Ejecutor no puede ser `confirmedById` de factura ni autorizador de anticipo; en gastos no hay ese bloqueo. Pago ORDERED crea salida negativa en `FundsMovement` y decrementa cuenta; actualiza saldo pagado de documentos. Gasto parcial o revertido con saldo pendiente queda REGISTERED, completo PAID; registrar el gasto no crea pago.
 - Conciliador distinto del ejecutor; movimiento saliente con cuenta, entidad e importe exactos; ambas fechas en periodos abiertos. Conciliado/cerrado es inmutable para anulación.
 - Anulación por otro autorizador crea compensación positiva y recalcula documentos, conserva aplicaciones históricas excluidas de sumas por estado VOID.
 - Arqueo: custodio distinto de verificador, responsable de caja; diferencia = efectivo contado + justificantes − fondo fijo. Cero VALIDATED, resto ISSUE.

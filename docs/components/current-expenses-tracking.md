@@ -6,4 +6,4 @@ Estado página/resultado, mes/búsqueda/debounced, revisión, formulario/entidad
 
 Acciones: seleccionar mes/buscar/paginar; gasto extra abre CurrentExpenseForm recordando entidad; editar abre gasto permitido; anular confirma DELETE; cancelar/saved cierran y éxito recarga. Presenta turno o «Sin turno», estado y autor; no autoriza ni paga desde este panel.
 
-API exige permisos/periodo/estado/aplicaciones y propiedad para empleado; edición invalida autorización. Anulación VOID conserva historial y puede recalcular fondos. Error de lectura independiente de error de mutación; título enfocado en editor. [Pagos y gastos](../flows/payments.md).
+API exige permisos/periodo/estado/aplicaciones y propiedad para empleado; alta/edición queda REGISTERED sin aprobación. El panel muestra «Registrado» también para PENDING_AUTHORIZATION/AUTHORIZED históricos, sin alterar sus filas; REJECTED se identifica como histórico, sin reactivarlo. Mensajes/formulario no envían a autorización. Anulación VOID conserva historial y puede recalcular fondos. Error de lectura independiente de error de mutación; título enfocado en editor. [Pagos y gastos](../flows/payments.md).

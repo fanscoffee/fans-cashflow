@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma"
 import { paymentErrorResponse } from "@/lib/payments-http"
 import { requirePaymentFunction } from "@/lib/payments"
 import { parseEntity } from "@/lib/payments-http"
-import { CurrentExpenseStatus, InvoiceWorkflowStatus, PaymentFunction, PaymentStatus } from "@/lib/database-enums"
+import { InvoiceWorkflowStatus, PaymentFunction, PaymentStatus } from "@/lib/database-enums"
+import { registeredExpenseStatuses } from "@/lib/current-expenses"
 import { getFirstSearchParam } from "@/lib/request-params"
 
 export const GET = withAuth(async (req, session) => {
@@ -19,7 +20,7 @@ export const GET = withAuth(async (req, session) => {
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       }),
       prisma.currentExpense.findMany({
-        where: { ...(entity ? { entity: entity } : {}), status: CurrentExpenseStatus.AUTHORIZED },
+        where: { ...(entity ? { entity: entity } : {}), status: { in: registeredExpenseStatuses } },
         include: { category: true, creditor: { select: { id: true, code: true, name: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } },
         orderBy: { accrualDate: "asc" },
       }),

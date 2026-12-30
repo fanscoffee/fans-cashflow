@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { useSession } from "next-auth/react"
-import { CurrentExpenseStatus, PaymentEntity, PaymentMethodType, parseCurrentExpenseStatus, parsePaymentEntity, parsePaymentMethodType } from "@/lib/database-enums"
+import { PaymentEntity, PaymentMethodType, parsePaymentEntity, parsePaymentMethodType } from "@/lib/database-enums"
+import { isRegisteredExpenseStatus } from "@/lib/current-expenses"
 
 type Entity = "BAKERY" | "COFFEE_SHOP"
 
@@ -53,7 +53,6 @@ interface DocumentItem {
 interface Dashboard {
   invoices: DocumentItem[]
   expenses: DocumentItem[]
-  pendingExpenses: DocumentItem[]
   payments: Array<{ id: string; number: number; totalAmount: string | number; status: string; creditor: { name: string }; fundsAccount: { description: string }; paymentMethod: { type: string } }>
   cashAccounts: Config["accounts"]
   methods: Config["paymentMethods"]
@@ -84,7 +83,6 @@ function pending(document: DocumentItem) {
 }
 
 export default function PaymentsPanel() {
-  const { data: session } = useSession()
   const [entity, setEntity] = useState<Entity>("BAKERY")
   const [config, setConfig] = useState<Config | null>(null)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
@@ -131,7 +129,7 @@ export default function PaymentsPanel() {
   })).filter((item) => item.creditorId && item.pending > 0), [dashboard])
 
   const expenseDocuments = useMemo(() => (dashboard?.expenses || [])
-    .filter((expenseItem) => parseCurrentExpenseStatus(expenseItem.status) === CurrentExpenseStatus.AUTHORIZED)
+    .filter((expenseItem) => isRegisteredExpenseStatus(expenseItem.status || ""))
     .map((expenseItem) => ({
     destinationType: "EXPENSE" as const,
     id: expenseItem.id,
@@ -148,31 +146,6 @@ export default function PaymentsPanel() {
     setSelected(document)
     setPayment((current) => ({ ...current, amount: document.pending.toFixed(2), accountId: availableAccounts[0]?.id || current.accountId }))
     setError("")
-  }
-
-  async function authorizeExpense(expense: DocumentItem, approve: boolean) {
-    setSaving(true); setError(""); setSuccess("")
-    try {
-      const response = await fetch(`/api/pagos/gastos/${expense.id}/autorizar`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          authorizerId: session?.user?.id,
-          updatedAt: expense.updatedAt,
-          approve,
-          rejectionReason: approve ? undefined : "Revisar justificante y concepto",
-        }),
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        if (result.code === "EXPENSE_CHANGED") await load()
-        throw new Error(result.error || "No se pudo actualizar la autorización")
-      }
-      setSuccess(approve ? "Gasto autorizado" : "Gasto rechazado")
-      await load()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo actualizar la autorización")
-    } finally { setSaving(false) }
   }
 
   async function submitPayment(event: FormEvent<HTMLFormElement>) {
@@ -197,8 +170,8 @@ export default function PaymentsPanel() {
     <div className="payments-panel min-w-0 space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm text-gray-500">Salidas documentadas, autorizadas y conciliables</p>
-          <p className="text-xs text-gray-400">Los umbrales se administran como parámetros, no desde el navegador.</p>
+          <p className="text-sm text-gray-500">Salidas documentadas y conciliables. Los gastos corrientes no requieren autorización.</p>
+          <p className="text-xs text-gray-400">El pago mantiene los controles de importe, cuenta y periodo contable.</p>
         </div>
         <label className="flex items-center justify-between gap-2 text-sm text-gray-600">
           Entidad
@@ -216,7 +189,7 @@ export default function PaymentsPanel() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="ui-card p-4"><p className="text-sm text-gray-600">Facturas pagables</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{invoiceDocuments.length}</p></div>
-        <div className="ui-card p-4"><p className="text-sm text-gray-600">Gastos autorizados</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{expenseDocuments.length}</p></div>
+        <div className="ui-card p-4"><p className="text-sm text-gray-600">Gastos pendientes de pago</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{expenseDocuments.length}</p></div>
         <div className="ui-card p-4"><p className="text-sm text-gray-600">Pagos recientes</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{dashboard?.payments.length || 0}</p></div>
       </section>
 
@@ -224,7 +197,7 @@ export default function PaymentsPanel() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-gray-900">Documentos pagables</h2>
-            <p className="text-sm text-gray-600">Solo aparecen documentos conformados o gastos autorizados.</p>
+            <p className="text-sm text-gray-600">Facturas conformadas y gastos registrados con acreedor e importe pendiente.</p>
           </div>
           <span className="text-sm text-gray-500">{invoiceDocuments.length + expenseDocuments.length} pendientes</span>
         </div>
@@ -286,26 +259,6 @@ export default function PaymentsPanel() {
               <button type="submit" disabled={saving || !config?.accounts.length || !config?.paymentMethods.length} className="ui-button ui-button-primary">{saving ? "Registrando..." : "Confirmar salida"}</button>
             </div>
           </form>
-        </section>
-      )}
-
-      {(dashboard?.pendingExpenses || []).length > 0 && (
-        <section className="ui-panel">
-          <h2 className="mb-3 break-words text-lg font-semibold text-gray-900">Autorizaciones pendientes · gastos corrientes</h2>
-          <div className="space-y-2">
-            {dashboard?.pendingExpenses.map((expenseItem) => (
-              <div key={expenseItem.id} className="flex flex-col gap-3 rounded-md border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{expenseItem.concept}</p>
-                  <p className="break-words text-xs text-gray-500 [overflow-wrap:anywhere]">{entityLabel(expenseItem.entity)} · {expenseItem.category?.name} · {euros(expenseItem.amount)} · solicitado por {expenseItem.requester?.name || expenseItem.requester?.email || "Usuario desconocido"}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, true)} className="ui-button ui-button-success ui-button-small">Autorizar</button>
-                  <button type="button" disabled={saving} onClick={() => void authorizeExpense(expenseItem, false)} className="ui-button ui-button-small border-red-200 text-red-700 hover:bg-red-50">Rechazar</button>
-                </div>
-              </div>
-            ))}
-          </div>
         </section>
       )}
     </div>

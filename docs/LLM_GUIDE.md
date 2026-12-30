@@ -17,7 +17,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Decisión | Estado y motivo | Fuente |
 |---|---|---|
 | Separar Gastos corrientes de Facturas | Implementado: dos pantallas propias, sin duplicar registros. La convivencia de ambos paneles bajo «Facturas» generaba confusión | [Contexto y mapa](PROJECT_CONTEXT.md#mapa-financiero-actual), [páginas](pages/README.md) |
-| Mantener autorización y ejecución en Pagos | Implementado: el traslado del seguimiento no cambia el circuito financiero ni sus permisos | [Flujo de gastos/pagos](flows/payments.md) |
+| Gastos sin aprobación; ejecución en Pagos | Nueva decisión del 30-12-2026: gasto alta/edición REGISTERED, sin AUTHORIZE ni cola de aprobación; antiguos pendientes/autorizados compatibles, rechazos no reactivados. EXECUTE y controles financieros permanecen, facturas/anticipos conservan circuito propio. Migración aditiva del enum pendiente de aplicar | [Flujo y activación](flows/payments.md) |
 | Coordinar proveedor y albaranes en Gestoría | Corrección local con regresiones: el proveedor visible podía no ser el consultado; cambiarlo ahora recarga sus albaranes | [Flujo contable](flows/accounting.md), [panel](components/accounting-reconciliation-panel.md) |
 | Advertir duplicados de captura antes de persistir | Implementado: 409 con coincidencias; continuar requiere confirmación explícita. POST/PATCH serializados por identidad. No se eliminan históricos ni se impone UNIQUE | [Duplicados](flows/accounting.md#aviso-de-duplicado-antes-de-guardar), [API](api/accounting.md) |
 | No tratar nombre/OCR como prueba fiscal | Implementado: nombre exacto único permite revisar; vincular conserva NIF o motivo explícito de excepción | [Reglas](business-rules.md), [conciliación](../src/lib/accounting-reconciliation.ts) |
@@ -58,6 +58,7 @@ Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la
 - Se reutiliza `CurrentExpensesTracking` en ambas páginas dedicadas; Facturas ya no lo monta ni consulta su listado.
 - La lista usa `GET /api/pagos/gastos` con paginación, búsqueda y mes de devengo; excluye `VOID`. El contrato sin parámetros conserva una respuesta array para consumidores legacy: no unificar formatos sin revisar llamadas.
 - Alta extra usa `POST /api/pagos/gastos`; correcciones/anulación, `PATCH`/`DELETE /api/pagos/gastos/[id]`. `DELETE` anula, no borra físicamente.
+- No restaurar aprobación de gastos: REGISTERED para nuevos/corregidos, PENDING_AUTHORIZATION/AUTHORIZED históricos tratados como registrados sin reescritura. PATCH autorizar retirado con 410 autenticado. No aplicar el nuevo criterio a anticipos ni eliminar AUTHORIZE globalmente.
 - No confundir mostrar el panel a ADMIN/PARTNER con autorizar cualquier operación. El GET exige además REQUEST; las otras operaciones validan funciones, estado, periodo, propiedad y aplicaciones según su contrato.
 - Los gastos de turno siguen registrándose desde empleado. Corregirlos puede recalcular el fondo histórico; mover la pantalla no debe cambiar esa regla.
 
@@ -89,7 +90,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución pasó **1.357 pruebas en 163 archivos**, TypeScript, ESLint y build de producción (30-12-2026), tras añadir acumulación laboral desde 2026. Incluye mejoras previas del selector activo, Mi horario y redimensionado, guardadas en `920de6d`. Esquema sin cambios; servicios reales aislados, sin consultas/mutaciones ni migraciones. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, HTTP real, navegador ni despliegue. [Comandos y límites](testing.md).
+La última ejecución pasó **1.391 pruebas en 164 archivos**, TypeScript, ESLint, validación Prisma y build de producción (30-12-2026), tras retirar autorización de gastos corrientes. Incluye acumulación laboral `237b1b7` y mejoras anteriores `920de6d`. Enum REGISTERED con migración aditiva pendiente de aplicar; servicios reales aislados, sin consultas/mutaciones reales ni migraciones ejecutadas. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, HTTP real, navegador ni despliegue. [Comandos y límites](testing.md).
 
 Al finalizar una tarea:
 

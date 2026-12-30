@@ -5,9 +5,9 @@ import type { CurrentExpense, Shift } from "@/types/shift"
 import { toN } from "@/lib/money"
 import { calculateFundFinal, calculateTotalExpenses } from "@/lib/fund"
 import ShiftCloseModal, { type ShiftCloseFormData } from "@/components/shift-close-modal"
-import { CurrentExpenseStatus, parseCurrentExpenseStatus, UserRole } from "@/lib/database-enums"
+import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
-import { isEditableExpenseStatus } from "@/lib/current-expenses"
+import { currentExpenseStatusLabel, isEditableExpenseStatus } from "@/lib/current-expenses"
 import CurrentExpenseForm from "@/components/inventory/current-expense-form"
 import { ShiftOperationsPanel } from "@/components/inventory/shift-operations-panel"
 
@@ -101,7 +101,7 @@ export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, 
     if (!currentExpenseForm?.expense) setLastExpenseSelection({ categoryId, creditorId })
     setCurrentExpenseSuccess(currentExpenseForm?.expense
       ? "Gasto actualizado correctamente"
-      : "Gasto guardado correctamente y enviado a autorización")
+      : "Gasto guardado correctamente")
     setCurrentExpenseForm(null)
     await onRefresh()
   }
@@ -340,7 +340,7 @@ export function ShiftCard({ shift, userId, userRole, onSave, onClose, onReopen, 
               <div key={expense.id} className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="min-w-0">
                   <p className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{expense.concept}</p>
-                  <p className="break-words text-gray-500 [overflow-wrap:anywhere]">{expense.category.code} · {parseCurrentExpenseStatus(expense.status) === CurrentExpenseStatus.PENDING_AUTHORIZATION ? "Pendiente de autorización" : expense.status} · {expense.requester.name || expense.requester.email}</p>
+                  <p className="break-words text-gray-500 [overflow-wrap:anywhere]">{expense.category.code} · {currentExpenseStatusLabel(expense.status)} · {expense.requester.name || expense.requester.email}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
                   <span className="whitespace-nowrap font-medium text-gray-900">{toN(expense.amount).toFixed(2)}</span>

@@ -118,7 +118,7 @@ describe("GET /api/pagos/gastos", () => {
 
   it("creates an extra expense without a shift or invoice", async () => {
     vi.mocked(auth).mockResolvedValue({ user: { id: "partner-1", role: "SOCIO" } } as any)
-    vi.mocked(createExpense).mockResolvedValue({ id: "expense-extra-1", shiftId: null, status: "PENDING_AUTHORIZATION" } as any)
+    vi.mocked(createExpense).mockResolvedValue({ id: "expense-extra-1", shiftId: null, status: "REGISTERED" } as any)
 
     const response = await POST(new Request("http://localhost/api/pagos/gastos", {
       method: "POST",
@@ -136,6 +136,6 @@ describe("GET /api/pagos/gastos", () => {
     expect(response.status).toBe(201)
     expect(requirePaymentFunction).toHaveBeenCalledWith("partner-1", "REQUEST", "BAKERY", "SOCIO")
     expect(createExpense).toHaveBeenCalledWith({ id: "partner-1", role: "SOCIO" }, expect.objectContaining({ entity: "BAKERY", receipt: "NO_RECEIPT", concept: "Compra urgente de material" }))
-    await expect(response.json()).resolves.toMatchObject({ id: "expense-extra-1", shiftId: null })
+    await expect(response.json()).resolves.toMatchObject({ id: "expense-extra-1", shiftId: null, status: "REGISTERED" })
   })
 })

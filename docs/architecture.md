@@ -36,7 +36,7 @@ Estas interpretaciones se contrastaron con las guías locales Next 16.3.4: `01-a
 
 [Facturas admin](pages/admin-invoices.md) y [socio](pages/partner-invoices.md) montan únicamente `InvoicesPanel`. [Gastos admin](pages/admin-expenses.md) y [socio](pages/partner-expenses.md) montan `CurrentExpensesTracking` con el mismo `canAccess` ADMIN/PARTNER usado antes de separarlo. [AppHeader](components/app-header.md) enlaza las nuevas rutas desde Gestión, adaptando `/socio/gastos` a `/admin/gastos` para ADMIN.
 
-El seguimiento continúa consumiendo `/api/pagos/gastos` y el formulario compartido; no hay endpoint `/api/gastos` ni almacenamiento nuevo por mover la UI. `PaymentsPanel` conserva autorización/rechazo y ejecución. El gasto desde turno mantiene su ruta original. Véase el [mapa financiero](PROJECT_CONTEXT.md#mapa-financiero-actual).
+El seguimiento continúa consumiendo `/api/pagos/gastos` y el formulario compartido; no hay endpoint `/api/gastos` ni almacenamiento nuevo por mover la UI. Los gastos corrientes se registran sin autorización; `PaymentsPanel` conserva la ejecución. Facturas y anticipos mantienen sus controles propios. El gasto desde turno mantiene su ruta original. Véase el [mapa financiero](PROJECT_CONTEXT.md#mapa-financiero-actual).
 
 Esta separación no extrae un dominio ni añade una licencia independiente: los servicios siguen en `src/lib/payments.ts`. Solo Cupones tiene el perímetro modular implementado; no inferir módulos comercialmente desactivables a partir de carpetas o menús.
 

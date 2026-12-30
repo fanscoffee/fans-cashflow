@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { CurrentExpenseStatus, PaymentEntity, parseCurrentExpenseStatus, parsePaymentEntity, type DatabasePaymentEntity } from "@/lib/database-enums"
-import { isEditableExpenseStatus } from "@/lib/current-expenses"
+import { currentExpenseStatusLabel, isEditableExpenseStatus, isRegisteredExpenseStatus } from "@/lib/current-expenses"
 import { expenseReceiptLabel } from "@/lib/expense-receipts"
 import type { CurrentExpense } from "@/types/shift"
 import CurrentExpenseForm from "./current-expense-form"
@@ -24,23 +24,10 @@ function euros(value: number | string) {
 
 function statusClass(status: string) {
   const normalized = parseCurrentExpenseStatus(status)
-  if (normalized === CurrentExpenseStatus.AUTHORIZED) return "bg-green-100 text-green-800"
-  if (normalized === CurrentExpenseStatus.PENDING_AUTHORIZATION) return "bg-amber-100 text-amber-800"
+  if (isRegisteredExpenseStatus(status)) return "bg-green-100 text-green-800"
   if (normalized === CurrentExpenseStatus.REJECTED || normalized === CurrentExpenseStatus.VOID) return "bg-red-100 text-red-800"
   if (normalized === CurrentExpenseStatus.PAID) return "bg-blue-100 text-blue-800"
   return "bg-gray-100 text-gray-700"
-}
-
-function statusLabel(status: string) {
-  const normalized = parseCurrentExpenseStatus(status)
-  if (normalized === CurrentExpenseStatus.DRAFT) return "Borrador"
-  if (normalized === CurrentExpenseStatus.PENDING_AUTHORIZATION) return "Pendiente de autorización"
-  if (normalized === CurrentExpenseStatus.AUTHORIZED) return "Autorizado"
-  if (normalized === CurrentExpenseStatus.REJECTED) return "Rechazado"
-  if (normalized === CurrentExpenseStatus.PAID) return "Pagado"
-  if (normalized === CurrentExpenseStatus.CLOSED) return "Cerrado"
-  if (normalized === CurrentExpenseStatus.VOID) return "Anulado"
-  return status
 }
 
 function entityLabel(entity: string) {
@@ -120,7 +107,7 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
       setSuccess("Gasto actualizado correctamente")
     } else {
       setExtraExpenseEntity(entity)
-      setSuccess("Gasto extra registrado y enviado a autorización")
+      setSuccess("Gasto extra registrado correctamente")
       setPage(1)
     }
     setExpensesRevision((revision) => revision + 1)
@@ -233,7 +220,7 @@ export default function CurrentExpensesTracking({ canAccess }: { canAccess: bool
                   <td className="whitespace-nowrap px-3 py-2 font-medium text-gray-900">{euros(expense.amount)}</td>
                   <td className="px-3 py-2 text-gray-600">{expense.requester.name || expense.requester.email}</td>
                   <td className="px-3 py-2 text-gray-600">{expense.shift ? `${expense.shift.shift} · ${new Date(expense.shift.date).toLocaleDateString("es-ES")}` : "Sin turno"}</td>
-                  <td className="px-3 py-2"><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(expense.status)}`}>{statusLabel(expense.status)}</span></td>
+                  <td className="px-3 py-2"><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(expense.status)}`}>{currentExpenseStatusLabel(expense.status)}</span></td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-2">
                       {isEditableExpenseStatus(expense.status) && !expense.applications?.length && (
