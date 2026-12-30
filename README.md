@@ -178,7 +178,7 @@ La API también dispone de acciones de activación, desactivación e inicializac
 
 Guardar una factura, subir su archivo y conformarla son operaciones separadas: un fallo posterior puede dejarla guardada. Los gastos corrientes no admiten adjuntos; el alta del antiguo circuito de gastos de turno está retirada.
 
-La migración `20261230000000_register_current_expenses_without_authorization` añade el estado sin reescribir gastos históricos; está preparada localmente, **pendiente de aplicar antes de desplegar**.
+La migración `20261230000000_register_current_expenses_without_authorization` añade el estado sin reescribir gastos históricos; **aplicada y verificada con autorización el 30-12-2026** en la base configurada. Otros entornos deben aplicarla antes de desplegar.
 
 [Facturas operativas](docs/flows/invoices.md) · [Gastos y pagos](docs/flows/payments.md).
 
@@ -443,7 +443,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.391 pruebas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras quitar la autorización de gastos corrientes. Incluye las mejoras laborales previas. Migración de enum preparada, sin aplicar; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
+La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.391 pruebas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción**, con servicios reales aislados, tras quitar la autorización de gastos corrientes. Incluye las mejoras laborales previas. Migración del enum aplicada/verificada separadamente por petición expresa; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

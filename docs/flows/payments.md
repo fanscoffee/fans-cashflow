@@ -60,4 +60,6 @@ Adjuntos solo facturas, REGISTER; gastos corrientes no aceptan archivo. Original
 
 ## Activación del estado Registrado
 
-La [migración aditiva](../../prisma/migrations/20261230000000_register_current_expenses_without_authorization/migration.sql) añade `REGISTRADO` al enum compartido `CurrentExpenseStatus`, sin UPDATE de datos ni cambios de RLS/permisos. Aplicar con el procedimiento habitual **antes de desplegar** el código nuevo y regenerar Prisma; no se ha aplicado ni verificado en una base real durante esta tarea. No eliminar valores antiguos: anticipos y auditorías los conservan. El despliegue exclusivo de UI no elimina los bloqueos del servidor anterior.
+La [migración aditiva](../../prisma/migrations/20261230000000_register_current_expenses_without_authorization/migration.sql) añade `REGISTRADO` al enum compartido `CurrentExpenseStatus`, sin UPDATE de datos ni cambios de RLS/permisos. **Aplicada y verificada con autorización el 30-12-2026** en la base configurada: única pendiente, 43 migraciones completadas y checksums correctos; cast del enum y SELECT runtime `LIMIT 0` satisfactorios, sin leer ni modificar gastos. Cliente Prisma regenerado. No se verificó despliegue ni flujo HTTP en Vercel.
+
+Otros entornos deben aplicar la migración con el procedimiento habitual **antes de desplegar** el código nuevo y regenerar Prisma. No eliminar valores antiguos: anticipos y auditorías los conservan. El despliegue exclusivo de UI no elimina los bloqueos del servidor anterior.

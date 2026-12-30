@@ -22,11 +22,11 @@ Dirección de producto: mismo código configurable, instalaciones y bases indepe
 | Gestoría | `/gestoria` | Capturas `AccountingInvoice`, impuestos, exportación y vinculación documental |
 | Turno del empleado | `/empleado` | Mantiene el registro de gastos de su turno; estos aparecen también en el seguimiento de gestores |
 
-Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `CurrentExpensesTracking` y las APIs `/api/pagos/gastos`; la separación inicial fue de navegación/composición. Desde la nueva decisión del 30-12-2026 se elimina su autorización y se prepara un estado REGISTERED con migración aditiva pendiente, sin duplicar registros ni crear un módulo comercial. Detalle: [flujo y activación](flows/payments.md), [admin](pages/admin-expenses.md), [socio](pages/partner-expenses.md).
+Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `CurrentExpensesTracking` y las APIs `/api/pagos/gastos`; la separación inicial fue de navegación/composición. Desde la nueva decisión del 30-12-2026 se elimina su autorización y se añade REGISTERED con migración aditiva aplicada/verificada con autorización en la base configurada, sin duplicar registros ni crear un módulo comercial. Detalle: [flujo y activación](flows/payments.md), [admin](pages/admin-expenses.md), [socio](pages/partner-expenses.md).
 
 ## Cambios recientes que condicionan el mantenimiento
 
-- **Gastos sin autorización (30-12-2026, código local):** alta/edición REGISTERED, sin matriz/OTR/aprobación/rechazo ni bloqueo por autorizador histórico al pagar. Pendientes/autorizados antiguos tratados como registrados; rechazos no reactivados automáticamente. Pagos mantiene EXECUTE, importes, cuentas, periodos y locks; facturas/anticipos conservan su circuito. Enum aditivo preparado, aún sin aplicar ni consultar/modificar datos reales. [Flujo](flows/payments.md).
+- **Gastos sin autorización (30-12-2026, `cf0f801`):** alta/edición REGISTERED, sin matriz/OTR/aprobación/rechazo ni bloqueo por autorizador histórico al pagar. Pendientes/autorizados antiguos tratados como registrados; rechazos no reactivados automáticamente. Pagos mantiene EXECUTE, importes, cuentas, periodos y locks; facturas/anticipos conservan su circuito. Enum aplicado/verificado con autorización: 43 migraciones al día y checksums correctos, cast y consulta runtime `LIMIT 0` sin leer/modificar gastos reales. No certifica despliegue. [Flujo](flows/payments.md).
 - **Conciliación:** el servidor resuelve proveedor explícito, NIF, guardado o nombre exacto normalizado único, en ese orden. El nombre solo habilita revisión; confirmar sigue exigiendo identidad fiscal o motivo de excepción.
 - El selector recarga albaranes al cambiar proveedor, descarta selecciones/respuestas antiguas y conserva proveedor al actualizar. Una consulta explícita por `supplierId` no guarda la elección; el GET sin ese parámetro **puede escribir** estado/proveedor. [Contrato](api/accounting.md).
 - Vincular albaranes desde Gestoría crea una factura operativa nueva; no completa otra ni conforma/paga automáticamente. La discrepancia se reprodujo en local, sin consultar los registros reales del proveedor afectado.
@@ -38,7 +38,7 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Cuentas inactivas (29-12-2026, código local):** calendario y desplegable de Perfiles y nóminas filtran por rol y acceso no revocado (`authVersion >= 0`); PUT/POST de horarios rechazan inactivos bajo locks. Los bloques ocultos y perfiles históricos se conservan; consultas individuales por ID mantienen permiso gestor. No se modifica ninguna cuenta real.
 - **Mi horario individual (29-12-2026, código local):** perfil propio o seleccionado por gestor muestra solo calendario publicado de esa persona, en consulta; formulario/tablas de jornadas solo en Días trabajados y festivos. GET semanal admite `userId` con autorización/filtrado servidor, sin permitir consultas entre empleados. Gestores pueden leer históricos individuales de bajas sin incluirlos en el cuadrante conjunto.
 - **Acumulación laboral (30-12-2026, código local):** por decisión expresa, vacaciones y descanso por festivos pendientes se acumulan desde 2026 para años siguientes, sin caducidad automática; déficits conservados. Desglose de arrastre devengado y previsto para años futuros, sin saldos anteriores a 2026 ni créditos persistidos. Depende del histórico registrado. Sin migraciones ni consultas/mutaciones reales. [Fórmulas](flows/employee-profile.md#cálculo-de-vacaciones).
-- Última verificación de aplicación registrada: **1.391 pruebas aprobadas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (30-12-2026), con servicios reales aislados; migración de enum pendiente de aplicar. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
+- Última verificación de aplicación registrada: **1.391 pruebas aprobadas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (30-12-2026), con servicios reales aislados; migración del enum aplicada/verificada separadamente tras autorización. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 
@@ -60,7 +60,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 | `src/types` | Contratos de turnos/encargos y ampliación de Auth.js |
 | `src/core/capabilities`, `src/modules/coupons`, `src/application` | Resolver comercial, dominio/puertos públicos de Cupones y composición/adaptador de la instalación |
 | `src/utils/supabase` | Factories SSR/browser sin uso observado en el circuito principal |
-| `prisma` | 64 modelos, 28 enums, 43 migraciones SQL y seed; laboral/semanal aplicadas en la base configurada; enum REGISTERED preparado sin aplicar |
+| `prisma` | 64 modelos, 28 enums, 43 migraciones SQL y seed; laboral/semanal y enum REGISTERED aplicados en la base configurada; otras instalaciones requieren su propia activación |
 | `scripts` | Informes, preparación legacy, demo y reparaciones puntuales |
 | `public` | Logos y workers/modelos OCR locales; no inventariar librerías minificadas como componentes |
 
