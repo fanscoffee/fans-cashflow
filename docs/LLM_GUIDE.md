@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **29-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **30-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -27,6 +27,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 | Perfil del empleado solo consulta; ADMIN/PARTNER gestionan | Decisión expresa: nóminas PDF privadas, horarios, jornadas/festivos manuales y vacaciones. Migración y bucket privado preparados en el proyecto configurado; sin prueba con nóminas reales | [Perfil laboral](flows/employee-profile.md) |
 | Vacaciones por alta, no por caja | 2,5 días naturales/mes, prorrateo diario por días reales del mes, máximo 30/año; fecha de entrada explícita. No usar `User.createdAt` ni contar Shift | [Cálculo](flows/employee-profile.md#cálculo-de-vacaciones) |
 | Festivos trabajados generan descanso adicional | Código local: 1 día por fecha con `worked && holiday`, desde alta y hasta hoy, fuera del tope ordinario de 30; total y previsión incluyen compensación ya generada. Recalcular desde jornadas, no incrementar contadores ni corregir registros automáticamente | [Cálculo y saldo conjunto](flows/employee-profile.md#cálculo-de-vacaciones) |
+| Acumular pendientes desde 2026 | Decisión expresa: saldo ordinario y compensatorio pendiente pasa a los años siguientes sin caducidad automática; conservar déficits, descontar periodos activos una sola vez y excluir saldos anteriores a 2026. Separar arrastre devengado de previsto en años futuros. Recalcular del histórico autorizado, sin créditos persistidos ni migración | [Fórmulas y ejemplo](flows/employee-profile.md#cálculo-de-vacaciones) |
 | Planificación semanal conjunta, consulta personal | ADMIN/PARTNER ven/mueven bloques de todas las personas y publican semana; empleados ven solo sus horarios publicados, según confirmación expresa. Planificar festivos no genera descanso; confirmar trabajo es POST separado. Dos tablas nuevas y control de revisión/locks | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
 | Duración visual sin formulario y franja del local | Tiradores Pointer Events/teclado, pasos de 15 minutos y previsualización; soltar edita el borrador, no publica. Vista habitual 06:30–21:30; no recortar registros antiguos fuera de franja ni cambiar contrato API/esquema implícitamente | [Interacción](components/employee-weekly-schedule.md) |
 | Solo cuentas activas en calendario y selector | Reutiliza `authVersion >= 0` de `user-access.ts`, no nombres ni nuevo estado laboral. Calendario y GET `/api/empleados` excluyen revocados; publicar/confirmar horario exige acceso activo bajo locks. No borrar históricos; consultas individuales por ID autorizado de gestor se conservan | [Criterio y conservación](flows/employee-profile.md#calendario-semanal-publicado) |
@@ -88,7 +89,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución pasó **1.344 pruebas en 163 archivos**, TypeScript, ESLint y build de producción (29-12-2026), tras filtrar también el desplegable de Perfiles y nóminas por acceso activo. Incluye cambios locales previos de Mi horario, redimensionado y calendario activo. Esquema sin cambios; servicios reales aislados, sin consultas/mutaciones ni migraciones. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, HTTP real, navegador ni despliegue. [Comandos y límites](testing.md).
+La última ejecución pasó **1.357 pruebas en 163 archivos**, TypeScript, ESLint y build de producción (30-12-2026), tras añadir acumulación laboral desde 2026. Incluye mejoras previas del selector activo, Mi horario y redimensionado, guardadas en `920de6d`. Esquema sin cambios; servicios reales aislados, sin consultas/mutaciones ni migraciones. No ejecutar suite mientras el build regenera Prisma. Sin verificación de SQL concurrente, HTTP real, navegador ni despliegue. [Comandos y límites](testing.md).
 
 Al finalizar una tarea:
 

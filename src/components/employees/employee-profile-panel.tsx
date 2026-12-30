@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { dateOnly, employeeToday, type EmployeeProfilePayload } from "@/lib/employee-profile"
+import { dateOnly, employeeCarryoverStartYear, employeeToday, type EmployeeProfilePayload } from "@/lib/employee-profile"
 import EmployeeWeeklySchedule from "./employee-weekly-schedule"
 
 const tabs = [
@@ -117,13 +117,15 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
     {balance && <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[
+          ["Acumuladas de años anteriores", balance.carryover],
           ["Vacaciones generadas", balance.vacationEarned], ["Descanso por festivos trabajados", balance.holidayEarned],
           ["Generadas hasta hoy", balance.earned], ["Disfrutadas", balance.taken], ["Programadas", balance.reserved],
           ["Disponibles devengadas (menos reservas)", balance.available], ["Previsión de días del año", balance.annual],
           ["Pendientes del año (previsión)", balance.annualRemaining],
         ].map(([label, value]) => <div key={label} className="ui-panel"><p className="text-xs text-gray-600">{label}</p><p className="mt-1 text-2xl font-semibold">{daysText(Number(value))} <span className="text-sm">días</span></p></div>)}
       </div>
-      <p className="text-xs text-gray-600">Vacaciones ordinarias: 2,5 días naturales por mes de alta, prorrateados diariamente sobre los días reales de cada mes; máximo 30 al año. Cada festivo realmente trabajado suma 1 día libre adicional, fuera de ese máximo. El total generado y la previsión incluyen esos días extra; la previsión solo anticipa las vacaciones ordinarias hasta el 31 de diciembre, no festivos futuros. No se arrastran saldos de otros años.</p>
+      <p className="text-xs text-gray-600">Vacaciones ordinarias: 2,5 días naturales por mes de alta, prorrateados diariamente sobre los días reales de cada mes; máximo 30 nuevos días al año. Cada festivo realmente trabajado suma 1 día libre adicional, fuera de ese máximo. Desde {employeeCarryoverStartYear}, los días pendientes se acumulan para los años siguientes, sin caducidad automática: se descuentan los periodos ya disfrutados o reservados, sin duplicarlos. El total generado y disponible incluye las acumuladas; no se calculan saldos anteriores a {employeeCarryoverStartYear}. El saldo depende del histórico registrado de vacaciones y festivos. La previsión supone continuar de alta, sin anticipar festivos futuros.</p>
+      {balance.carryover !== balance.carryoverAnnual && <p className="text-xs text-gray-600">Para el año futuro seleccionado, las acumuladas hasta hoy son provisionales. Previsión de acumuladas al comenzar {year}: {daysText(balance.carryoverAnnual)} días, incluyendo las vacaciones ordinarias aún por devengar de los años anteriores.</p>}
       {balance.available < 0 && <p role="status" className="ui-notice ui-notice-warning">Las vacaciones registradas superan los días generados hasta la fecha. Revisa las reservas y la previsión anual con el responsable.</p>}
     </>}
     <nav aria-label="Apartados del perfil" className="flex flex-wrap gap-2">

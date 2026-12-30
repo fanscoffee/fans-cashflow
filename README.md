@@ -264,7 +264,7 @@ Los archivos dependen de filtros, fechas y estados: una captura vinculada a una 
 - **Gestión → Equipo** (`/admin/equipo`, `/socio/equipo`): administradores y socios registran la fecha de entrada y gestionan esa información.
 - El desplegable de **Perfiles y nóminas** solo incluye empleados con acceso activo; las cuentas revocadas quedan ocultas, sin borrar perfiles ni nóminas históricas.
 - **Calendario semanal**: empleados con acceso activo por día/hora en franja **06:30–21:30**, bloques movibles y redimensionables estirando sus bordes sin formulario, con turnos partidos. Las cuentas revocadas no aparecen, sin borrar su historial. «Guardar y publicar semana» hace visible a cada empleado únicamente su horario. Incluye cobertura y vacaciones; no acredita asistencia automáticamente.
-- Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 al año. Se distinguen devengadas, disfrutadas, programadas y previsión anual.
+- Vacaciones: **2,5 días naturales por mes de alta**, prorrateo diario de meses incompletos y máximo 30 nuevos días al año. Desde **2026**, vacaciones y descanso por festivos pendientes se acumulan para los años siguientes, sin caducidad automática ni saldos anteriores a 2026. Desglose de acumuladas, devengadas, disfrutadas, programadas y previsión; depende del histórico registrado.
 - No deduce asistencia de turnos de caja ni calcula salarios. No hay solicitudes del empleado.
 - Cada festivo realmente trabajado suma **1 día libre adicional** al saldo; marcar solo festivo no suma. El responsable puede confirmarlo con un botón, sin duplicar días al repetir.
 
@@ -440,7 +440,7 @@ Los adjuntos utilizan el depósito privado `payment-documents`. La lectura OCR n
 
 ## Pruebas y mantenimiento
 
-La última ejecución registrada, del **29 de diciembre de 2026**, pasó **1.344 pruebas en 163 archivos**, TypeScript, ESLint y **build de producción**, con servicios reales aislados, tras filtrar cuentas inactivas también en el selector de perfiles. Incluye las mejoras previas de Mi horario y redimensionado. Esquema sin cambios; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
+La última ejecución registrada, del **30 de diciembre de 2026**, pasó **1.357 pruebas en 163 archivos**, TypeScript, ESLint y **build de producción**, con servicios reales aislados, tras añadir acumulación laboral desde 2026. Incluye las mejoras previas del selector activo, Mi horario y redimensionado. Esquema sin cambios; no equivale a navegador/E2E ni despliegue. El [histórico](docs/testing.md) conserva evidencia y límites.
 
 Para desarrollar:
 

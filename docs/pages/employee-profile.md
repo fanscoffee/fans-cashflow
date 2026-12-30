@@ -6,7 +6,7 @@ Sesión EMPLOYEE requerida en UI; la API vuelve a comprobar propiedad y rol. Con
 
 Sin fecha de alta muestra configuración pendiente; error/carga/reintento explícitos. No muestra formularios de gestión ni solicitudes de vacaciones. Aplica cierre por inactividad de dos minutos como la pantalla principal del empleado.
 
-El saldo muestra vacaciones ordinarias y descanso por festivos trabajados por separado; el total generado/disponible suma ambos. Cada festivo realmente trabajado aporta un día adicional sin consumir el máximo ordinario de 30.
+El saldo muestra acumuladas de años anteriores, vacaciones ordinarias y descanso por festivos trabajados por separado; el total generado/disponible suma los tres. Desde 2026, el saldo pendiente se acumula para los años siguientes sin caducidad automática; no se incorporan saldos anteriores. Cada festivo realmente trabajado aporta un día adicional sin consumir el máximo ordinario de 30 nuevos días/año. Los años futuros distinguen arrastre devengado y previsto.
 
 **Mi horario** muestra únicamente el calendario semanal publicado por los responsables, filtrado exclusivamente al empleado de la sesión. No ve borradores ni horarios de compañeros, ni puede mover bloques o confirmar asistencia. Los registros históricos y cómputos de asistencia se consultan en **Días trabajados y festivos**, no debajo del calendario.
 

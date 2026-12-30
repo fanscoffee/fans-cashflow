@@ -2,6 +2,21 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Acumulación laboral desde 2026
+
+**30-12-2026:** **1.357 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; 13 casos nuevos. TypeScript, ESLint y build de producción correctos, con servicios reales aislados.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/schedule_test_disabled DIRECT_URL=postgresql://localhost:1/schedule_test_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run --reporter=json --outputFile=/private/var/folders/tk/p3qdrjk10fsbpz9rxznw76840000gn/T/opencode/employee-carryover-vitest.json
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Suite después del build que regenera Prisma, no simultánea. [Reglas](../src/lib/__tests__/employee-profile.test.ts): pendientes ordinarios y compensatorios desde 2026, varios años sin tope/caducidad, exclusión de años anteriores, alta parcial/futura, cruce de año, déficits, reservas, previsiones y recálculo sin duplicados. [Servicio](../src/lib/__tests__/employee-profile-service.test.ts): lectura por perfil desde 2026, vacaciones no anuladas y listas/nóminas limitadas al año seleccionado, sin escrituras. [UI](../src/components/employees/__tests__/employee-area.test.tsx): acumuladas separadas e incluidas en disponibles y aviso de arrastre previsto para años futuros.
+
+Sin consultas/mutaciones reales, esquema/migraciones, navegador/E2E, SQL concurrente ni comprobación de despliegue. Las pruebas usan datos ficticios; no certifican que el histórico real esté completo.
+
 ## Selector de perfiles con acceso activo
 
 **29-12-2026:** **1.344 pruebas aprobadas en 163 archivos, 0 fallos/pendientes**; tres casos nuevos. TypeScript, ESLint y build de producción correctos.

@@ -13,6 +13,7 @@ El aviso «Configura el depósito employee-documents como privado» agrupaba var
 - Registrar la fecha real de entrada en la empresa; no reutilizar la fecha de creación de la cuenta.
 - Vacaciones: **2,5 días naturales por mes de alta, máximo 30 por año**, con prorrateo diario de meses incompletos.
 - Cada **festivo realmente trabajado genera 1 día libre adicional**, fuera del máximo ordinario de 30. Requiere `worked=true` y `holiday=true`; marcar solo festivo no acredita trabajo ni genera descanso.
+- **Acumulación desde 2026**, por decisión expresa: las vacaciones y compensaciones pendientes pasan a los años siguientes, sin caducidad automática ni límite de 30 sobre el saldo acumulado. No se incorporan saldos anteriores a 2026.
 - Horarios previstos, trabajo realizado y festivos los registra el responsable. Los turnos de caja **no son fichajes** ni se usan para deducir asistencia.
 
 ## Pantallas y recorrido
@@ -47,17 +48,23 @@ La fecha actual se interpreta en `Europe/Madrid`; las fechas laborales son DATE,
 
 El resumen distingue:
 
+- `carryover`: saldo de años anteriores desde 2026, devengado hasta hoy, menos todos sus periodos activos disfrutados o reservados; puede ser negativo.
+- `carryoverAnnual`: previsión de ese saldo al comenzar el año seleccionado, suponiendo continuidad de alta. Solo difiere del anterior al consultar años futuros; no anticipa festivos futuros.
 - `vacationEarned`: vacaciones ordinarias generadas hasta hoy, acotadas al año consultado.
 - `vacationAnnual`: previsión de vacaciones ordinarias al 31 de diciembre si continúa de alta.
 - `holidayEarned`: un día por fecha única con `worked && holiday`, del año consultado, desde el alta y hasta hoy. No anticipa festivos futuros.
-- `earned`: total generado hasta hoy = `vacationEarned + holidayEarned`.
+- `earned`: total generado hasta hoy = `carryover + vacationEarned + holidayEarned`.
 - `taken`: días naturales de vacaciones registrados hasta hoy.
 - `reserved`: días registrados posteriores a hoy, dentro del año.
 - `available`: `earned − taken − reserved`; puede ser negativo.
-- `annual`: `vacationAnnual + holidayEarned`; solo proyecta vacaciones ordinarias, no trabajo futuro en festivos.
+- `annual`: `carryoverAnnual + vacationAnnual + holidayEarned`; solo proyecta vacaciones ordinarias, no trabajo futuro en festivos.
 - `annualRemaining`: `annual − taken − reserved`, **no devengo ya adquirido**.
 
-Periodos que cruzan el 31 de diciembre se reparten por año. No hay arrastre automático de saldos, reglas de convenio, suspensiones de contrato ni fecha de baja implementadas. Los datos históricos deben introducirlos los responsables: no se reconstruyen desde caja.
+Periodos que cruzan el 31 de diciembre se reparten por año, sin descontar dos veces los mismos días. Desde 2026 se acumula el saldo pendiente: suma de devengos ordinarios de años anteriores y festivos realmente trabajados, menos vacaciones activas de esos años. El primer año se prorratea desde la fecha de alta; los déficits también se conservan. Se recalcula en cada lectura, sin crear créditos persistidos ni ejecutar un cierre anual; corregir jornadas o anular vacaciones históricas actualiza el arrastre.
+
+Ejemplo: en 2026 se generan 30 días ordinarios y 2 por festivos trabajados, y se disfrutan 20: **12 días acumulados para 2027**. A 31 de enero de 2027, sin nuevos festivos ni vacaciones, hay **14,5 días devengados disponibles** (12 + 2,5).
+
+La lectura para calcular el arrastre consulta únicamente el perfil autorizado, desde 2026 hasta el final del año seleccionado; las listas de jornadas/vacaciones y las nóminas siguen limitadas al año solicitado (incluidos periodos que lo atraviesan). Consultar 2026 o años anteriores no añade arrastre. Sin reglas de convenio, suspensiones de contrato ni fecha de baja implementadas. La fiabilidad depende del histórico registrado por responsables: no se reconstruye desde caja ni se modifican registros reales automáticamente.
 
 Ejemplo: **15 días ordinarios + 2 festivos trabajados = 17 generados hasta hoy**; con un año completo de alta, la previsión es 32. Los periodos de descanso se registran desde Vacaciones y se descuentan del saldo conjunto, sin una bolsa de consumo separada. No se duplica la compensación al guardar otra vez una jornada: se recalcula desde los registros actuales; desmarcar trabajado/festivo elimina su aportación. No se modifican jornadas existentes automáticamente ni se necesita migración para esta regla.
 
@@ -99,7 +106,7 @@ PUT y POST vuelven a comprobar acceso activo: una pantalla antigua no puede asig
 
 Cambiar fecha de entrada también comprueba bloques publicados. Registrar vacaciones posteriormente no borra el plan: al recargar, el calendario señala el conflicto y excluye esos bloques de cobertura; el responsable corrige/publica. Cambiar/borrar planificación o desmarcar festivo de la semana **no revierte** asistencia ya confirmada; se corrige en el perfil con auditoría.
 
-Cobertura: segmentos según las horas exactas de cada bloque, con nombres y número de personas simultáneas; sin personal se muestra gris. Franja operativa visual 06:30–21:30; no hay dotación mínima, descansos legales, alertas reglamentarias, cálculo salarial, turnos nocturnos que crucen medianoche en un único bloque, notificaciones ni arrastre de saldos. Horas previstas de reloj local, no cómputo salarial de cambios de hora.
+Cobertura: segmentos según las horas exactas de cada bloque, con nombres y número de personas simultáneas; sin personal se muestra gris. Franja operativa visual 06:30–21:30; no hay dotación mínima, descansos legales, alertas reglamentarias, cálculo salarial, turnos nocturnos que crucen medianoche en un único bloque ni notificaciones. El arrastre de vacaciones se calcula en el perfil, no en la planificación. Horas previstas de reloj local, no cómputo salarial de cambios de hora.
 
 Seguridad: ambas tablas con RLS y sin grants/políticas cliente; Auth.js/Prisma servidor comprueba roles/propiedad. El empleado se filtra en consultas de bloques, identidad y ausencias, no después de descargar el equipo al cliente. [Panel y estados](../components/employee-weekly-schedule.md), [API](../api/employee-profile.md).
 

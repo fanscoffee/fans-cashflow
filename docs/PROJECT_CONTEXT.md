@@ -1,6 +1,6 @@
 # Contexto inicial para un LLM
 
-**Último contraste: 29-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
+**Último contraste: 30-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
 
 **Migración en curso:** consultar [producto modular](modularization/README.md). Cupones utiliza API pública en `src/modules/coupons` y adaptador/composición en `src/application`; `lib/coupon-*` conserva fachadas. Solo Cupones admite desactivación comercial completa, con todo activo por defecto. Las cifras siguientes describen la base funcional, no un inventario de los nuevos archivos de infraestructura.
 
@@ -36,7 +36,8 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Redimensionado directo (29-12-2026, código local):** tiradores superior/inferior y teclado ajustan duración sin formulario, en pasos de 15 minutos, con previsualización, cancelación y protección de solapes. Vista habitual 06:30–21:30; preserva registros anteriores fuera de franja. Sin cambio de API/esquema, migraciones ni operaciones reales.
 - **Cuentas inactivas (29-12-2026, código local):** calendario y desplegable de Perfiles y nóminas filtran por rol y acceso no revocado (`authVersion >= 0`); PUT/POST de horarios rechazan inactivos bajo locks. Los bloques ocultos y perfiles históricos se conservan; consultas individuales por ID mantienen permiso gestor. No se modifica ninguna cuenta real.
 - **Mi horario individual (29-12-2026, código local):** perfil propio o seleccionado por gestor muestra solo calendario publicado de esa persona, en consulta; formulario/tablas de jornadas solo en Días trabajados y festivos. GET semanal admite `userId` con autorización/filtrado servidor, sin permitir consultas entre empleados. Gestores pueden leer históricos individuales de bajas sin incluirlos en el cuadrante conjunto.
-- Última verificación de aplicación registrada: **1.344 pruebas aprobadas en 163 archivos**, TypeScript, ESLint y **build de producción** correctos (29-12-2026), con servicios reales aislados; esquema sin cambios. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
+- **Acumulación laboral (30-12-2026, código local):** por decisión expresa, vacaciones y descanso por festivos pendientes se acumulan desde 2026 para años siguientes, sin caducidad automática; déficits conservados. Desglose de arrastre devengado y previsto para años futuros, sin saldos anteriores a 2026 ni créditos persistidos. Depende del histórico registrado. Sin migraciones ni consultas/mutaciones reales. [Fórmulas](flows/employee-profile.md#cálculo-de-vacaciones).
+- Última verificación de aplicación registrada: **1.357 pruebas aprobadas en 163 archivos**, TypeScript, ESLint y **build de producción** correctos (30-12-2026), con servicios reales aislados; esquema sin cambios. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 

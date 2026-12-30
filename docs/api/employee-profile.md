@@ -10,7 +10,9 @@
 | `/api/empleados/[userId]/nominas` | POST gestor | multipart `year`, `month` 1–12, `file` PDF hasta 6 MiB; requiere perfil configurado, valida contenido y privacidad del bucket, publica/audita | [route](../../src/app/api/empleados/[userId]/nominas/route.ts) |
 | `/api/empleados/nominas/[id]` | GET propietario o gestor; DELETE gestor | GET devuelve el PDF, no URL/clave Storage; recurso ajeno/inexistente/retirado da 404. DELETE retira lógicamente/audita, conserva objeto privado | [route](../../src/app/api/empleados/nominas/[id]/route.ts) |
 
-GET incluye en `balance` el desglose `vacationEarned`, `vacationAnnual`, `holidayEarned`; `earned` y `annual` son los totales ordinarios más compensación ya generada por festivos trabajados. `available` y `annualRemaining` descuentan periodos disfrutados y reservados del saldo conjunto. Solo cuentan jornadas `worked && holiday`, desde el alta, del año consultado y hasta hoy; no se incrementa ningún contador persistido. [Fórmulas](../flows/employee-profile.md#cálculo-de-vacaciones).
+GET incluye en `balance` el desglose `carryover`, `carryoverAnnual`, `vacationEarned`, `vacationAnnual`, `holidayEarned`. `earned = carryover + vacationEarned + holidayEarned`; `annual = carryoverAnnual + vacationAnnual + holidayEarned`. `available` y `annualRemaining` descuentan periodos disfrutados y reservados del año seleccionado. Solo cuentan festivos realmente trabajados desde el alta y hasta hoy.
+
+Desde 2026 se arrastra el saldo ordinario y compensatorio de años anteriores, descontando sus vacaciones activas una sola vez. `carryoverAnnual` prevé el arrastre al comienzo del año consultado si es futuro, sin anticipar festivos; `carryover` solo incorpora devengo adquirido hasta hoy. Ambos pueden ser negativos y valen cero al consultar 2026 o años anteriores. El cálculo lee histórico del mismo perfil desde 2026, pero `days`, `vacations` y `payslips` mantienen su alcance anual. No se escribe ningún crédito ni contador persistido. [Fórmulas y límites](../flows/employee-profile.md#cálculo-de-vacaciones).
 
 PATCH usa unión discriminada `action`:
 

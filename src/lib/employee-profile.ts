@@ -43,6 +43,7 @@ function intersectionDays(start: string, end: string, from: string, to: string) 
   return Math.max(0, Math.min(dayNumber(end), dayNumber(to)) - Math.max(dayNumber(start), dayNumber(from)) + 1)
 }
 const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+export const employeeCarryoverStartYear = 2026
 
 export function accruedVacationDays(startDate: string, year: number, asOf: string) {
   let accrued = 0
@@ -69,17 +70,39 @@ export function vacationBalance(
   const vacationAnnual = accruedVacationDays(startDate, year, to)
   // Un festivo no acredita asistencia. Solo si se trabajó genera un día extra,
   // una vez por fecha y fuera del máximo ordinario de 30 días.
-  const holidayEarned = new Set(days
+  const workedHolidayDates = [...new Set(days
     .filter((day) => day.worked && day.holiday)
     .map((day) => dateOnly(day.date))
-    .filter((date) => date >= from && date <= to && date >= startDate && date <= asOf)
-  ).size
-  const earned = round(vacationEarned + holidayEarned)
-  const annual = round(vacationAnnual + holidayEarned)
+    .filter((date) => date >= startDate && date <= asOf)
+  )]
+  const holidayEarned = workedHolidayDates.filter((date) => date >= from && date <= to).length
+  let carryover = 0
+  let carryoverAnnual = 0
+  if (year > employeeCarryoverStartYear) {
+    const firstYear = Math.max(employeeCarryoverStartYear, Number(startDate.slice(0, 4)))
+    const carryFrom = startDate > `${employeeCarryoverStartYear}-01-01` ? startDate : `${employeeCarryoverStartYear}-01-01`
+    const carryTo = `${year - 1}-12-31`
+    // Los periodos anteriores, disfrutados o reservados, se descuentan una
+    // sola vez; nunca se fabrican créditos anteriores al inicio acordado.
+    const previousLeave = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, carryFrom, carryTo), 0)
+    const previousHolidays = workedHolidayDates.filter((date) => date >= carryFrom && date <= carryTo).length
+    let previousEarned = 0
+    let previousAnnual = 0
+    for (let previousYear = firstYear; previousYear < year; previousYear++) {
+      previousEarned += accruedVacationDays(startDate, previousYear, asOf)
+      previousAnnual += accruedVacationDays(startDate, previousYear, `${previousYear}-12-31`)
+    }
+    // En un año futuro distinguimos lo devengado hoy del arrastre previsto.
+    // Los saldos negativos no se perdonan ni se ocultan al cambiar de año.
+    carryover = round(previousEarned + previousHolidays - previousLeave)
+    carryoverAnnual = round(previousAnnual + previousHolidays - previousLeave)
+  }
+  const earned = round(carryover + vacationEarned + holidayEarned)
+  const annual = round(carryoverAnnual + vacationAnnual + holidayEarned)
   const taken = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, from, asOf < to ? asOf : to), 0)
   const reserved = vacations.reduce((sum, period) => sum + intersectionDays(period.startsOn, period.endsOn, tomorrow > from ? tomorrow : from, to), 0)
   return {
-    vacationEarned, vacationAnnual, holidayEarned, earned, annual, taken, reserved,
+    carryover, carryoverAnnual, vacationEarned, vacationAnnual, holidayEarned, earned, annual, taken, reserved,
     available: round(earned - taken - reserved),
     annualRemaining: round(annual - taken - reserved),
   }
