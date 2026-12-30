@@ -20,7 +20,7 @@ export async function auditEmployee(tx: Prisma.TransactionClient, actorId: strin
   } })
 }
 
-export async function readEmployeeProfile(userId: string, year: number) {
+export async function readEmployeeProfile(userId: string, year: number, includePayslips = true) {
   return prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: userId }, select: { id: true, name: true, email: true, role: true },
@@ -35,11 +35,11 @@ export async function readEmployeeProfile(userId: string, year: number) {
     const [historyDays, historyVacations, payslips] = await Promise.all([
       tx.employeeDay.findMany({ where: { profileId: profile.id, date: { gte: calculationFrom, lt: to } }, orderBy: { date: "asc" } }),
       tx.employeeVacation.findMany({ where: { profileId: profile.id, cancelledAt: null, startsOn: { lt: to }, endsOn: { gte: calculationFrom } }, orderBy: { startsOn: "asc" } }),
-      tx.employeePayslip.findMany({
+      includePayslips ? tx.employeePayslip.findMany({
         where: { profileId: profile.id, year, withdrawnAt: null },
         select: { id: true, year: true, month: true, fileName: true, createdAt: true },
         orderBy: [{ month: "desc" }, { createdAt: "desc" }],
-      }),
+      }) : Promise.resolve([]),
     ])
     const days = historyDays.filter((day) => day.date >= from && day.date < to)
     const vacations = historyVacations.filter((period) => period.startsOn < to && period.endsOn >= from)

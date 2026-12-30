@@ -6,11 +6,10 @@ import { withAuth } from "@/lib/with-auth"
 import { UserRole } from "@/lib/database-enums"
 import { isRole } from "@/lib/roles"
 import { FIRST_ACTIVE_AUTH_VERSION, REVOCABLE_USER_ROLES, reactivatedAuthVersion, revokedAuthVersion } from "@/lib/user-access"
+import { newPasswordSchema } from "@/lib/password-policy"
 
 const updatePasswordSchema = z.object({
-  password: z.string().min(6, "La contraseña debe tener al menos 6 caracteres")
-    .refine((value) => value.trim().length > 0, "Introduce una contraseña válida")
-    .refine((value) => !bcrypt.truncates(value), "La contraseña es demasiado larga"),
+  password: newPasswordSchema,
   reactivate: z.boolean().optional(),
 }).strict()
 
@@ -87,9 +86,15 @@ export const PATCH = withAuth(async (req, session, context) => {
       return accessChangeResponse(result, "No se encontró una cuenta sin acceso que se pueda reactivar")
     }
 
-    const updated = await prisma.user.updateMany({
-      where: { id: userId, authVersion: { gte: FIRST_ACTIVE_AUTH_VERSION } },
-      data: { password: hashedPassword, authVersion: { increment: 1 } },
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.user.updateMany({
+        where: { id: userId, authVersion: { gte: FIRST_ACTIVE_AUTH_VERSION } },
+        data: { password: hashedPassword, authVersion: { increment: 1 } },
+      })
+      if (result.count) await tx.auditEvent.create({ data: {
+        actorId: session.user.id, action: "USUARIO_PASSWORD_CAMBIADO", recordType: "User", recordId: userId,
+      } })
+      return result
     })
 
     if (!updated.count) {

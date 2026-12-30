@@ -2,6 +2,32 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Refuerzo de seguridad por fases
+
+**30-12-2026, verificación local:** **1.433 pruebas aprobadas en 168 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build de producción Next 16.5.3 correctos. `pnpm audit --json` y `pnpm audit --prod --json`: **0 avisos en todas las severidades**, una instantánea del registro, no una certificación.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled pnpm exec prisma validate
+pnpm audit --json
+pnpm audit --prod --json
+```
+
+Suite definitiva después de regenerar Prisma durante el build, sin ejecución simultánea. Informes JSON completos en el directorio temporal privado de OpenCode, no en el repositorio público.
+
+- [Política de contraseñas](../src/lib/__tests__/password-policy.test.ts) y [rutas de cuentas](../src/app/api/admin/__tests__/users-routes.test.ts): alta/reset coherentes, Unicode, espacios, longitud UTF-8 sin truncado, normalización de email, auditoría sin secretos y propagación del fallo dentro de la transacción simulada.
+- [JWT](../src/lib/__tests__/auth-passkey.test.ts): corte absoluto de sesiones nuevas, ventana de transición al renovar tokens anteriores sin moverla en nuevos refrescos, rechazo de timestamp inválido y revocación/reactivación conservada.
+- [Origen](../src/lib/__tests__/request-security.test.ts) y [withAuth](../src/lib/__tests__/with-auth.test.ts): origen ajeno/cross-site rechazado antes de ejecutar escrituras, sin confiar en host reenviado; compatibilidad de clientes sin Origin.
+- [Límites](../src/lib/__tests__/authentication-rate-limit.test.ts): memoria compatible, comando Redis atómico sin identificador en claro, TTL/counter inválidos, caída/configuración incompleta denegadas sin degradar a memoria. **Fetch simulado; no se ha ejecutado EVAL en un Redis real.**
+- [RRHH](../src/lib/__tests__/payroll-access.test.ts), [API](../src/app/api/empleados/__tests__/routes.test.ts), [servicio](../src/lib/__tests__/employee-profile-service.test.ts) y [UI](../src/components/employees/__tests__/employee-area.test.tsx): legacy intacto, IDs nominativos restringidos, propiedad de empleado, sin cargar metadatos cuando se deniega, calendario/perfil separados y auditoría antes de servir PDF; fallo de auditoría impide entrega.
+
+No se ejecutaron migraciones, seeds ni lecturas/escrituras reales. Prisma/Auth/Storage/Redis simulados; las pruebas no demuestran rollback SQL, RLS remoto, coordinación entre instancias, enrolamiento MFA, navegación/E2E ni despliegue. GitHub Actions/Dependabot preparados pero no ejecutados en remoto. Redis y RRHH restringido siguen sin activar; [plan y participación humana pendiente](security-hardening.md).
+
+Vitest emite un aviso no bloqueante sobre el futuro cambio de `configLoader: 'native'` en Vite; no se ha migrado la configuración de módulos como parte de esta corrección de seguridad.
+
 ## Gastos corrientes sin autorización
 
 **30-12-2026:** **1.391 pruebas aprobadas en 164 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build de producción correctos.

@@ -116,6 +116,7 @@ export interface EmployeeProfilePayload {
   vacations: { id: string; startsOn: string; endsOn: string; notes: string }[]
   payslips: { id: string; year: number; month: number; fileName: string; createdAt: string }[]
   balance: EmployeeBalance | null
+  payrollAccess?: { read: boolean; manage: boolean }
   year: number
   today: string
 }

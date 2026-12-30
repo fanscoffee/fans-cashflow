@@ -38,13 +38,14 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Cuentas inactivas (29-12-2026, código local):** calendario y desplegable de Perfiles y nóminas filtran por rol y acceso no revocado (`authVersion >= 0`); PUT/POST de horarios rechazan inactivos bajo locks. Los bloques ocultos y perfiles históricos se conservan; consultas individuales por ID mantienen permiso gestor. No se modifica ninguna cuenta real.
 - **Mi horario individual (29-12-2026, código local):** perfil propio o seleccionado por gestor muestra solo calendario publicado de esa persona, en consulta; formulario/tablas de jornadas solo en Días trabajados y festivos. GET semanal admite `userId` con autorización/filtrado servidor, sin permitir consultas entre empleados. Gestores pueden leer históricos individuales de bajas sin incluirlos en el cuadrante conjunto.
 - **Acumulación laboral (30-12-2026, código local):** por decisión expresa, vacaciones y descanso por festivos pendientes se acumulan desde 2026 para años siguientes, sin caducidad automática; déficits conservados. Desglose de arrastre devengado y previsto para años futuros, sin saldos anteriores a 2026 ni créditos persistidos. Depende del histórico registrado. Sin migraciones ni consultas/mutaciones reales. [Fórmulas](flows/employee-profile.md#cálculo-de-vacaciones).
-- Última verificación de aplicación registrada: **1.391 pruebas aprobadas en 164 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (30-12-2026), con servicios reales aislados; migración del enum aplicada/verificada separadamente tras autorización. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
+- **Refuerzo de seguridad (30-12-2026, verificado en local; despliegue no comprobado):** Auth.js y repositorio público conservados; Next/sharp y transitivas corregidas, 0 avisos de audit en esta instantánea. Nueva política de alta/reset, sesiones de 8 horas con transición, comprobación de origen y auditoría de cuentas/descargas de nóminas. RRHH nominativo y Redis preparados **sin activar**; MFA, recuperación y configuración externa pendientes. No retirar permisos hasta confirmar responsables. GET de descarga escribe auditoría. [Plan y límites](security-hardening.md).
+- Última verificación de aplicación registrada: **1.433 pruebas aprobadas en 168 archivos**, TypeScript, ESLint, validación Prisma y **build de producción** correctos (30-12-2026), con servicios reales aislados. Sin migraciones/consultas reales en la fase de seguridad; la migración del enum se aplicó/verificó separadamente en la tarea anterior autorizada. No implica E2E ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 
 Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](../prisma/schema.prisma).
 
-- Next.js **16.3.4**, App Router; React/React DOM **19.2.4**, TypeScript estricto.
+- Next.js **16.5.3**, App Router; React/React DOM **19.2.4**, TypeScript estricto.
 - Auth.js/NextAuth **5.0.0-beta.32**, sesiones JWT, credenciales y rutas WebAuthn propias con SimpleWebAuthn 14.
 - Prisma 7 con adaptador PostgreSQL `@prisma/adapter-pg`; PostgreSQL asociado a Supabase. Storage privado separado.
 - Tailwind CSS 4, Recharts; React Hook Form + Zod 4.
@@ -86,7 +87,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 ## Invariantes y precauciones
 
 - Leer [AGENTS.md](../AGENTS.md) y las guías **instaladas** de Next antes de cambiar convenciones. Aquí existe `src/proxy.ts`, no un middleware Next activo. `params` en handlers es una promesa.
-- `withAuth` solo comprueba sesión con `user.id`; cada endpoint debe mantener sus controles de rol/función/propiedad. Ocultar un botón no autoriza la operación.
+- `withAuth` comprueba sesión con `user.id` y origen de escrituras; cada endpoint debe mantener sus controles de rol/función/propiedad. Ocultar un botón no autoriza la operación.
 - Enums de Prisma en inglés, valores SQL históricos en español mediante `@map`. [database-enums.ts](../src/lib/database-enums.ts) acepta aliases en entradas concretas. No traducir indiscriminadamente strings ni retirar compatibilidad sin revisar consumidores.
 - La extensión Prisma convierte texto persistido a mayúsculas recursivamente salvo excepciones; el proveedor hace algo parecido con inputs. `data-preserve-input` solo evita la transformación de interfaz.
 - No sustituir `Decimal` por sumas flotantes en pagos. Preservar bloqueos transaccionales y restricciones SQL no representadas en Prisma.

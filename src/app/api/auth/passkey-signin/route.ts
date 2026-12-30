@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
 import { signIn } from "@/lib/auth"
-import { checkRateLimit, requestAddress } from "@/lib/rate-limit"
+import { checkAuthenticationRateLimit, requestAddress } from "@/lib/rate-limit"
+import { isTrustedMutation } from "@/lib/request-security"
 
 const passkeySigninSchema = z.object({
   challenge: z.string().min(16).max(512),
 })
 
 export async function POST(request: Request) {
+  if (!isTrustedMutation(request)) return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 })
   try {
-    const rateLimit = checkRateLimit(`passkey-signin:${requestAddress(request)}`, 10, 60_000)
+    const rateLimit = await checkAuthenticationRateLimit(`passkey-signin:${requestAddress(request)}`, 10, 60_000)
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } })
     }

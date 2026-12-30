@@ -47,6 +47,16 @@ describe("employee profile UI", () => {
     expect(await screen.findByText("Pendiente de configurar")).toBeInTheDocument()
     expect(screen.queryByText("Generadas hasta hoy")).not.toBeInTheDocument()
   })
+  it("hides payroll controls and files from a manager without HR permission while retaining the profile", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      ...payload, payslips: [], payrollAccess: { read: false, manage: false },
+    }))
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByText("La consulta de nóminas está reservada a los responsables de RRHH autorizados.")
+    expect(screen.queryByRole("link", { name: /Descargar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Publicar nómina" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Guardar fecha de entrada" })).toBeInTheDocument()
+  })
   it("shows ordinary accrual and compensatory rest in the combined balance", async () => {
     render(<EmployeeProfilePanel userId="worker" />)
     await screen.findByRole("heading", { name: "Empleado Uno" })

@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({
       updateMany: vi.fn(),
     },
     $transaction: vi.fn(),
+    auditEvent: { create: vi.fn() },
   },
 }))
 
@@ -30,7 +31,7 @@ import { FIRST_REACTIVATED_AUTH_VERSION } from "@/lib/user-access"
 const adminSession = { user: { id: "admin-1", role: "ADMIN" } }
 const context = { params: Promise.resolve({ userId: "user-2" }) }
 const deleteRequest = () => jsonRequest("http://localhost/api/admin/users/user-2", "DELETE")
-const reactivateRequest = (body: unknown = { password: "new-secret", reactivate: true }) =>
+const reactivateRequest = (body: unknown = { password: "new-secure-secret", reactivate: true }) =>
   jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", body)
 const accessTransaction = {
   user: { findUnique: vi.fn(), updateMany: vi.fn() },
@@ -50,8 +51,10 @@ function jsonRequest(url: string, method: string, body?: unknown) {
 describe("admin user routes", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.auditEvent.create).mockReset()
     vi.mocked(auth).mockResolvedValue(adminSession as any)
     vi.mocked(hash).mockResolvedValue("hashed-password")
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
   })
 
   it("lists users only for ADMIN", async () => {
@@ -81,7 +84,7 @@ describe("admin user routes", () => {
     const duplicate = await POST(jsonRequest("http://localhost/api/admin/users", "POST", {
       name: "Ana García",
       email: "ana@example.com",
-      password: "secret1",
+      password: "new-secure-secret",
       role: "SOCIO",
     }))
     expect(duplicate.status).toBe(400)
@@ -90,16 +93,22 @@ describe("admin user routes", () => {
     vi.mocked(prisma.user.create).mockResolvedValue({ id: "user-2", name: "Ana García", email: "ana@example.com", role: "SOCIO" } as any)
     const response = await POST(jsonRequest("http://localhost/api/admin/users", "POST", {
       name: "Ana García",
-      email: "ana@example.com",
-      password: "secret1",
+      email: " ANA@EXAMPLE.COM ",
+      password: "new-secure-secret",
       role: "SOCIO",
     }))
     expect(response.status).toBe(201)
     await expect(response.json()).resolves.toMatchObject({ id: "user-2", email: "ana@example.com" })
-    expect(hash).toHaveBeenCalledWith("secret1", 10)
+    expect(hash).toHaveBeenCalledWith("new-secure-secret", 10)
     expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ password: "hashed-password" }),
+      data: expect.objectContaining({ email: "ana@example.com", password: "hashed-password" }),
     }))
+    expect(prisma.user.findUnique).toHaveBeenLastCalledWith({ where: { email: "ana@example.com" } })
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith({ data: {
+      actorId: "admin-1", action: "USUARIO_CREADO", recordType: "User", recordId: "user-2",
+      after: { role: "SOCIO" },
+    } })
+    expect(prisma.user.create).toHaveBeenCalledBefore(vi.mocked(prisma.auditEvent.create))
   })
 
   it("returns a server error when user creation fails", async () => {
@@ -109,7 +118,7 @@ describe("admin user routes", () => {
     const response = await POST(jsonRequest("http://localhost/api/admin/users", "POST", {
       name: "Ana García",
       email: "ana@example.com",
-      password: "secret1",
+      password: "new-secure-secret",
       role: "SOCIO",
     }))
     expect(response.status).toBe(500)
@@ -118,7 +127,7 @@ describe("admin user routes", () => {
 
   it("updates passwords only for ADMIN and never returns the hash", async () => {
     vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 })
-    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secret" }), context)
+    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secure-secret" }), context)
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ ok: true })
@@ -126,24 +135,54 @@ describe("admin user routes", () => {
       where: { id: "user-2", authVersion: { gte: 0 } },
       data: { password: "hashed-password", authVersion: { increment: 1 } },
     })
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith({ data: {
+      actorId: "admin-1", action: "USUARIO_PASSWORD_CAMBIADO", recordType: "User", recordId: "user-2",
+    } })
+    expect(prisma.user.updateMany).toHaveBeenCalledBefore(vi.mocked(prisma.auditEvent.create))
 
     vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
-    expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secret" }), context)).status).toBe(401)
+    expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secure-secret" }), context)).status).toBe(401)
     expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "short" }), context)).status).toBe(401)
   })
 
   it("returns validation and persistence errors while updating a password", async () => {
     expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "short" }), context)).status).toBe(400)
     vi.mocked(prisma.user.updateMany).mockRejectedValueOnce(new Error("update failed"))
-    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secret" }), context)
+    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secure-secret" }), context)
     expect(response.status).toBe(500)
     await expect(response.json()).resolves.toEqual({ error: "Error al actualizar la contraseña" })
   })
 
   it("cannot reactivate an account by changing its password", async () => {
     vi.mocked(prisma.user.updateMany).mockResolvedValueOnce({ count: 0 })
-    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secret" }), context)
+    const response = await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secure-secret" }), context)
     expect(response.status).toBe(404)
+    expect(prisma.auditEvent.create).not.toHaveBeenCalled()
+  })
+
+  it.each(["short", " ".repeat(20), "passwordpassword", "á".repeat(37)])("applies the same new-password policy to account creation and reset", async (password) => {
+    expect((await POST(jsonRequest("http://localhost/api/admin/users", "POST", {
+      name: "Test", email: "test@example.invalid", password, role: "EMPLOYEE",
+    }))).status).toBe(400)
+    expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password }), context)).status).toBe(400)
+    expect(hash).not.toHaveBeenCalled()
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("propagates audit errors through the account-creation and password-reset transaction callbacks", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.user.create).mockResolvedValue({ id: "user-2", role: "EMPLOYEE" } as any)
+    vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(prisma.auditEvent.create).mockRejectedValue(new Error("audit unavailable"))
+    const rejected: unknown[] = []
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => {
+      try { return await run(prisma) } catch (error) { rejected.push(error); throw error }
+    })
+    expect((await POST(jsonRequest("http://localhost/api/admin/users", "POST", {
+      name: "Test", email: "test@example.invalid", password: "new-secure-secret", role: "EMPLOYEE",
+    }))).status).toBe(500)
+    expect((await PATCH(jsonRequest("http://localhost/api/admin/users/user-2", "PATCH", { password: "new-secure-secret" }), context)).status).toBe(500)
+    expect(rejected).toHaveLength(2)
   })
 })
 
@@ -219,7 +258,7 @@ describe("changing account access", () => {
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ ok: true })
-    expect(hash).toHaveBeenCalledWith("new-secret", 10)
+    expect(hash).toHaveBeenCalledWith("new-secure-secret", 10)
     expect(accessTransaction.user.findUnique).toHaveBeenCalledWith({
       where: { id: "user-2", role: { in: ["EMPLOYEE", "PARTNER", "BAKERY"] }, authVersion: { lt: 0 } },
       select: { authVersion: true },

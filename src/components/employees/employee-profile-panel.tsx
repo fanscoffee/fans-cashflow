@@ -134,7 +134,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
     {tab === "nominas" && <div className="ui-panel space-y-4">
       <h3 className="text-lg font-semibold">Mis nóminas</h3>
       <p className="text-xs text-gray-600">Documentos PDF privados. No se calculan salarios ni se ejecutan pagos desde aquí.</p>
-      {manage && data.profile && <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+      {manage && data.payrollAccess?.manage !== false && data.profile && <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
         form.set("year", String(year))
@@ -144,10 +144,10 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
         <label className="text-sm">Nómina PDF<input name="file" type="file" required accept="application/pdf,.pdf" /></label>
         <button disabled={saving} className="ui-button ui-button-primary">Publicar nómina</button>
       </form>}
-      {data.payslips.length === 0 ? <p>No hay nóminas publicadas para este año.</p> : <ul className="divide-y">
+      {data.payrollAccess?.read === false ? <p>La consulta de nóminas está reservada a los responsables de RRHH autorizados.</p> : data.payslips.length === 0 ? <p>No hay nóminas publicadas para este año.</p> : <ul className="divide-y">
         {data.payslips.map((payslip) => <li key={payslip.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <a className="font-medium text-blue-700 underline" href={`/api/empleados/nominas/${encodeURIComponent(payslip.id)}`}>Descargar {payslip.month}/{payslip.year} — {payslip.fileName}</a>
-          {manage && <button className="ui-button ui-button-small" disabled={saving} onClick={() => {
+          {manage && data.payrollAccess?.manage !== false && <button className="ui-button ui-button-small" disabled={saving} onClick={() => {
             if (window.confirm("¿Retirar esta nómina? Dejará de estar disponible para el empleado; se conservará el histórico privado.")) void save({}, "DELETE", `/api/empleados/nominas/${encodeURIComponent(payslip.id)}`)
           }}>Retirar nómina</button>}
         </li>)}

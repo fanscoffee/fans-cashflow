@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { generateAuthenticationOptions } from "@simplewebauthn/server"
 import { prisma } from "@/lib/prisma"
-import { checkRateLimit, requestAddress } from "@/lib/rate-limit"
+import { checkAuthenticationRateLimit, requestAddress } from "@/lib/rate-limit"
+import { isTrustedMutation } from "@/lib/request-security"
 import { FIRST_ACTIVE_AUTH_VERSION } from "@/lib/user-access"
 import {
   AUTHENTICATION_CHALLENGE,
@@ -13,8 +14,9 @@ import {
 type PasskeyRow = { id: string; credentialId: string; transports: string | null }
 
 export async function POST(request: Request) {
+  if (!isTrustedMutation(request)) return NextResponse.json({ error: "Origen no autorizado" }, { status: 403 })
   try {
-    const rateLimit = checkRateLimit(`passkey-options:${requestAddress(request)}`, 10, 60_000)
+    const rateLimit = await checkAuthenticationRateLimit(`passkey-options:${requestAddress(request)}`, 10, 60_000)
     if (!rateLimit.allowed) {
       return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } })
     }

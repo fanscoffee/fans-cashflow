@@ -99,6 +99,11 @@ describe("employee profile persistence", () => {
       profileId: "profile", date: { gte: new Date("2025-01-01T00:00:00Z"), lt: new Date("2026-01-01T00:00:00Z") },
     } }))
   })
+  it("does not query payroll metadata when the route denies HR access", async () => {
+    const result = await readEmployeeProfile("employee", 2026, false)
+    expect(result.payslips).toEqual([])
+    expect(prisma.employeePayslip.findMany).not.toHaveBeenCalled()
+  })
   it("locks, records a day and audits the actor without touching cash shifts", async () => {
     await changeEmployeeProfile("employee", "manager", day)
     expect(prisma.$executeRaw).toHaveBeenCalled()

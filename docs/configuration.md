@@ -11,6 +11,10 @@ Solo nombres y finalidad; no se ha leído `.env` ni se copian valores de ejemplo
 | `AUTH_SECRET` | Secreto principal de Auth.js |
 | `NEXTAUTH_SECRET` | Respaldo si falta AUTH_SECRET; en producción se exige secreto de al menos 32 caracteres |
 | `NEXTAUTH_URL` | Origen de WebAuthn: hostname como RP_ID y origen esperado; validación estricta de URL en producción |
+| `AUTH_RATE_LIMIT_BACKEND` | `memory` predeterminado; `redis` exige backend REST y falla cerrado si no funciona. No activado automáticamente |
+| `AUTH_RATE_LIMIT_REDIS_URL`, `AUTH_RATE_LIMIT_REDIS_TOKEN` | Endpoint HTTPS/token Redis REST solo servidor; contador/TTL atómicos. No publicar secretos ni crear servicios sin aprobación |
+| `PAYROLL_ACCESS_MODE` | `legacy` predeterminado conserva ADMIN/PARTNER; `restricted` exige responsables confirmados. Cualquier otro valor falla cerrado |
+| `PAYROLL_MANAGER_USER_IDS` | IDs nominativos ADMIN/PARTNER separados por comas, solo servidor. No concede gestión a EMPLOYEE ni sustituye propiedad |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto para Storage y helpers SSR/browser |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave pública de helpers Supabase, no usada por la autenticación principal Auth.js |
 | `SUPABASE_SERVICE_ROLE_KEY` | Credencial **solo servidor** para archivos privados; jamás prefijar NEXT_PUBLIC ni pasarla a cliente |
@@ -55,5 +59,7 @@ Los workers/modelos bajo `public` deben desplegarse con la aplicación. La lectu
 - `write-excel-file` está fijado y se usan utilidades internas para workbook; probar exportación si se actualiza.
 - Hay overrides de seguridad y un patch local para `node-fetch@2.7.0`; no borrarlos sin revisar motivo/lockfile.
 - No existe cliente bancario/Meta WhatsApp activo ni servicio OCR remoto.
+
+Refuerzo local del 30-12-2026: Next/config 16.5.3, sharp 0.35.6, Zod 4.6.7 y Vitest 4.1.12, con overrides transitivos revisados. Dependabot y workflow de audit preparados sin scripts de instalación ni secretos; no se afirma su ejecución remota. [Guía de activación, MFA pendiente y checklist organizativa](security-hardening.md).
 
 Volver: [índice](README.md) · [desarrollo](development.md).

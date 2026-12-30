@@ -4,7 +4,7 @@
 
 Disparador: submit en [`/`](../pages/home.md) o [`/login`](../pages/login.md); público. Email/contraseña validados por formulario → `signIn("credentials", redirect:false)` → handlers Auth.js → [auth.ts](../../src/lib/auth.ts), consulta User/bcrypt/estado de acceso → JWT.
 
-Éxito consulta sesión y navega al destino de rol. `/` intenta hasta 10 consultas de sesión y recarga completa; `/login` usa router.push. Fallo visible conserva formulario; submit bloqueado mientras carga. No hay alta pública ni email de recuperación.
+Éxito consulta sesión y navega al destino de rol. `/` intenta hasta 10 consultas de sesión y recarga completa; `/login` usa router.push. Fallo visible conserva formulario; submit bloqueado mientras carga. No hay alta pública ni email de recuperación. Altas/cambios nuevos exigen la política compartida de 15 caracteres útiles y máximo 72 bytes; el login conserva contraseñas anteriores para no bloquear usuarios. No se ha impuesto MFA.
 
 ## Passkey
 
@@ -14,7 +14,7 @@ Disparador: submit en [`/`](../pages/home.md) o [`/login`](../pages/login.md); p
 4. POST verify valida desafío/origen/RP/credencial, actualiza contador y estado de desafío.
 5. POST passkey-signin canjea token de challenge a sesión Auth.js.
 
-Cancelar dispositivo no registra éxito ni debe marcarse como login. Rate limit por proceso; errors 400/401/429 según fase. No se persistió ninguna credencial durante esta revisión.
+Cancelar dispositivo no registra éxito ni debe marcarse como login. Rate limit en memoria por defecto o Redis REST configurable, sin degradación a memoria cuando el backend elegido falla; errors 400/401/429 según fase. Redis no se ha provisionado ni activado en esta tarea. POST propios verifican origen; SameSite/CSRF de Auth.js permanecen.
 
 ## Registro/borrado propios
 
@@ -22,12 +22,14 @@ PasskeyManager desde empleado/socio: GET register genera desafío de registro �
 
 ## Sesión y salida
 
-Proxy redirige pantallas por rol; `withAuth` en API exige user.id. JWT vuelve a contrastar User/authVersion; no asumir que la sesión contiene permisos perpetuos. Cabecera llama signOut; `useAutoLogout` se activa para EMPLOYEE en `/empleado` y `/empleado/perfil`, 2 minutos sin actividad.
+Proxy redirige pantallas por rol; `withAuth` en API exige user.id y rechaza escrituras cross-site. JWT vuelve a contrastar User/authVersion; no asumir permisos perpetuos. Las sesiones nuevas tienen duración y corte absoluto de 8 horas desde login; refrescar no amplía ese instante. Tokens antiguos sin timestamp reciben una ventana transitoria persistida al renovar cookie, sin cierre masivo ni exención perpetua; hasta renovar siguen sujetos a su expiración original. Cabecera llama signOut; `useAutoLogout` se activa para EMPLOYEE en `/empleado` y `/empleado/perfil`, 2 minutos sin actividad del navegador, no cierre global por inactividad en servidor.
 
 ## Administración
 
 ADMIN en `/admin`: alta → POST users → hash/cuenta → recarga. Cambiar clave/reactivar → PATCH userId; DELETE revoca lógicamente solo roles admitidos. Operaciones de acceso actualizan authVersion/credenciales según acción y controlan estado previo en transacción. No borran usuario ni sus registros de negocio.
 
-Cambiar pantalla/cancelar editor no escribe; confirmar revocación sí invalida accesos. Se comprueba mínimo de clave y truncado bcrypt; no copiar fixtures/cuentas seed en docs.
+Cambiar pantalla/cancelar editor no escribe; confirmar revocación sí invalida accesos. Alta y reset de contraseña se auditan en la misma transacción sin secreto/hash. Email nuevo se normaliza; política de claves compartida UI/API, sin verificación global de claves filtradas. No copiar fixtures/cuentas seed en docs.
+
+Fase actual: Auth.js conservado, repositorio público y RRHH nominativo preparado sin cambiar los accesos actuales. MFA exigible, invitaciones y recuperación siguen pendientes del plan de transición y participación de usuarios. [Activación y límites](../security-hardening.md).
 
 Fuentes y métodos: [API acceso](../api/access.md), [user-access.ts](../../src/lib/user-access.ts), [proxy.ts](../../src/proxy.ts), [roles.ts](../../src/lib/roles.ts).

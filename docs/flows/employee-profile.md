@@ -8,7 +8,7 @@ El aviso «Configura el depósito employee-documents como privado» agrupaba var
 
 ## Decisiones confirmadas
 
-- **Administrador y socios** gestionan la información laboral y pueden consultar nóminas de los empleados.
+- **Administrador y socios** gestionan la información laboral. Nóminas mantiene su acceso actual en modo `legacy`; la restricción a responsables RRHH nominativos está preparada, pendiente de confirmar personas y activarla expresamente.
 - El empleado (`EMPLOYEE`/alias `EMPLEADO`) **solo consulta sus propios datos** y descarga sus PDFs; no solicita vacaciones ni altera saldos.
 - Registrar la fecha real de entrada en la empresa; no reutilizar la fecha de creación de la cuenta.
 - Vacaciones: **2,5 días naturales por mes de alta, máximo 30 por año**, con prorrateo diario de meses incompletos.
@@ -112,6 +112,8 @@ Seguridad: ambas tablas con RLS y sin grants/políticas cliente; Auth.js/Prisma 
 
 ## Nóminas privadas
 
+Permiso de RRHH preparado por decisión del 30-12-2026: modo predeterminado `legacy` conserva gestores actuales; `restricted` usa IDs nominativos ADMIN/PARTNER, sin ampliar acceso a empleados ni cambiar permisos de horarios. **No activado hasta confirmar responsables.** GET del perfil comunica permisos y no consulta documentos sin autorización. Descarga autorizada audita actor/empleado/documento antes de enviar el PDF; si falla la auditoría no entrega. No demuestra apertura del archivo por el destinatario. [Guía de activación](../security-hardening.md).
+
 PDF real por cabecera `%PDF-`, MIME `application/pdf`, tamaño positivo hasta **6 MiB**. Se publica para un empleado y mes/año; se admite más de un PDF por periodo (p. ej., paga extra).
 
 - Depósito separado `employee-documents`; el servidor comprueba que existe y no es público antes de operar.
@@ -143,6 +145,6 @@ Sin migración, la API informa 503 cuando detecta tablas ausentes; sin depósito
 5. Iniciar sesión como ADMIN o SOCIO → **Gestión → Equipo** → seleccionar empleado.
 6. Registrar y guardar su **fecha de entrada**, si aún no está configurada.
 7. Seleccionar el **año**, apartado **Nóminas**, mes y PDF individual del empleado; pulsar **Publicar nómina**. No subir un PDF colectivo con las nóminas de varias personas.
-8. El empleado entra con su propia cuenta → **Perfil → Nóminas** y descarga únicamente sus documentos. ADMIN/PARTNER mantienen acceso de gestión a todos, según la decisión del producto.
+8. El empleado entra con su propia cuenta → **Perfil → Nóminas** y descarga únicamente sus documentos. ADMIN/PARTNER mantienen acceso de gestión a todos mientras siga `legacy`; con RRHH restringido solo los responsables nominados gestionan/consultan nóminas ajenas. No activar sin confirmarlos.
 
 La vinculación al empleado se hace desde Equipo al publicar; no basta con copiar archivos manualmente al bucket. Si se publicó al empleado equivocado, retirar el documento y publicarlo para el correcto. Retirar no revoca archivos ya descargados.

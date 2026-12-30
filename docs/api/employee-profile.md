@@ -27,6 +27,10 @@ Errores: 401 sin sesión, 403 permiso, 400 formato/regla inválida, 404 recurso,
 
 La API devuelve nombres de archivo y enlaces propios, nunca credenciales, rutas de objeto, contraseñas o información de otros empleados en la consulta personal. [Permisos compartidos](../../src/lib/employee-profile.ts), [HTTP](../../src/lib/employee-profile-http.ts).
 
+**RRHH por fases:** `PAYROLL_ACCESS_MODE=legacy` mantiene ADMIN/PARTNER; `restricted` permite gestionar/leer nóminas ajenas solo a los IDs ADMIN/PARTNER confirmados en `PAYROLL_MANAGER_USER_IDS`. EMPLOYEE conserva consulta propia. La restricción aún no se ha activado; no cambia horarios/jornadas/vacaciones. GET del perfil añade `payrollAccess: {read, manage}` y no consulta ni devuelve metadatos de nóminas cuando se deniega. Subida/retirada/descarga verifican el mismo permiso en servidor.
+
+GET de descarga autorizado genera `EMPLOYEE_PAYSLIP_SERVED` con actor/empleado/ID antes de responder; si falla auditoría no entrega PDF. Es entrega preparada, no prueba de apertura por el usuario. No registra contenido ni claves. Este GET ahora escribe auditoría; no ejecutarlo como una lectura inocua en investigaciones. [Activación y pendientes](../security-hardening.md).
+
 ## Cuadrante semanal
 
 - GET `week`: lunes YYYY-MM-DD, por defecto semana actual Madrid; devuelve `startsOn`, `revision` (0 si inexistente), `publishedAt`, `holidayDates`, `employees` (id/nombre/alta), `blocks` (id/userId/date/startsAt/endsAt), `vacations` (userId/startsOn/endsOn). EMPLOYEE obtiene exclusivamente su identidad, bloques y ausencias mediante filtros SQL. Sin correos, notas ni metadatos de nóminas. GET no escribe.
