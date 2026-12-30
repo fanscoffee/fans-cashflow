@@ -3,7 +3,7 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto"
 import { isoCBOR } from "@simplewebauthn/server/helpers"
 import type { NextRequest } from "next/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { POST as authenticate } from "../authenticate/route"
 import { GET as register, POST as finishRegistration } from "../register/route"
@@ -37,10 +37,10 @@ vi.mock("@/lib/prisma", () => ({
   },
 }))
 
-function request(path: string, body?: object) {
+function request(path: string, body?: object, cookie?: string) {
   return new Request(`${origin}/api/passkeys/${path}`, body && {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
     body: JSON.stringify(body),
   }) as NextRequest
 }
@@ -58,6 +58,7 @@ function authenticatorData(flags: number, counter: number) {
 }
 
 describe("WebAuthn credential format", () => {
+  afterEach(() => vi.unstubAllEnvs())
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
@@ -102,12 +103,32 @@ describe("WebAuthn credential format", () => {
     })
   })
 
-  it("verifies a stored credential ID and public key without rewriting them", async () => {
+  it.each(["off", "required"])("verifies an existing credential without rewriting it with browser binding %s", async (mode) => {
+    vi.stubEnv("PASSKEY_BROWSER_BINDING", mode)
+    vi.stubEnv("AUTH_SECRET", "test-secret-for-browser-binding-only-1234")
     vi.mocked(prisma.passkey.findUnique).mockResolvedValue({
       id: "stored-key", userId: user.id, user, credentialId,
       publicKey: credentialPublicKey, counter: BigInt(1), transports: '["internal"]',
     } as any)
-    const options = await (await authenticate(request("authenticate", { email: user.email }))).json()
+    const optionsResponse = await authenticate(request("authenticate", { email: ` ${user.email.toUpperCase()} ` }))
+    const options = await optionsResponse.json()
+    const cookie = optionsResponse.headers.get("set-cookie")?.split(";")[0]
+    expect(optionsResponse.headers.get("cache-control")).toContain("no-store")
+    expect(prisma.user.findUnique).toHaveBeenLastCalledWith({
+      where: { email: user.email, authVersion: { gte: 0 } },
+      select: { id: true, passkeys: { select: { id: true, credentialId: true, transports: true } } },
+    })
+    if (mode === "required") {
+      expect(options.challenge).toHaveLength(86)
+      expect(cookie).toBeTruthy()
+      expect(optionsResponse.headers.get("set-cookie")).toContain("HttpOnly")
+      expect(optionsResponse.headers.get("set-cookie")).toContain("SameSite=strict")
+      const before = vi.mocked(prisma.passkey.findUnique).mock.calls.length
+      expect((await verify(request("verify", { challenge: options.challenge, credential: { id: credentialId } }))).status).toBe(401)
+      expect(prisma.passkey.findUnique).toHaveBeenCalledTimes(before)
+    } else {
+      expect(cookie).toBeUndefined()
+    }
     expect(options.allowCredentials).toEqual([{ id: credentialId, transports: ["internal"], type: "public-key" }])
     expect(options.userVerification).toBe("required")
 
@@ -124,7 +145,7 @@ describe("WebAuthn credential format", () => {
           signature: signature.toString("base64url"),
         },
       },
-    }))
+    }, cookie))
     expect(result.status).toBe(200)
     expect(prisma.passkey.updateMany).toHaveBeenCalledWith({
       where: { id: "stored-key", counter: BigInt(1) }, data: { counter: BigInt(2) },

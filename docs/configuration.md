@@ -11,8 +11,8 @@ Solo nombres y finalidad; no se ha leído `.env` ni se copian valores de ejemplo
 | `AUTH_SECRET` | Secreto principal de Auth.js |
 | `NEXTAUTH_SECRET` | Respaldo si falta AUTH_SECRET; en producción se exige secreto de al menos 32 caracteres |
 | `NEXTAUTH_URL` | Origen de WebAuthn: hostname como RP_ID y origen esperado; validación estricta de URL en producción |
-| `AUTH_RATE_LIMIT_BACKEND` | `memory` predeterminado; `redis` exige backend REST y falla cerrado si no funciona. No activado automáticamente |
-| `AUTH_RATE_LIMIT_REDIS_URL`, `AUTH_RATE_LIMIT_REDIS_TOKEN` | Endpoint HTTPS/token Redis REST solo servidor; contador/TTL atómicos. No publicar secretos ni crear servicios sin aprobación |
+| `AUTH_RATE_LIMIT_BACKEND` | `memory` predeterminado; `postgres` reutiliza Prisma/Supabase, exige migración propia y falla cerrado ante error. No activado automáticamente; Redis retirado |
+| `PASSKEY_BROWSER_BINDING` | `off` predeterminado conserva login; `required` exige cookie privada en verificación/canje de passkey, incluido proveedor Auth.js. Probar navegadores antes de activar |
 | `PAYROLL_ACCESS_MODE` | `legacy` predeterminado conserva ADMIN/PARTNER; `restricted` exige responsables confirmados. Cualquier otro valor falla cerrado |
 | `PAYROLL_MANAGER_USER_IDS` | IDs nominativos ADMIN/PARTNER separados por comas, solo servidor. No concede gestión a EMPLOYEE ni sustituye propiedad |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto para Storage y helpers SSR/browser |
@@ -29,6 +29,8 @@ Perfil laboral reutiliza URL/credencial servidor de Storage, pero necesita un de
 
 Prisma runtime ajusta el parámetro pgbouncer para el pooler Supabase transaccional reconocido en `prisma.ts`. La CLI prioriza DIRECT_URL, después DATABASE_URL y finalmente un destino local de respaldo; no asumir que CLI/runtime conectan al mismo destino sin revisar configuración.
 
+Contadores de autenticación: migración aplicada/verificada por petición expresa el 30-12-2026 en la base configurada (44 al día), sin modificar `.env` ni variables remotas. `memory`/vinculación `off` siguen predeterminados; no activar controles por el mero hecho de desplegar código. Confirmar destino de Vercel y validar cambios de configuración por separado.
+
 ## Archivos de configuración
 
 | Fuente | Efecto |
@@ -39,6 +41,7 @@ Prisma runtime ajusta el parámetro pgbouncer para el pooler Supabase transaccio
 | [tsconfig.json](../tsconfig.json) | Modo estricto, alias `@/*` y plugins Next |
 | [prisma.config.ts](../prisma.config.ts) | Esquema/migraciones y datasource CLI |
 | [vitest.config.ts](../vitest.config.ts) | jsdom, setup, alias y cobertura V8 |
+| [vitest.postgres.config.mts](../vitest.postgres.config.mts) | Suite SQL separada; solo destino local con nombre reservado y base vacía, sin Storage. `pnpm test:postgres:local` crea el destino temporal sin usar `.env` |
 | [eslint.config.mjs](../eslint.config.mjs) | Reglas Next/TypeScript e ignores |
 | [postcss.config.mjs](../postcss.config.mjs) | Tailwind 4 |
 

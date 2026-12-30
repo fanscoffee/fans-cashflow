@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { checkAuthenticationRateLimit, requestAddress } from "@/lib/rate-limit"
 import { isTrustedMutation } from "@/lib/request-security"
 import { isUserAccessRevoked } from "@/lib/user-access"
+import { verifyPasskeyBrowserChallenge } from "@/lib/passkey-browser-binding"
 import {
   AUTHENTICATION_CHALLENGE,
   ORIGINS,
@@ -32,6 +33,9 @@ export async function POST(request: Request) {
       challenge.length > 512
     ) {
       return NextResponse.json({ error: "Datos incompletos" }, { status: 400 })
+    }
+    if (!verifyPasskeyBrowserChallenge(request, challenge)) {
+      return NextResponse.json({ error: "Autenticación fallida" }, { status: 401 })
     }
 
     const passkey = await prisma.passkey.findUnique({

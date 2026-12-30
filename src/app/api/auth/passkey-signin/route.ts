@@ -3,6 +3,7 @@ import { z } from "zod"
 import { signIn } from "@/lib/auth"
 import { checkAuthenticationRateLimit, requestAddress } from "@/lib/rate-limit"
 import { isTrustedMutation } from "@/lib/request-security"
+import { verifyPasskeyBrowserChallenge } from "@/lib/passkey-browser-binding"
 
 const passkeySigninSchema = z.object({
   challenge: z.string().min(16).max(512),
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } })
     }
     const input = passkeySigninSchema.parse(await request.json())
+    if (!verifyPasskeyBrowserChallenge(request, input.challenge)) {
+      return NextResponse.json({ error: "Autenticación fallida" }, { status: 401 })
+    }
 
     const result = await signIn("passkey-credentials", {
       challenge: input.challenge,
