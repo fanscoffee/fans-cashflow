@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { checkAuthenticationRateLimit, requestAddress } from "@/lib/rate-limit"
 import { isTrustedMutation } from "@/lib/request-security"
 import { FIRST_ACTIVE_AUTH_VERSION } from "@/lib/user-access"
+import { issuePasskeyBrowserChallenge, passkeyBrowserCookieName, passkeyBrowserCookieOptions } from "@/lib/passkey-browser-binding"
 import {
   AUTHENTICATION_CHALLENGE,
   challengeExpiresAt,
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Demasiadas solicitudes" }, { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } })
     }
     const body = await request.json().catch(() => ({}))
-    const email = typeof body?.email === "string" ? body.email.trim() : ""
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : ""
+    if (email.length > 254) return NextResponse.json({ error: "Email no válido" }, { status: 400 })
 
     let passkeys: PasskeyRow[] = []
     let userId: string | null = null
@@ -50,8 +52,11 @@ export async function POST(request: Request) {
       )
     }
 
+    const binding = issuePasskeyBrowserChallenge(request)
     const options = await generateAuthenticationOptions({
       rpID: RP_ID,
+      // SimpleWebAuthn interpreta strings como UTF-8 y los recodifica.
+      ...(binding ? { challenge: new Uint8Array(Buffer.from(binding.challenge, "base64url")) } : {}),
       allowCredentials: passkeys.map((pk) => ({
         id: pk.credentialId,
         transports: transportsFromJSON(pk.transports),
@@ -71,7 +76,9 @@ export async function POST(request: Request) {
       },
     })
 
-    return NextResponse.json(options)
+    const response = NextResponse.json(options, { headers: { "Cache-Control": "private, no-store" } })
+    if (binding) response.cookies.set(passkeyBrowserCookieName(), binding.token, passkeyBrowserCookieOptions())
+    return response
   } catch (error) {
     console.error("Error generating authentication options:", error)
     return NextResponse.json(

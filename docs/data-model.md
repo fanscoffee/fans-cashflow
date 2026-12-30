@@ -1,6 +1,6 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **64 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026, calendario semanal aplicado/verificado con autorización el 29-12-2026 y enum REGISTERED aplicado/verificado con autorización el 30-12-2026 en la base configurada. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **65 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026, calendario semanal aplicado/verificado con autorización el 29-12-2026 y enum REGISTERED aplicado/verificado con autorización el 30-12-2026 en la base configurada. AuthenticationRateLimit **aplicada/verificada por petición expresa el 30-12-2026**: 44 migraciones al día; backend apagado por defecto. Otros destinos requieren comprobación propia. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
 
 ## Relaciones por dominio
 
@@ -45,6 +45,7 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 | `User` | ID cuid, email único, hash contraseña, nombre, rol y `authVersion`; origen de registros/auditoría. No exponer hash ni passkeys desde listados |
 | `Passkey` | Credencial única, clave pública, contador BigInt, transportes serializados y usuario; cascade al eliminar usuario |
 | `WebAuthnChallenge` | Challenge único, propósito, usuario opcional, caducidad/consumo y token de acceso opcional; índices propósito/usuario/expiración |
+| `AuthenticationRateLimit` | Contador efímero solo servidor por hash SHA-256 de clave de límite, sin email/IP en claro ni FKs de usuarios/negocio; expiración TIMESTAMPTZ indexada. Upsert atómico, contador acotado y limpieza de hasta 100 expiradas por petición. RLS y sin grants cliente. Migración aplicada/verificada en la base configurada; uso aplicativo solo con backend postgres activado, todavía no activado |
 | `Shift` | Fecha/franja única; ingresos efectivo/bancos, gasto agregado legacy, apertura/cierre, estado y creador. SQL parcial: un ABIERTO global |
 | `ShiftClose` | Uno por turno; número/TPV, fechas de apertura/cierre, ventas brutas/netas, devoluciones/descuentos, medios e IVA 4/10, observación y confirmador. Identidad de cierre TPV/número única en SQL |
 | `Expense` | Gasto legacy de turno: proveedor e importe; alta retirada de API, edición/borrado siguen |

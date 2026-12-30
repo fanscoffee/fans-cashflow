@@ -2,9 +2,63 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Aplicación autorizada del contador en Supabase
+
+**30-12-2026:** se repiten **9 pruebas SQL locales** antes de aplicar. Preflight de catálogo/historial sobre ambas conexiones verifica mismo proyecto runtime/CLI/Storage, 43 migraciones completas sin fallidas/checksums divergentes, única pendiente la del contador y tabla destino ausente. Se aplica únicamente `20261230010000_add_authentication_rate_limits` con `prisma migrate deploy` **7.10.0**, en runner Linux temporal por incompatibilidad TLS del CLI nativo macOS; CA oficial y comprobación estricta, sin deshabilitar validación. No se modifican archivos de entorno ni configuración TLS del servicio.
+
+Verificación remota posterior: **44 migraciones completadas, 0 pendientes/fallidas y 0 diferencias de checksum** en ambas conexiones. RLS, cero políticas cliente, sin grants PUBLIC/anon/authenticated, permisos servidor, tres constraints validados, dos índices y SELECT de las columnas nuevas `LIMIT 0`. Sin lectura de filas ni cambios de datos del negocio, sin contadores de prueba persistidos en remoto. Esto acredita esquema/permisos acotados, no HTTP de login, carga, comportamiento del pooler o navegación en producción.
+
+Tras el build/generación de Prisma se repite suite aislada: **1.455 pruebas aprobadas en 170 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build correctos. Audit completo y `--prod`: 0 avisos en esta instantánea. Los comandos de aislamiento son los de las secciones siguientes. Reportes JSON `security-auth-release-{vitest,audit,audit-prod}.json`, preflight/postflight y logs completos en el temporal privado de OpenCode, no en Git.
+
+Migración aplicada no implica activación: memory, vinculación off y RRHH sin cambios. No push ni despliegue ejecutados; el usuario se reserva la publicación. Otros destinos deben comprobar su propia base antes de desplegar. [Plan](security-hardening.md).
+
+## PostgreSQL local desechable sin coste de otro proyecto
+
+**30-12-2026, autorización expresa de prueba local:** Docker Desktop existente arrancado, imagen oficial PostgreSQL **17.12/aarch64** descargada, base nueva/vacía en tmpfs y puerto solo 127.0.0.1. No se instalaron programas ni se creó/pausó/eliminó ningún proyecto Supabase. No se usaron datos reales. El script rechazó por diseño daemon remoto y la configuración rechaza destino remoto, nombre no reservado y bases ya pobladas.
+
+```sh
+# Con Docker Desktop abierto, desde la raíz:
+pnpm test:postgres:local
+```
+
+[Script](../scripts/test-postgres-local.mjs) → [configuración separada](../vitest.postgres.config.mts) → [suite SQL real](../tests/postgres/authentication-rate-limit.test.ts). No lee `.env`, reutiliza dependencias Node existentes y genera su propia conexión/contraseña temporal. Puede descargar la imagen oficial de la familia 17 si falta; guarda versión y digest para identificar lo probado. No ejecuta seeds ni el historial general Prisma; aplica únicamente la migración de contadores en la base vacía. La suite habitual no incluye estas pruebas de integración.
+
+Resultado: **9 pruebas SQL aprobadas**, en dos ejecuciones posteriores a la corrección. Migración/index/checks, RLS local y denegación de SELECT/INSERT/UPDATE/DELETE a roles anon/authenticated sintéticos, adaptador Prisma real, saturación sin extender ventana, caducidad, 32 intentos simultáneos de dos pools independientes, limpieza máxima de 100 filas, SKIP LOCKED y denegación ante lock_timeout sin incrementar contador. No demuestra el pooler, roles efectivos ni capacidad del Supabase remoto.
+
+Primer pase: 8 pruebas SQL correctas y fallo al reiniciar ventana caducada. Se corrigió el redondeo al almacenar TIMESTAMPTZ(3): el deadline se trunca a milisegundos antes de persistir, evitando que CEIL produzca un segundo extra y el validador lo rechace. Regresión del contrato SQL añadida. Prueba real de los dos pases correctos en temporales privados `postgres-security-Hv6VKp/vitest.json` y `postgres-security-M6y1Nh/vitest.json`, con versión/digest. Contenedores y redes temporales retirados.
+
+Regresión final: **1.455 pruebas habituales aprobadas en 170 archivos**, TypeScript, ESLint, Prisma y build correctos; suite después de regenerar Prisma. Un pase simultáneo con Docker dio un fallo de foco UI en el test contable existente; la suite completa se repitió después, sin cambiar ese código/test, con 0 fallos. Informe definitivo `security-postgres-local-vitest-final.json` en el temporal privado de OpenCode.
+
+No se han aplicado migraciones en Supabase, cambiado variables remotas, activado PostgreSQL distribuido/passkeys/RRHH ni hecho commit/push/despliegue. El usuario informó PostgreSQL 17.6 remoto; la prueba local usa 17.12 y no certifica el entorno remoto. Faltan validación de configuración/capacidad remota y navegadores antes de activar controles. [Plan](security-hardening.md).
+
+## Continuidad sin servicios nuevos
+
+**30-12-2026, segunda fase local:** **1.455 pruebas aprobadas en 170 archivos, 0 fallos/pendientes**; TypeScript, ESLint, Prisma y build correctos. Audit completo y producción sin avisos en esta instantánea. Sin cambios de dependencias ni lockfile; solo Supabase existente, Auth.js conservado.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/security_supabase_disabled DIRECT_URL=postgresql://localhost:1/security_supabase_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/security_supabase_disabled DIRECT_URL=postgresql://localhost:1/security_supabase_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/security_supabase_disabled DIRECT_URL=postgresql://localhost:1/security_supabase_disabled pnpm exec prisma validate
+pnpm audit --json
+pnpm audit --prod --json
+```
+
+Suite definitiva después del build y regeneración Prisma, sin concurrencia entre generación y tests. Informes completos temporales privados `security-supabase-{vitest,audit,audit-prod}.json` en el directorio de OpenCode.
+
+- [Backend](../src/lib/__tests__/authentication-rate-limit.test.ts): predeterminado en memoria sin consultas/fetch, upsert parametrizado con hash, límites de tiempo, limpieza acotada, rechazo de resultados inválidos, tabla/pool no disponibles y ausencia de degradación silenciosa o proveedor Redis. Las consultas y la transacción son simuladas.
+- [Migración](../src/lib/__tests__/authentication-rate-limit-migration.test.ts): contrato estático aditivo, tabla/index nuevos, sin DML/FKs a datos operativos; checks, RLS/revocación de grants y sin funciones privilegiadas/RPCs. Generada mediante diff de datamodels **sin datasource**; estos tests no ejecutan SQL.
+- [Vinculación de navegador](../src/lib/__tests__/passkey-browser-binding.test.ts): flujo por defecto intacto, cookie privada, simultaneidad de challenges bajo la misma cookie, rechazo de navegador distinto/sin cookie, reto modificado, secreto/modo erróneos y cookies duplicadas.
+- [WebAuthn](../src/app/api/passkeys/__tests__/credential-format.test.ts): credencial sintética existente con firma/verificación real de SimpleWebAuthn, sin reescribir ID/clave pública, con opción off y required; cookie obligatoria solo en required. [Proveedor](../src/lib/__tests__/auth-passkey.test.ts) y [canje](../src/app/api/auth/passkey-signin/__tests__/route.test.ts): validación también en proveedor, no solo ruta propia, y límites por dirección antes del contador de cuenta.
+
+Primer pase detectó un fallo de codificación del challenge en la integración sintética; corregido enviando bytes a SimpleWebAuthn, no un string que la biblioteca recodifica. Suite final correcta. No hay PostgreSQL local ni Docker operativo, y no se usó la base en funcionamiento como laboratorio: **sin prueba real de consulta SQL, migración, RLS ni contadores concurrentes**. Tampoco navegador/HTTP real ni despliegue. Backend distribuido y vinculación siguen apagados; verificar esas garantías antes de activarlos, siguiendo el [plan y rollback](security-hardening.md).
+
+La nueva fase prepara una migración opcional, a diferencia de `8907bb2`; no se ha aplicado. Cambiar a postgres sin migrar/verificar deniega nuevos logins. Nunca hacerlo a ciegas durante operativa. No se cambiaron contraseñas, permisos, sesiones ni datos reales.
+
 ## Refuerzo de seguridad por fases
 
-**30-12-2026, verificación local:** **1.433 pruebas aprobadas en 168 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build de producción Next 16.5.3 correctos. `pnpm audit --json` y `pnpm audit --prod --json`: **0 avisos en todas las severidades**, una instantánea del registro, no una certificación.
+**30-12-2026, primera fase `8907bb2` (histórica):** **1.433 pruebas aprobadas en 168 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build de producción Next 16.5.3 correctos. `pnpm audit --json` y `pnpm audit --prod --json`: **0 avisos en todas las severidades**, una instantánea del registro, no una certificación. Redis se preparó sin activar; después se retiró por la decisión de usar solo Supabase. Los archivos de tests enlazados evolucionan con la fase posterior.
 
 ```sh
 env DATABASE_URL=postgresql://localhost:1/security_hardening_disabled DIRECT_URL=postgresql://localhost:1/security_hardening_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= pnpm build
