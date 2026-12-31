@@ -32,7 +32,7 @@ const dashboard = { invoices: [invoice], expenses: [expense], pendingExpenses: [
 
 afterEach(() => vi.unstubAllGlobals())
 
-it("excludes paid documents and draft expenses, applies a partial payment and refreshes the list", async () => {
+it("ignores invoices even from an old dashboard, excludes unavailable expenses and still pays a registered expense", async () => {
   const user = userEvent.setup()
   const fetchPayments = vi.fn()
     .mockResolvedValueOnce(Response.json(config))
@@ -43,21 +43,23 @@ it("excludes paid documents and draft expenses, applies a partial payment and re
         { ...invoice, id: "paid", number: "A/43", confirmedAmount: "30" },
         { ...invoice, id: "without-creditor", number: "A/44", creditorId: null, creditor: null },
       ],
-      expenses: [expense, { ...expense, id: "draft", status: "DRAFT", concept: "Borrador" }],
+      expenses: [expense, { ...expense, id: "draft", status: "DRAFT", concept: "Borrador" },
+        { ...expense, id: "paid-expense", concept: "Pagado", applications: [{ appliedAmount: "20" }] },
+        { ...expense, id: "no-creditor", concept: "Sin acreedor", creditorId: null }],
     }))
     .mockResolvedValueOnce(Response.json({ number: 17 }, { status: 201 }))
     .mockResolvedValueOnce(Response.json(config))
-    .mockResolvedValueOnce(Response.json({ ...dashboard, invoices: [{ ...invoice, applications: [{ appliedAmount: 55 }] }] }))
+    .mockResolvedValueOnce(Response.json({ ...dashboard, expenses: [{ ...expense, applications: [{ appliedAmount: 5 }] }] }))
   vi.stubGlobal("fetch", fetchPayments)
   render(<PaymentsPanel />)
 
-  const invoiceRow = await screen.findByRole("row", { name: /Factura A\/42.*70.00 €/ })
-  expect(screen.getByRole("row", { name: /Reparación.*20.00 €/ })).toBeInTheDocument()
-  expect(screen.queryByRole("row", { name: /A\/43|A\/44|Borrador/ })).not.toBeInTheDocument()
-  await user.click(within(invoiceRow).getByRole("button", { name: "Pagar" }))
+  const expenseRow = await screen.findByRole("row", { name: /Reparación.*20.00 €/ })
+  expect(screen.queryByRole("row", { name: /A\/42|A\/43|A\/44|Borrador|Pagado|Sin acreedor/ })).not.toBeInTheDocument()
+  expect(screen.queryByText("Facturas pagables")).not.toBeInTheDocument()
+  await user.click(within(expenseRow).getByRole("button", { name: "Pagar" }))
   const appliedAmount = screen.getByRole("spinbutton", { name: "Aplicar" })
-  expect(appliedAmount).toHaveValue(70)
-  expect(appliedAmount).toHaveAttribute("max", "70")
+  expect(appliedAmount).toHaveValue(20)
+  expect(appliedAmount).toHaveAttribute("max", "20")
   expect(screen.queryByRole("option", { name: /Caja de cafetería/ })).not.toBeInTheDocument()
   expect(screen.getByRole("option", { name: "Cheque" })).toBeInTheDocument()
   expect(screen.getByRole("option", { name: "Pago móvil" })).toBeInTheDocument()
@@ -68,7 +70,7 @@ it("excludes paid documents and draft expenses, applies a partial payment and re
   expect(screen.getByLabelText("Medio")).toHaveValue("cash-method")
   expect(screen.getByRole("option", { name: "Efectivo · máx. 100.00 €" })).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-10-04" } })
-  fireEvent.change(appliedAmount, { target: { value: "25" } })
+  fireEvent.change(appliedAmount, { target: { value: "5" } })
   await user.click(screen.getByRole("button", { name: "Confirmar salida" }))
 
   expect(await screen.findByRole("status")).toHaveTextContent("Pago Obrador-17 registrado correctamente")
@@ -76,10 +78,10 @@ it("excludes paid documents and draft expenses, applies a partial payment and re
     method: "POST",
     body: JSON.stringify({
       entity: "BAKERY", paymentDate: "2026-10-04", paymentMethodId: "cash-method", fundsAccountId: "cash",
-      creditorId: creditor.id, applications: [{ destinationType: "INVOICE", destinationId: invoice.id, appliedAmount: 25 }],
+      creditorId: creditor.id, applications: [{ destinationType: "EXPENSE", destinationId: expense.id, appliedAmount: 5 }],
     }),
   }))
-  expect(await screen.findByRole("row", { name: /Factura A\/42.*45.00 €/ })).toBeInTheDocument()
+  expect(await screen.findByRole("row", { name: /Reparación.*15.00 €/ })).toBeInTheDocument()
   expect(screen.queryByRole("heading", { name: "Registrar pago" })).not.toBeInTheDocument()
 })
 

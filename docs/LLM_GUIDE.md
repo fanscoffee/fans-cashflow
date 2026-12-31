@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **30-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **31-12-2026**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -16,6 +16,8 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 
 | Decisión | Estado y motivo | Fuente |
 |---|---|---|
+| Validar facturas vinculadas desde detalle | Validación explícita separada de edición: gestor + AUTHORIZE, adjunto (REGISTER para subir), revisión/confirmación y versión actual; 409 obliga recargar. Conformidad/auditoría registran validador real y fecha, sin corregir atribuciones históricas ni registrar pagos | [Flujo](flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura) |
+| Retirar el registro de pagos de facturas | Decisión posterior: facturas/conformidad/adjuntos/Gestoría conservados; no nuevos pagos ni captura de fecha/importe pagado. INVOICE/FACTURA devuelve 410, también mezclado, sin DB. Historial y operaciones autorizadas sobre pagos previos intactos; P1c `null`. Sin migración, variable ni despliegue en esta entrega | [Flujo](flows/payments.md#pagos-de-facturas-retirados) |
 | Separar Gastos corrientes de Facturas | Implementado: dos pantallas propias, sin duplicar registros. La convivencia de ambos paneles bajo «Facturas» generaba confusión | [Contexto y mapa](PROJECT_CONTEXT.md#mapa-financiero-actual), [páginas](pages/README.md) |
 | Gastos sin aprobación; ejecución en Pagos | Nueva decisión del 30-12-2026: gasto alta/edición REGISTERED, sin AUTHORIZE ni cola de aprobación; antiguos pendientes/autorizados compatibles, rechazos no reactivados. EXECUTE y controles financieros permanecen, facturas/anticipos conservan circuito propio. Migración aditiva aplicada/verificada con autorización en la base configurada; despliegue no comprobado | [Flujo y activación](flows/payments.md) |
 | Coordinar proveedor y albaranes en Gestoría | Corrección local con regresiones: el proveedor visible podía no ser el consultado; cambiarlo ahora recarga sus albaranes | [Flujo contable](flows/accounting.md), [panel](components/accounting-reconciliation-panel.md) |
@@ -62,6 +64,7 @@ Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la
 - La lista usa `GET /api/pagos/gastos` con paginación, búsqueda y mes de devengo; excluye `VOID`. El contrato sin parámetros conserva una respuesta array para consumidores legacy: no unificar formatos sin revisar llamadas.
 - Alta extra usa `POST /api/pagos/gastos`; correcciones/anulación, `PATCH`/`DELETE /api/pagos/gastos/[id]`. `DELETE` anula, no borra físicamente.
 - No restaurar aprobación de gastos: REGISTERED para nuevos/corregidos, PENDING_AUTHORIZATION/AUTHORIZED históricos tratados como registrados sin reescritura. PATCH autorizar retirado con 410 autenticado. No aplicar el nuevo criterio a anticipos ni eliminar AUTHORIZE globalmente.
+- No restaurar pagos de facturas: `createPayment` rechaza toda petición con INVOICE normalizado antes de DB; los GET pagables mantienen `invoices: []` por compatibilidad. Facturas sí conservan conformidad y adjuntos. Fecha/importe/estado de pago anteriores son solo históricos: PATCH documental no debe reiniciarlos ni aceptarlos como nuevos datos; conservar consulta/reversión/conciliación autorizadas de pagos existentes.
 - No confundir mostrar el panel a ADMIN/PARTNER con autorizar cualquier operación. El GET exige además REQUEST; las otras operaciones validan funciones, estado, periodo, propiedad y aplicaciones según su contrato.
 - Los gastos de turno siguen registrándose desde empleado. Corregirlos puede recalcular el fondo histórico; mover la pantalla no debe cambiar esa regla.
 
@@ -93,7 +96,7 @@ Pruebas representativas:
 - [Alta de captura](../src/app/api/gestoria/facturas/__tests__/route.test.ts), [edición](../src/app/api/gestoria/facturas/[id]/__tests__/route.test.ts), [panel](../src/components/accounting/__tests__/accounting-panel.test.tsx) y [formulario](../src/components/accounting/__tests__/accounting-invoice-form.test.tsx): duplicados, confirmación y dos altas coordinadas con bloqueo simulado.
 - [Verificación modular](modularization/verification.md) para capacidades, contratos y consumidor independiente.
 
-La última ejecución pasó **1.455 pruebas habituales en 170 archivos**, más **9 pruebas SQL reales** en PostgreSQL 17.12 local desechable, TypeScript, ESLint, Prisma y build (30-12-2026), audit completo/producción sin avisos. Tras autorización expresa, migración del contador aplicada en la base configurada con Prisma 7.10: 44 completadas, 0 pendientes/fallidas, checksums correctos; verificados catálogo/permisos y SELECT `LIMIT 0`, sin filas de negocio. No se cambiaron variables remotas ni activaron backend/passkeys/RRHH; no push ni despliegue. No editar SQL aplicado ni ejecutar suite mientras el build regenera Prisma; preferir suite UI sin carga Docker simultánea. Sin prueba HTTP/navegadores ni carga/pooler del Supabase operativo. GET de descarga de nómina escribe auditoría. [Comandos y límites](testing.md).
+Última suite habitual tras añadir validación documental desde detalle: **1.506 pruebas en 170 archivos**, TypeScript, ESLint, Prisma y build correctos (31-12-2026), sin servicios reales ni despliegue. La fase anterior pasó además **9 pruebas SQL reales** en PostgreSQL 17.12 local desechable y audit completo/producción sin avisos (30-12-2026). Tras autorización expresa, migración del contador aplicada en la base configurada con Prisma 7.10: 44 completadas, 0 pendientes/fallidas, checksums correctos; verificados catálogo/permisos y SELECT `LIMIT 0`, sin filas de negocio. Esa entrega no cambió variables remotas ni activó backend/passkeys/RRHH; no push ni despliegue. No editar SQL aplicado ni ejecutar suite mientras el build regenera Prisma; preferir suite UI sin carga Docker simultánea. Sin prueba HTTP/navegadores ni carga/pooler del Supabase operativo en estas verificaciones locales. GET de descarga de nómina escribe auditoría. [Comandos y límites](testing.md).
 
 Al finalizar una tarea:
 

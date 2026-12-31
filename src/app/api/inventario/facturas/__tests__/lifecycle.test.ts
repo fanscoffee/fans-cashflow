@@ -31,6 +31,7 @@ const invoice = {
 const stored = {
   id: "invoice-1", creditorId: "creditor-1", creditor: { id: "creditor-1" },
   entity: "BAKERY", workflowStatus: "DRAFT", totalAmount: "121", issueDate: new Date("2026-10-04"),
+  updatedAt: new Date("2026-10-04T10:00:00Z"), confirmedById: "creator-1", confirmedAt: new Date("2026-10-04T09:00:00Z"),
 }
 const confirmation = { entity: "BAKERY", confirmedAmount: 121 }
 
@@ -77,7 +78,7 @@ it.each([
 it("keeps a new invoice in draft, links each receipt once and records discrepancies against its lines", async () => {
   const extended = {
     ...invoice, series: " A ", entity: "OBRADOR", operationDate: "2026-10-04", dueDate: "2026-11-04",
-    paymentDate: "2026-10-10", orderNumber: "OR-42", orderDate: "2026-10-01", deliveryCenter: "Obrador",
+    orderNumber: "OR-42", orderDate: "2026-10-01", deliveryCenter: "Obrador",
     deliveryNoteReference: "ALB-001", deliveryNoteDate: "2026-10-02", paymentMethod: "Banco", notes: "Entregado",
     receiptIds: ["receipt-1", "receipt-1"], paidAmount: 0,
     lines: [{
@@ -92,7 +93,7 @@ it("keeps a new invoice in draft, links each receipt once and records discrepanc
   expect(await result.json()).toMatchObject({
     alerts: [message], invoice: {
       id: stored.id, creditorId: "creditor-1", entity: "BAKERY", workflowStatus: "DRAFT", series: "A",
-      paymentStatus: "PENDIENTE", dueDate: "2026-11-04T00:00:00.000Z",
+      paymentStatus: "PENDIENTE", paidAmount: null, paymentDate: null, dueDate: "2026-11-04T00:00:00.000Z",
       lines: { create: [{ productId: "flour", batch: "LOTE-1", validationAlert: message }] },
       taxes: { create: extended.taxes },
     },
@@ -115,7 +116,10 @@ it("saves a charge-only draft without receipts or discrepancy alerts", async () 
 it.each([
   [{ recipientTaxId: "" }, "El CIF receptor debe ser B09711078"],
   [{ issuerTaxId: "B87654321" }, "El NIF del emisor no coincide con el proveedor"],
-  [{ paidAmount: 122 }, "El importe pagado no puede superar el total"],
+  [{ paidAmount: 1 }, "Ya no se registran importes pagados de facturas"],
+  [{ paidAmount: 122 }, "Ya no se registran importes pagados de facturas"],
+  [{ paymentDate: "2026-10-10" }, "Ya no se registran fechas de pago de facturas"],
+  [{ paymentStatus: "PAGADA" }, 'Invalid input: expected "PENDIENTE"'],
   [{ confirmedAmount: 121, withheldAmount: 2, withholdingReason: "Retención" }, "El importe conformado y retenido no puede superar el total"],
   [{ withheldAmount: 2 }, "La retención debe tener un motivo"],
 ])("rejects inconsistent invoice input before saving", async (override, error) => {
@@ -154,8 +158,8 @@ it.each([
   expect(result.status).toBe(200)
   expect(await result.json()).toMatchObject({ id: stored.id, workflowStatus })
   expect(db.invoice.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: { id: stored.id, workflowStatus: { in: ["DRAFT", "IN_REVIEW", "ISSUE"] } },
-    data: expect.objectContaining({ workflowStatus, confirmedAmount: input.confirmedAmount }),
+    where: { id: stored.id, workflowStatus: "DRAFT", updatedAt: stored.updatedAt },
+    data: expect.objectContaining({ workflowStatus, confirmedAmount: input.confirmedAmount, confirmedById: "admin-1", confirmedAt: expect.any(Date) }),
   }))
   expect(db.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
     data: expect.objectContaining({ actorId: "admin-1", action: "FACTURA_CONFORMADA", recordId: stored.id }),
@@ -168,6 +172,8 @@ it.each([
   { record: { ...stored, creditor: null }, amount: 121, status: 409, error: "La factura no tiene acreedor asociado" },
   { record: { ...stored, entity: "COFFEE_SHOP" }, amount: 121, status: 409, error: "La entidad no coincide con la factura" },
   { record: { ...stored, workflowStatus: "CONFIRMED" }, amount: 121, status: 409, error: "La factura no está disponible para conformarse" },
+  { record: { ...stored, workflowStatus: "PARTIALLY_CONFIRMED" }, amount: 121, status: 409, error: "La factura no está disponible para conformarse" },
+  { record: { ...stored, workflowStatus: "VOID" }, amount: 121, status: 409, error: "La factura no está disponible para conformarse" },
   { record: stored, amount: 121, attachmentMissing: true, status: 409, error: "La factura necesita un adjunto antes de conformarse" },
   { record: stored, amount: 122, status: 409, error: "El importe conformado y retenido supera el total de la factura" },
   { record: stored, amount: 120, status: 409, error: "El importe debe distribuir exactamente el total de la factura" },
@@ -185,6 +191,68 @@ it("does not audit a confirmation if the state changed inside the transaction", 
   db.invoice.findUnique.mockResolvedValue(stored)
   db.invoice.updateMany.mockResolvedValue({ count: 0 })
   const result = await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)
-  expect(result.status).toBe(500)
+  expect(result.status).toBe(409)
+  expect(await result.json()).toMatchObject({ code: "INVOICE_CHANGED" })
   expect(db.auditEvent.create).not.toHaveBeenCalled()
+})
+
+it.each(["ADMIN", "PARTNER", "SOCIO"])("validates a linked invoice as %s and records the actual actor and time without changing document or payment data", async (role) => {
+  auth.mockResolvedValue({ user: { id: "validator-1", role } })
+  const record = { ...stored, accountingInvoice: { id: "capture-1" }, confirmedById: "creator-1", paidAmount: 50, paymentStatus: "PARCIAL" }
+  db.invoice.findUnique.mockResolvedValueOnce(record).mockResolvedValueOnce({ ...record, workflowStatus: "CONFIRMED" })
+  const response = await confirmInvoice(request("PATCH", { ...confirmation, updatedAt: stored.updatedAt.toISOString() }, "/invoice-1/conformar"), context)
+  expect(response.status).toBe(200)
+  const data = db.invoice.updateMany.mock.calls[0][0].data
+  expect(data).toMatchObject({ workflowStatus: "CONFIRMED", confirmedById: "validator-1", confirmedAt: expect.any(Date) })
+  for (const field of ["totalAmount", "paidAmount", "paymentStatus", "paymentDate", "supplierId", "lines", "deliveryNotes", "accountingInvoice"]) {
+    expect(data).not.toHaveProperty(field)
+  }
+  expect(db.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+    data: expect.objectContaining({
+      actorId: "validator-1",
+      before: expect.objectContaining({ confirmedById: "creator-1", workflowStatus: "DRAFT" }),
+      after: expect.objectContaining({ confirmedById: "validator-1", confirmedAt: data.confirmedAt.toISOString() }),
+    }),
+  }))
+})
+
+it.each(["EMPLOYEE", "EMPLEADO", "BAKERY"])("rejects validation by %s even with an explicit authorization assignment", async (role) => {
+  auth.mockResolvedValue({ user: { id: "employee-1", role } })
+  db.userPaymentAssignment.findFirst.mockResolvedValue({ id: "assignment" })
+  expect((await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)).status).toBe(403)
+  expect(db.invoice.findUnique).not.toHaveBeenCalled()
+  expect(db.invoice.updateMany).not.toHaveBeenCalled()
+})
+
+it("still requires the AUTHORIZE function for a partner when assignments have been configured", async () => {
+  auth.mockResolvedValue({ user: { id: "partner-1", role: "PARTNER" } })
+  db.invoice.findUnique.mockResolvedValue(stored)
+  db.userPaymentAssignment.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "another-authorizer" })
+  expect((await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)).status).toBe(403)
+  expect(db.invoice.updateMany).not.toHaveBeenCalled()
+})
+
+it("rejects a stale reviewed version before changing anything", async () => {
+  db.invoice.findUnique.mockResolvedValue({ ...stored, updatedAt: new Date("2026-10-05") })
+  const response = await confirmInvoice(request("PATCH", { ...confirmation, updatedAt: stored.updatedAt.toISOString() }, "/invoice-1/conformar"), context)
+  expect(response.status).toBe(409)
+  expect(await response.json()).toMatchObject({ code: "INVOICE_CHANGED" })
+  expect(db.$transaction).not.toHaveBeenCalled()
+  expect(db.auditEvent.create).not.toHaveBeenCalled()
+})
+
+it("does not validate in a closed period or without a session", async () => {
+  db.invoice.findUnique.mockResolvedValue(stored)
+  db.monthlyClose.findUnique.mockResolvedValue({ status: "CLOSED" })
+  expect((await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)).status).toBe(409)
+  auth.mockResolvedValue(null)
+  expect((await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)).status).toBe(401)
+  expect(db.invoice.updateMany).not.toHaveBeenCalled()
+})
+
+it("reports an audit failure instead of claiming validation succeeded", async () => {
+  db.invoice.findUnique.mockResolvedValue(stored)
+  db.auditEvent.create.mockRejectedValue(new Error("audit failed"))
+  expect((await confirmInvoice(request("PATCH", confirmation, "/invoice-1/conformar"), context)).status).toBe(500)
+  expect(db.$transaction).toHaveBeenCalledOnce()
 })

@@ -5,10 +5,10 @@
 | URL | Métodos / acceso | Contrato y efecto | Fuente |
 |---|---|---|---|
 | `/api/inventario/facturas` | GET, POST G | Lista paginada/búsqueda; alta fiscal/líneas/impuestos/recepciones, alertas, DRAFT aunque status legacy CONFIRMADA | [route](../../src/app/api/inventario/facturas/route.ts) |
-| `/api/inventario/facturas/[id]` | GET G, PATCH A, DELETE G | Detalle; editar solo sin vínculo/conformidad; borrar sin vínculo/pagos libera albaranes, audita y limpia archivos tras commit | [route](../../src/app/api/inventario/facturas/[id]/route.ts) |
+| `/api/inventario/facturas/[id]` | GET G, PATCH A, DELETE G | Detalle privado sin caché con `permissions.canValidate/canUploadAttachment` según AUTHORIZE/REGISTER y entidad; editar solo sin vínculo/conformidad; borrar sin vínculo/pagos libera albaranes, audita y limpia archivos tras commit | [route](../../src/app/api/inventario/facturas/[id]/route.ts) |
 | `/api/inventario/facturas/albaranes` | GET G | supplierId e invoiceId opcional → libres/compatibles para formulario | [route](../../src/app/api/inventario/facturas/albaranes/route.ts) |
 | `/api/inventario/facturas/productos` | GET G | Productos para líneas del formulario, sin alta implícita | [route](../../src/app/api/inventario/facturas/productos/route.ts) |
-| `/api/inventario/facturas/[id]/conformar` | PATCH AUTHORIZE | Entidad/importes conformado-retenido/motivo/referencia, periodo abierto y adjunto; workflow CONFIRMED/PARTIALLY_CONFIRMED | [route](../../src/app/api/inventario/facturas/[id]/conformar/route.ts) |
+| `/api/inventario/facturas/[id]/conformar` | PATCH G + AUTHORIZE | Entidad/importes conformado-retenido/motivo/referencia, `updatedAt?`; periodo abierto/adjunto, DRAFT/IN_REVIEW/ISSUE. CAS estado+versión, 409 INVOICE_CHANGED si obsoleto; workflow CONFIRMED/PARTIALLY_CONFIRMED y validador/fecha/auditoría, sin pago | [route](../../src/app/api/inventario/facturas/[id]/conformar/route.ts) |
 | `/api/inventario/facturas/[id]/resolver-incidencia` | PATCH G | Motivo 3–500, limpia alertas/audita; DRAFT o CONFIRMED si PAGADA, no toca importes/pagos | [route](../../src/app/api/inventario/facturas/[id]/resolver-incidencia/route.ts) |
 | `/api/inventario/facturas/[id]/captura` | POST G | accountingInvoiceId; NIF **y** número coincidentes, ambos libres; enlaza sin crear/conformar/pagar | [route](../../src/app/api/inventario/facturas/[id]/captura/route.ts) |
 | `/api/gestoria/facturas` | GET, POST G | Filtros/búsqueda/paginación; alta captura, totales recalculados, OCR/alertas, sin archivo; POST exige revisión explícita si duplica captura (409) | [route](../../src/app/api/gestoria/facturas/route.ts) |
@@ -22,6 +22,10 @@
 La ruta adicional `/api/gestoria/export` se incluye en [pagos/exportaciones](payments.md) para mantener inventario por archivo sin duplicar filas. Es solo agrupación documental.
 
 Los importes de captura no se deben trasladar sin revisar a totales de albarán. [accounting-invoices](../../src/lib/accounting-invoices.ts), [accounting-reconciliation](../../src/lib/accounting-reconciliation.ts), [invoices](../../src/lib/invoices.ts).
+
+**Pagos de facturas retirados:** POST/PATCH de factura operativa no permiten registrar importe pagado positivo, fecha de pago no vacía ni estado de pago distinto de PENDIENTE (400). Se toleran defaults antiguos vacíos/cero/null; alta deja fecha/importe nulos y PATCH no escribe estado/fecha/importe, conservando el historial. Conformidad, adjuntos, vínculos y protección frente a borrar facturas con pagos se mantienen. No se modifica la captura AccountingInvoice ni se borran pagos existentes. [Flujo](../flows/payments.md#pagos-de-facturas-retirados).
+
+**Validación desde detalle:** usa el endpoint conformar existente, también con captura vinculada; no exige PATCH de edición ni borra vínculos. `updatedAt` opcional para clientes anteriores, obligatorio en la nueva UI. El servidor guarda el usuario autenticado y fecha real de conformidad, no un actor enviado por el cliente; auditoría transaccional incluye antes/después. GET aporta permisos, pero cada escritura revalida los suyos. [Flujo](../flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura).
 
 ## Confirmación de posibles capturas duplicadas
 

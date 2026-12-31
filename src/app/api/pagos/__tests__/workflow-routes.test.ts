@@ -52,7 +52,7 @@ const validPayment = {
   paymentMethodId: "method-1",
   fundsAccountId: "account-1",
   creditorId: "creditor-1",
-  applications: [{ destinationType: "INVOICE", destinationId: "invoice-1", appliedAmount: 10 }],
+  applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
 }
 
 describe("payment workflow routes", () => {
@@ -101,6 +101,28 @@ describe("payment workflow routes", () => {
     expect((await getIndicatorsRoute(request("http://localhost/api/pagos/indicadores"))).status).toBe(403)
   })
 
+  it.each(["INVOICE", "FACTURA"])("returns 410 for old %s requests, including mixed payments, through the real service", async (destinationType) => {
+    const actual = await vi.importActual<typeof import("@/lib/payments")>("@/lib/payments")
+    createPayment.mockImplementationOnce(actual.createPayment)
+    const response = await postPayment(request("http://localhost/api/pagos", "POST", {
+      ...validPayment,
+      applications: [...validPayment.applications, { destinationType, destinationId: "invoice-1", appliedAmount: 20 }],
+    }))
+    expect(response.status).toBe(410)
+    await expect(response.json()).resolves.toMatchObject({ code: "INVOICE_PAYMENTS_REMOVED" })
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
+    expect(prisma.currentExpense.findMany).not.toHaveBeenCalled()
+  })
+
+  it("requires a session to create payments, including retired invoice requests", async () => {
+    vi.mocked(auth).mockResolvedValue(null as any)
+    expect((await postPayment(request("http://localhost/api/pagos", "POST", validPayment))).status).toBe(401)
+    expect((await postPayment(request("http://localhost/api/pagos", "POST", {
+      ...validPayment, applications: [{ destinationType: "INVOICE", destinationId: "invoice-1", appliedAmount: 10 }],
+    }))).status).toBe(401)
+    expect(createPayment).not.toHaveBeenCalled()
+  })
+
   it("lists and creates advances", async () => {
     vi.mocked(prisma.advance.findMany).mockResolvedValue([{ id: "advance-1" }] as any)
     const list = await getAdvances(request("http://localhost/api/pagos/anticipos?entidad=OBRADOR"))
@@ -142,7 +164,8 @@ describe("payment workflow routes", () => {
     vi.mocked(prisma.currentExpense.findMany).mockResolvedValue([{ id: "registered", status: "REGISTERED" }] as any)
     const response = await getDocuments(request("http://localhost/api/pagos/documentos?entity=BAKERY"))
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ expenses: [{ id: "registered" }] })
+    expect(await response.json()).toMatchObject({ invoices: [], expenses: [{ id: "registered" }] })
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
     expect(requirePaymentFunction).toHaveBeenCalledWith("admin-1", "EXECUTE", "BAKERY", "ADMIN")
     expect(prisma.currentExpense.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { entity: "BAKERY", status: { in: ["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED"] } },

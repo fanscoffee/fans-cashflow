@@ -132,6 +132,8 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 `CurrentExpenseStatus.REGISTERED` mapea a `REGISTRADO`: [migración aditiva](../prisma/migrations/20261230000000_register_current_expenses_without_authorization/migration.sql) aplicada/verificada con autorización el 30-12-2026 en la base configurada (43 migraciones al día, checksums correctos). No cambia filas ni defaults históricos ni elimina valores usados por Advance. Los gastos anteriores pendientes/autorizados se interpretan como registrados en el circuito nuevo; no se convierten rechazos en pagables ni se borra auditoría. [Activación](flows/payments.md#activación-del-estado-registrado).
 | `AuditEvent` | Actor opcional, acción/tipo/id/entidad, antes/después JSON y fecha; índices por registro y entidad |
 
+**Pagos de facturas retirados (sin cambio de esquema):** Invoice conserva fecha/importe/estado de pago y relaciones con PaymentApplication para historia; no borrar columnas, enum INVOICE ni FKs. Nuevos pagos solo de gastos/anticipos; altas documentales dejan fecha/importe nulos y editar no escribe campos históricos. P1c `null` en nuevos indicadores/cierres; CloseMetric ya admite nulos, sin reescribir métricas anteriores. [Flujo](flows/payments.md#pagos-de-facturas-retirados).
+
 ## Precisión, JSON y traducción de esquema
 
 - Caja histórica `Decimal(10,2)`; documentos/pagos normalmente `(12,2)`; saldos `(14,2)`.

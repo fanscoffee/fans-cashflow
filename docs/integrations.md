@@ -23,6 +23,8 @@ Las operaciones de investigación se limitaron a archivos; no se inspeccionó la
 - Borrar factura elimina metadata por cascada y solicita borrado de archivos después del commit; error puede dejar residuo.
 - Falta configuración → 503; fallo externo → error 502 o mensaje del handler.
 
+Validación documental desde detalle reutiliza este POST para el original que falte, también con captura vinculada. Subir y validar son acciones separadas; no se añade proveedor, bucket, clave cliente ni permisos nuevos. Se mantienen REGISTER, firma MIME real, tamaño y compensación. Las nuevas pruebas multipart se ejecutan en entorno Node con Storage/Prisma simulados; no verifican subida ni privacidad del bucket remoto.
+
 Los helpers de [`src/utils/supabase`](../src/utils/supabase) preparan clientes browser/SSR y actualización de cookies, pero **no se observaron imports consumidores en src**. Su archivo `middleware.ts` no es el proxy Next activo. No atribuirles sesión real de aplicación.
 
 Pendiente sin acceso remoto: existencia/privacidad del bucket, políticas Storage/Data API y privilegios PostgreSQL. Revisión preventiva: no exponer service role, no asumir RLS suficiente por existir un helper, y no confundir IDs Auth.js con Supabase Auth.

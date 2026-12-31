@@ -39,7 +39,7 @@ describe("parseInvoiceText", () => {
 
     expect(draft.series).toBe("9960")
     expect(draft.number).toBe("3776")
-    expect(draft.paymentDate).toBe("2026-08-20")
+    expect(draft).not.toHaveProperty("paymentDate")
     expect(draft.orderNumber).toBe("7517")
     expect(draft.orderDate).toBe("2026-08-11")
     expect(draft.deliveryCenter).toBe("Calle Doctor Esquerdo 180")

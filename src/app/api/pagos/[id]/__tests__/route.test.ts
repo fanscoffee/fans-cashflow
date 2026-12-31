@@ -39,7 +39,9 @@ beforeEach(() => {
 })
 
 it("returns the payment detail only to a user with execution access", async () => {
-  expect(await (await GET(new NextRequest(url), context)).json()).toMatchObject({ id: payment.id, number: 42 })
+  expect(await (await GET(new NextRequest(url), context)).json()).toMatchObject({
+    id: payment.id, number: 42, applications: expect.arrayContaining([{ invoiceId: "invoice-1" }]),
+  })
   auth.mockResolvedValueOnce({ user: { id: "employee-1", role: "EMPLOYEE" } })
   expect((await GET(new NextRequest(url), context)).status).toBe(403)
   db.payment.findUnique.mockResolvedValueOnce(null)

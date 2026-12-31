@@ -11,7 +11,6 @@ import {
   FundsAccountStatus,
   FundsAccountType,
   FundsMovementType,
-  InvoiceWorkflowStatus,
   MonthlyCloseStatus,
   PaymentApplicationType,
   PaymentEntity as PaymentEntityValues,
@@ -28,7 +27,6 @@ import {
   parsePaymentFunction,
   parseUserRole,
   type DatabaseCurrentExpenseStatus,
-  type DatabaseInvoiceWorkflowStatus,
   type DatabasePaymentApplicationType,
   type DatabasePaymentFunction,
 } from "@/lib/database-enums"
@@ -325,10 +323,8 @@ async function ensureCreditorCompraMenor(db: Database, entity: PaymentEntity, cr
   })
 }
 
-async function lockTarget(db: Prisma.TransactionClient, type: "Invoice" | "CurrentExpense" | "Advance", id: string) {
-  if (type === "Invoice") {
-    await db.$queryRaw(Prisma.sql`SELECT "id" FROM "Invoice" WHERE "id" = ${id} FOR UPDATE`)
-  } else if (type === "CurrentExpense") {
+async function lockTarget(db: Prisma.TransactionClient, type: "CurrentExpense" | "Advance", id: string) {
+  if (type === "CurrentExpense") {
     await db.$queryRaw(Prisma.sql`SELECT "id" FROM "CurrentExpense" WHERE "id" = ${id} FOR UPDATE`)
   } else {
     await db.$queryRaw(Prisma.sql`SELECT "id" FROM "Advance" WHERE "id" = ${id} FOR UPDATE`)
@@ -360,7 +356,6 @@ type PaymentTarget = {
   destinationType: DatabasePaymentApplicationType
   destinationId: string
   appliedAmount: Prisma.Decimal
-  invoice?: { id: string; entity: PaymentEntity; creditorId: string | null; confirmedById: string; workflowStatus: DatabaseInvoiceWorkflowStatus; confirmedAmount: Prisma.Decimal | null; withheldAmount: Prisma.Decimal }
   expense?: { id: string; entity: PaymentEntity; creditorId: string | null; status: DatabaseCurrentExpenseStatus; amount: Prisma.Decimal; category: { code: string } }
   advance?: { id: string; entity: PaymentEntity; creditorId: string; authorizedById: string | null; status: DatabaseCurrentExpenseStatus; amount: Prisma.Decimal; appliedAmount: Prisma.Decimal }
 }
@@ -373,23 +368,6 @@ async function loadAndValidateTarget(
   allowExcess: boolean,
 ) : Promise<PaymentTarget> {
   const amount = decimal(input.appliedAmount)
-  if (input.destinationType === PaymentApplicationType.INVOICE) {
-    await lockTarget(db, "Invoice", input.destinationId)
-    const invoice = await db.invoice.findUnique({
-      where: { id: input.destinationId },
-      select: { id: true, entity: true, creditorId: true, confirmedById: true, workflowStatus: true, confirmedAmount: true, withheldAmount: true },
-    })
-    if (!invoice) throw new PaymentDomainError("Factura no encontrada", 404, "DOCUMENT_NOT_FOUND")
-    if (invoice.entity !== entity) throw new PaymentDomainError("La factura pertenece a otra entidad", 409, "ENTITY_MISMATCH")
-    if (!invoice.creditorId || invoice.creditorId !== creditorId) throw new PaymentDomainError("El acreedor no coincide con la factura", 409, "CREDITOR_MISMATCH")
-    if (invoice.workflowStatus !== InvoiceWorkflowStatus.CONFIRMED && invoice.workflowStatus !== InvoiceWorkflowStatus.PARTIALLY_CONFIRMED) throw new PaymentDomainError("La factura no está conformada", 409, "DOCUMENT_NOT_PAYABLE")
-    if (!invoice.confirmedAmount) throw new PaymentDomainError("La factura no tiene importe conformado", 409, "MISSING_CONFORMED_AMOUNT")
-    const applied = await existingApplicationTotal(db, "invoiceId", invoice.id)
-    const pending = invoice.confirmedAmount.minus(applied)
-    if (amount.greaterThan(pending) && !allowExcess) throw new PaymentDomainError("El importe supera el pendiente conformado", 409, "AMOUNT_OVER_PENDING")
-    return { destinationType: input.destinationType, destinationId: input.destinationId, appliedAmount: amount, invoice }
-  }
-
   if (input.destinationType === PaymentApplicationType.EXPENSE) {
     await lockTarget(db, "CurrentExpense", input.destinationId)
     const expense = await db.currentExpense.findUnique({
@@ -423,6 +401,11 @@ async function loadAndValidateTarget(
 }
 
 export async function createPayment(user: { id: string; role: string }, input: CreatePaymentInput) {
+  // Rechazar toda la operación, también si mezcla facturas con otros destinos.
+  // Mantener el enum de factura para interpretar los pagos históricos.
+  if (input.applications.some((application) => application.destinationType === PaymentApplicationType.INVOICE)) {
+    throw new PaymentDomainError("El registro de pagos de facturas se ha retirado. Recarga la pantalla.", 410, "INVOICE_PAYMENTS_REMOVED")
+  }
   await requirePaymentFunction(user.id, PaymentFunctionValues.EXECUTE, input.entity, user.role)
   const parsedDate = parseDate(input.paymentDate)
 
@@ -444,7 +427,7 @@ export async function createPayment(user: { id: string; role: string }, input: C
 
     const creditor = await tx.creditor.findUnique({ where: { id: input.creditorId }, select: { id: true, status: true, type: true } })
     if (!creditor || creditor.status !== CreditorStatus.ACTIVE) throw new PaymentDomainError("Acreedor no disponible", 409, "CREDITOR_UNAVAILABLE")
-    if (creditor.type === CreditorType.MERCHANDISE_SUPPLIER && input.applications.some((application) => application.destinationType !== PaymentApplicationType.INVOICE)) throw new PaymentDomainError("Un proveedor de mercancía solo puede pagarse mediante facturas conformadas", 409, "MERCHANDISE_CREDITOR_REQUIRES_INVOICE")
+    if (creditor.type === CreditorType.MERCHANDISE_SUPPLIER) throw new PaymentDomainError("El registro de pagos de facturas está retirado; no puede sustituirse por gastos o anticipos a proveedores de mercancía", 409, "MERCHANDISE_CREDITOR_REQUIRES_INVOICE")
     const destinations = input.applications.map((application) => `${application.destinationType}:${application.destinationId}`)
     if (new Set(destinations).size !== destinations.length) throw new PaymentDomainError("No puedes repetir el mismo documento en un pago", 409, "DUPLICATE_APPLICATION")
 
@@ -453,7 +436,6 @@ export async function createPayment(user: { id: string; role: string }, input: C
       targets.push(await loadAndValidateTarget(tx, application, input.entity, input.creditorId, false))
     }
     if (targets.some((target) =>
-      target.invoice?.confirmedById === user.id ||
       target.advance?.authorizedById === user.id
     )) {
       throw new PaymentDomainError("El autorizador del documento no puede ejecutar su propio pago", 409, "SEGREGATION_VIOLATION")
@@ -482,7 +464,7 @@ export async function createPayment(user: { id: string; role: string }, input: C
         applications: {
           create: targets.map((target) => ({
             destinationType: target.destinationType,
-            invoiceId: target.destinationType === PaymentApplicationType.INVOICE ? target.destinationId : null,
+            invoiceId: null,
             currentExpenseId: target.destinationType === PaymentApplicationType.EXPENSE ? target.destinationId : null,
             advanceId: target.destinationType === PaymentApplicationType.ADVANCE ? target.destinationId : null,
             appliedAmount: target.appliedAmount,
@@ -508,14 +490,6 @@ export async function createPayment(user: { id: string; role: string }, input: C
     await tx.fundsAccount.update({ where: { id: account.id }, data: { theoreticalBalance: { decrement: total } } })
 
     for (const target of targets) {
-      if (target.invoice) {
-        const applied = await existingApplicationTotal(tx, "invoiceId", target.invoice.id)
-        const remaining = target.invoice.confirmedAmount!.minus(applied)
-        await tx.invoice.update({
-          where: { id: target.invoice.id },
-          data: { paymentStatus: remaining.lte(0) ? "PAGADA" : "PARCIAL", paidAmount: applied },
-        })
-      }
       if (target.expense) {
         const applied = await existingApplicationTotal(tx, "currentExpenseId", target.expense.id)
         await tx.currentExpense.update({ where: { id: target.expense.id }, data: { status: applied.gte(target.expense.amount) ? CurrentExpenseStatus.PAID : CurrentExpenseStatus.REGISTERED } })
@@ -559,7 +533,7 @@ async function resolveExpenseCreditor(
   if (input.creditorId && !(sameEntity && input.creditorId === existing?.creditorId)) {
     const creditor = await db.creditor.findUnique({ where: { id: input.creditorId }, select: { type: true, status: true } })
     if (!creditor || creditor.status !== CreditorStatus.ACTIVE) throw new PaymentDomainError("Acreedor no disponible", 409, "CREDITOR_UNAVAILABLE")
-    if (creditor.type === CreditorType.MERCHANDISE_SUPPLIER) throw new PaymentDomainError("Un proveedor de mercancía solo puede pagarse mediante factura conformada", 409, "MERCHANDISE_CREDITOR_REQUIRES_INVOICE")
+    if (creditor.type === CreditorType.MERCHANDISE_SUPPLIER) throw new PaymentDomainError("Los proveedores de mercancía se gestionan en Facturas, no como gastos corrientes", 409, "MERCHANDISE_CREDITOR_REQUIRES_INVOICE")
   }
 
   return input.creditorId ?? (category.code === "MEN" ? (await ensureCreditorCompraMenor(db, input.entity, user.id)).id : null)
@@ -818,15 +792,14 @@ export async function deleteCurrentExpense(user: { id: string; role: string }, e
 
 export async function getPaymentDashboard(entity?: PaymentEntity) {
   const where: { entity?: PaymentEntity } = entity ? { entity } : {}
-  const [invoices, expenses, payments, cashAccounts, methods] = await Promise.all([
-    prisma.invoice.findMany({ where: { ...where, workflowStatus: { in: [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED] }, creditorId: { not: null } }, include: { creditor: { select: { id: true, name: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }], take: 100 }),
+  const [expenses, payments, cashAccounts, methods] = await Promise.all([
     prisma.currentExpense.findMany({ where: { ...where, status: { in: registeredExpenseStatuses } }, include: { category: true, creditor: { select: { id: true, name: true } }, requester: { select: { id: true, name: true, email: true } }, shift: { select: { id: true, date: true, shift: true } }, applications: { where: { payment: { status: { not: PaymentStatus.VOID } } }, select: { appliedAmount: true } } }, orderBy: { accrualDate: "desc" }, take: 100 }),
     prisma.payment.findMany({ where, include: { creditor: { select: { id: true, name: true } }, paymentMethod: true, fundsAccount: true, applications: true }, orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.fundsAccount.findMany({ where: { ...where, status: FundsAccountStatus.ACTIVE }, orderBy: [{ entity: "asc" }, { id: "asc" }] }),
     prisma.paymentMethod.findMany({ where: { status: PaymentMethodStatus.ACTIVE }, orderBy: { id: "asc" } }),
   ])
-  // Mantener la clave vacía para clientes anteriores, sin cola de aprobación.
-  return { invoices, expenses, pendingExpenses: [], payments, cashAccounts, methods }
+  // Mantener claves vacías para clientes anteriores, sin ofrecer facturas ni aprobación de gastos.
+  return { invoices: [], expenses, pendingExpenses: [], payments, cashAccounts, methods }
 }
 
 export async function getIndicators(entity: PaymentEntity, from: Date, to: Date, db: Database = prisma) {
@@ -835,13 +808,13 @@ export async function getIndicators(entity: PaymentEntity, from: Date, to: Date,
   const noInvoiceExpenses = await db.currentExpense.aggregate({ _sum: { amount: true }, where: { entity, accrualDate: { gte: from, lt: to }, receipt: ExpenseReceiptType.NO_RECEIPT, status: { not: CurrentExpenseStatus.VOID } } })
   const otherExpenses = await db.currentExpense.aggregate({ _sum: { amount: true }, where: { entity, accrualDate: { gte: from, lt: to }, category: { code: "OTR" }, status: { not: CurrentExpenseStatus.VOID } } })
   const pendingStatements = await db.statementMovement.count({ where: { fundsAccount: { entity }, direction: StatementMovementDirection.OUTFLOW, status: { not: StatementMovementStatus.RECONCILED }, valueDate: { gte: from, lt: to } } })
-  const overdueInvoices = await db.invoice.count({ where: { entity, workflowStatus: { in: [InvoiceWorkflowStatus.CONFIRMED, InvoiceWorkflowStatus.PARTIALLY_CONFIRMED] }, dueDate: { lt: new Date() }, paymentStatus: { not: "PAGADA" } } })
   const oldAdvances = await db.advance.count({ where: { entity, date: { lt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000) }, status: { notIn: [CurrentExpenseStatus.PAID, CurrentExpenseStatus.VOID] } } })
   const total = sum(payments.map((payment) => decimal(payment.totalAmount)))
   const cash = decimal(cashPayments._sum?.totalAmount || 0)
   return {
     P1: { quantity: payments.filter((payment) => payment.excessAuthorizedById).length, amount: payments.filter((payment) => payment.excessAuthorizedById).reduce((totalAmount, payment) => totalAmount.plus(payment.totalAmount), decimal(0)) },
-    P1c: overdueInvoices,
+    // Sin seguimiento de pagos de facturas: no afirmar que están pendientes ni que no hay deuda.
+    P1c: null,
     P3: { amount: cash, percentage: total.isZero() ? decimal(0) : cash.div(total).mul(100) },
     P4: noInvoiceExpenses._sum?.amount || decimal(0),
     P5: pendingStatements,
