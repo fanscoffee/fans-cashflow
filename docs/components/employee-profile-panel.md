@@ -2,7 +2,9 @@
 
 Fuente: [`employees/employee-profile-panel.tsx`](../../src/components/employees/employee-profile-panel.tsx). Cliente; `userId:string`, `manage=false`. El flag UI no es autoridad: APIs validan siempre.
 
-Se reutiliza completo para Cafetería (EMPLOYEE) y Obrador (BAKERY), sin duplicar formularios ni reglas de devengo/asistencia/documentos. Consulta propia desde sus rutas Perfil y gestión ADMIN/PARTNER desde el equipo seleccionado. El calendario individual resuelve equipo en servidor por la persona; la política RRHH sigue separada y no se activa modo restringido por esta ampliación.
+Se reutiliza completo para Cafetería (EMPLOYEE) y Obrador (BAKERY), sin duplicar formularios ni reglas de devengo/asistencia/documentos. Consulta propia desde sus rutas Perfil y gestión ADMIN/PARTNER desde el equipo seleccionado. El calendario individual reúne ambos equipos de esa persona en servidor; la política RRHH sigue separada y no se activa modo restringido por esta ampliación.
+
+Tras configurar la fecha real de entrada, el gestor dispone de **Equipos donde puede trabajar**, checkboxes Cafetería/Obrador y **Guardar equipos**. Permite ambos, sin duplicar perfil ni cambiar rol/permisos. Envía PATCH `TEAMS` con versión del perfil; selección vacía deshabilita guardar. Error conserva selección; éxito recarga el perfil y explica que hay que actualizar directorios/calendarios explícitamente, sin publicar ni descartar borradores automáticamente. El trabajador ve sus equipos efectivos pero nunca el formulario. Retirar un equipo con turnos publicados desde hoy se rechaza en servidor. [Migración aplicada y coordinación de despliegue](../flows/employee-profile.md#pertenencia-múltiple-31-12-2026-aplicada).
 
 GET perfil/año con `no-store` y AbortController. Estados: payload, año, apartado, carga, guardado, error/éxito, revisión de recarga y formulario de jornada. Respuestas abortadas no sustituyen otro empleado/año. Error inicial oculta datos anteriores y permite reintentar.
 

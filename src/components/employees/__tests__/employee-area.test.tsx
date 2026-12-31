@@ -28,6 +28,50 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("employee profile UI", () => {
+  it("lets a manager enable both scheduling teams with the current profile version, without changing role or other labor data", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...payload, teams: ["COFFEE_SHOP"] }))
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    expect(screen.getByRole("checkbox", { name: "Cafetería" })).toBeChecked()
+    fireEvent.click(screen.getByRole("checkbox", { name: "Obrador" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar equipos" }))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true))
+    const write = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH")!
+    expect(write[0]).toBe("/api/empleados/worker")
+    expect(JSON.parse(String(write[1]?.body))).toEqual({
+      action: "TEAMS", teams: ["COFFEE_SHOP", "BAKERY"], expectedUpdatedAt: payload.profile!.updatedAt,
+    })
+  })
+  it("disables saving an empty team selection and preserves selected teams on a conflict", async () => {
+    vi.mocked(fetch).mockImplementation(async (_url, init) => init?.method === "PATCH"
+      ? Response.json({ error: "Hay turnos publicados desde hoy" }, { status: 409 })
+      : Response.json({ ...payload, teams: ["COFFEE_SHOP", "BAKERY"] }))
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cafetería" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Obrador" }))
+    expect(screen.getByRole("button", { name: "Guardar equipos" })).toBeDisabled()
+    expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method)).toBe(false)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Obrador" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar equipos" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Hay turnos publicados desde hoy")
+    expect(screen.getByRole("checkbox", { name: "Obrador" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Cafetería" })).not.toBeChecked()
+  })
+  it("shows a shared worker's own memberships without offering membership edits", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...payload, teams: ["COFFEE_SHOP", "BAKERY"] }))
+    render(<EmployeeProfilePanel userId="worker" />)
+    await screen.findByText("Equipos de planificación: Cafetería y Obrador")
+    expect(screen.queryByRole("form", { name: "Equipos de planificación" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Guardar equipos" })).not.toBeInTheDocument()
+  })
+  it("does not offer team configuration before the real employment date is configured", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...payload, profile: null, teams: ["COFFEE_SHOP"] }))
+    render(<EmployeeProfilePanel userId="worker" manage />)
+    await screen.findByText("Pendiente de configurar")
+    expect(screen.queryByRole("form", { name: "Equipos de planificación" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Guardar fecha de entrada" })).toBeInTheDocument()
+  })
   it("provides the four read-only sections with a private payroll download", async () => {
     render(<EmployeeProfilePanel userId="worker" />)
     await screen.findByRole("heading", { name: "Empleado Uno" })

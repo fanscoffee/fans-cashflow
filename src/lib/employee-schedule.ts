@@ -54,7 +54,10 @@ export const confirmScheduleHolidaySchema = z.object({
   date: employeeDateSchema,
 })
 
-export type ScheduleBlock = z.infer<typeof scheduleBlockSchema> & { id: string }
+export type ScheduleBlock = z.infer<typeof scheduleBlockSchema> & { id: string; team?: EmployeeTeam; holiday?: boolean }
+export function scheduleBlocksOverlap(a: Pick<ScheduleBlock, "userId" | "date" | "startsAt" | "endsAt">, b: Pick<ScheduleBlock, "userId" | "date" | "startsAt" | "endsAt">) {
+  return a.userId === b.userId && a.date === b.date && a.startsAt < b.endsAt && b.startsAt < a.endsAt
+}
 export const scheduleOpeningMinute = 6 * 60 + 30
 export const scheduleClosingMinute = 21 * 60 + 30
 export const scheduleResizeStep = 15
@@ -76,12 +79,15 @@ export function resizeScheduleBlock(block: ScheduleBlock, edge: ScheduleResizeEd
 
 export interface EmployeeSchedulePayload {
   team?: EmployeeTeam
+  combined?: boolean
+  weeks?: { team: EmployeeTeam; revision: number; publishedAt: string }[]
   startsOn: string
   revision: number
   publishedAt: string | null
   holidayDates: string[]
-  employees: { id: string; name: string | null; startDate: string | null }[]
+  employees: { id: string; name: string | null; startDate: string | null; teams?: EmployeeTeam[] }[]
   blocks: ScheduleBlock[]
+  referenceBlocks?: ScheduleBlock[]
   vacations: { userId: string; startsOn: string; endsOn: string }[]
 }
 

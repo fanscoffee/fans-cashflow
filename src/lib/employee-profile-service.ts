@@ -1,6 +1,6 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { hasEmployeeProfile } from "@/lib/employee-team"
+import { employeeTeams, hasEmployeeProfile } from "@/lib/employee-team"
 import { dateOnly, employeeCarryoverStartYear, employeeChangeSchema, employeeToday, vacationBalance } from "@/lib/employee-profile"
 
 export class EmployeeProfileError extends Error {
@@ -11,6 +11,7 @@ export async function lockEmployee(tx: Prisma.TransactionClient, userId: string)
   await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432104, hashtext(${userId}))`)
   const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true } })
   if (!user || !hasEmployeeProfile(user.role)) throw new EmployeeProfileError("Empleado no encontrado", 404)
+  return user
 }
 
 export async function auditEmployee(tx: Prisma.TransactionClient, actorId: string, userId: string, action: string, after: object) {
@@ -27,8 +28,9 @@ export async function readEmployeeProfile(userId: string, year: number, includeP
     })
     if (!user || !hasEmployeeProfile(user.role)) throw new EmployeeProfileError("Empleado no encontrado", 404)
     const profile = await tx.employeeProfile.findUnique({ where: { userId } })
+    const teams = employeeTeams(user.role, profile?.teams)
     const today = employeeToday()
-    if (!profile) return { user: { id: user.id, name: user.name, email: user.email }, profile: null, days: [], vacations: [], payslips: [], balance: null, year, today }
+    if (!profile) return { user: { id: user.id, name: user.name, email: user.email }, teams, profile: null, days: [], vacations: [], payslips: [], balance: null, year, today }
     const from = new Date(`${year}-01-01T00:00:00Z`)
     const to = new Date(`${year + 1}-01-01T00:00:00Z`)
     const calculationFrom = year > employeeCarryoverStartYear ? new Date(`${employeeCarryoverStartYear}-01-01T00:00:00Z`) : from
@@ -44,7 +46,7 @@ export async function readEmployeeProfile(userId: string, year: number, includeP
     const days = historyDays.filter((day) => day.date >= from && day.date < to)
     const vacations = historyVacations.filter((period) => period.startsOn < to && period.endsOn >= from)
     return {
-      user: { id: user.id, name: user.name, email: user.email }, profile, days, vacations, payslips, year, today,
+      user: { id: user.id, name: user.name, email: user.email }, teams, profile, days, vacations, payslips, year, today,
       balance: vacationBalance(
         dateOnly(profile.startDate), year, today,
         historyVacations.map((period) => ({ startsOn: dateOnly(period.startsOn), endsOn: dateOnly(period.endsOn) })),
@@ -64,7 +66,7 @@ export async function changeEmployeeProfile(userId: string, actorId: string, bod
   const input = employeeChangeSchema.parse(body)
   const date = (value: string) => new Date(`${value}T00:00:00Z`)
   return prisma.$transaction(async (tx) => {
-    await lockEmployee(tx, userId)
+    const user = await lockEmployee(tx, userId)
     const profile = await tx.employeeProfile.findUnique({ where: { userId } })
     if (input.action === "PROFILE") {
       assertVersion(profile, input.expectedUpdatedAt)
@@ -82,6 +84,19 @@ export async function changeEmployeeProfile(userId: string, actorId: string, bod
       return saved
     }
     if (!profile) throw new EmployeeProfileError("Configura primero la fecha de entrada del empleado", 409)
+    if (input.action === "TEAMS") {
+      assertVersion(profile, input.expectedUpdatedAt)
+      // Quitar un equipo no puede ocultar turnos presentes/futuros publicados.
+      // Comparte lock de persona con ambas publicaciones y con vacaciones.
+      const scheduled = await tx.employeeScheduleBlock.findFirst({
+        where: { profileId: profile.id, date: { gte: date(employeeToday()) }, week: { team: { notIn: input.teams } } },
+        select: { id: true },
+      })
+      if (scheduled) throw new EmployeeProfileError("Hay turnos publicados desde hoy en un equipo que quieres quitar. Corrige esos turnos antes de cambiar los equipos.", 409)
+      const saved = await tx.employeeProfile.update({ where: { id: profile.id }, data: { teams: input.teams } })
+      await auditEmployee(tx, actorId, userId, "EMPLOYEE_TEAMS", { before: employeeTeams(user.role, profile.teams), teams: input.teams })
+      return saved
+    }
     const startDate = dateOnly(profile.startDate)
     if (input.action === "DAY") {
       if (input.date < startDate) throw new EmployeeProfileError("El día es anterior a la fecha de entrada")

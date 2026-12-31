@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
-import { hasEmployeeProfile } from "@/lib/employee-team"
+import { employeeTeamsSchema, hasEmployeeProfile, type EmployeeTeam } from "@/lib/employee-team"
 
 export function canManageEmployees(role?: string) {
   return hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])
@@ -26,6 +26,7 @@ export const payslipPeriodSchema = z.object({ year: employeeYearSchema, month: z
 const version = z.string().datetime().optional()
 export const employeeChangeSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("PROFILE"), startDate: employeeDateSchema, expectedUpdatedAt: version }),
+  z.object({ action: z.literal("TEAMS"), teams: employeeTeamsSchema, expectedUpdatedAt: z.string().datetime() }),
   z.object({
     action: z.literal("DAY"), date: employeeDateSchema, schedule: z.string().trim().max(200).default(""),
     worked: z.boolean(), holiday: z.boolean(), holidayName: z.string().trim().max(120).default(""),
@@ -111,6 +112,7 @@ export function vacationBalance(
 
 export type EmployeeBalance = ReturnType<typeof vacationBalance>
 export interface EmployeeProfilePayload {
+  teams?: EmployeeTeam[]
   user: { id: string; name: string | null; email: string }
   profile: { id: string; startDate: string; updatedAt: string } | null
   days: { id: string; date: string; schedule: string; worked: boolean; holiday: boolean; holidayName: string; notes: string; updatedAt: string }[]

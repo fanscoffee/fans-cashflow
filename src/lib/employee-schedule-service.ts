@@ -1,13 +1,12 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { FIRST_ACTIVE_AUTH_VERSION } from "@/lib/user-access"
 import { canManageEmployees, dateOnly, employeeToday } from "@/lib/employee-profile"
-import { employeeTeamForRole, employeeTeamRole, employeeTeamSchema, hasEmployeeProfile, type EmployeeTeam } from "@/lib/employee-team"
+import { employeeTeams, employeeTeamSchema, hasEmployeeProfile, type EmployeeTeam } from "@/lib/employee-team"
+import { employeeTeamUserWhere, employeeUserWhere } from "@/lib/employee-team-queries"
 import { auditEmployee, EmployeeProfileError, lockEmployee } from "@/lib/employee-profile-service"
-import { confirmScheduleHolidaySchema, publishScheduleSchema, scheduleAddDays, scheduleTime, scheduleUserIdSchema, scheduleWeekSchema, type EmployeeSchedulePayload } from "@/lib/employee-schedule"
+import { confirmScheduleHolidaySchema, publishScheduleSchema, scheduleAddDays, scheduleBlocksOverlap, scheduleTime, scheduleUserIdSchema, scheduleWeekSchema, type EmployeeSchedulePayload } from "@/lib/employee-schedule"
 
 type Actor = { id: string; role: string }
-const activeScheduleUser = (team: EmployeeTeam) => ({ role: employeeTeamRole(team), authVersion: { gte: FIRST_ACTIVE_AUTH_VERSION } }) satisfies Prisma.UserWhereInput
 // Conserva el lock histórico de Cafetería; Obrador publica su propia semana.
 const weekLockKey = (team: EmployeeTeam, startsOn: string) => team === "COFFEE_SHOP" ? startsOn : `${team}:${startsOn}`
 
@@ -16,7 +15,7 @@ async function lockActiveScheduleUsers(tx: Prisma.TransactionClient, userIds: st
   // La revocación modifica User sin tomar el lock laboral. FOR SHARE impide
   // que cambie el acceso entre la comprobación y la escritura del cuadrante.
   await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" IN (${Prisma.join(userIds)}) ORDER BY "id" FOR SHARE`)
-  const users = await tx.user.findMany({ where: { ...activeScheduleUser(team), id: { in: userIds } }, select: { id: true } })
+  const users = await tx.user.findMany({ where: { ...employeeTeamUserWhere(team), id: { in: userIds } }, select: { id: true } })
   return users.map((user) => user.id)
 }
 
@@ -31,50 +30,73 @@ export async function readEmployeeSchedule(actor: Actor, startsOn: string, reque
   const target = scheduleUserIdSchema.optional().parse(requestedUserId)
   const selectedTeam = employeeTeamSchema.optional().parse(requestedTeam)
   if (!manage && target && target !== actor.id) throw new EmployeeProfileError("No autorizado", 403)
-  if (!manage && selectedTeam && selectedTeam !== employeeTeamForRole(actor.role)) throw new EmployeeProfileError("No autorizado", 403)
   const userId = target ?? (!manage ? actor.id : undefined)
   // El perfil individual del gestor permite consultar históricos de bajas,
   // sin volver a incluirlos en el cuadrante conjunto ni permitir asignaciones.
   const from = new Date(`${startsOn}T00:00:00Z`)
   const to = new Date(`${scheduleAddDays(startsOn, 6)}T00:00:00Z`)
   return prisma.$transaction(async (tx) => {
-    // El perfil individual se resuelve en servidor: no depende del equipo
-    // que el navegador tuviera seleccionado ni permite consultar a compañeros.
-    const targetUser = manage && target ? await tx.user.findUnique({ where: { id: target }, select: { role: true } }) : null
-    const personalTeam = manage && target ? employeeTeamForRole(targetUser?.role) : employeeTeamForRole(actor.role)
-    if (manage && target && !personalTeam) throw new EmployeeProfileError("Empleado no encontrado", 404)
-    if (personalTeam && selectedTeam && selectedTeam !== personalTeam) throw new EmployeeProfileError("El perfil no pertenece al equipo seleccionado", 403)
-    const team = personalTeam ?? selectedTeam ?? "COFFEE_SHOP"
-    const accountFilter = manage && target ? { role: employeeTeamRole(team) } : activeScheduleUser(team)
+    const team = selectedTeam ?? (!userId ? "COFFEE_SHOP" : undefined)
+    // Perfil personal: ambos calendarios, siempre con propiedad en SQL.
+    // La pertenencia limita asignaciones nuevas, no borra turnos históricos.
+    const accountFilter = userId ? employeeUserWhere(!(manage && target)) : employeeTeamUserWhere(team!)
+    const users = await tx.user.findMany({
+      where: { ...accountFilter, ...(userId ? { id: userId } : {}) },
+      select: { id: true, name: true, role: true, employeeProfile: { select: { startDate: true, teams: true } } },
+      orderBy: { name: "asc" },
+    })
+    if (userId && !users.length) throw new EmployeeProfileError("Empleado no encontrado", 404)
+    const personalTeams = userId ? employeeTeams(users[0].role, users[0].employeeProfile?.teams) : []
+    if (userId && selectedTeam && !personalTeams.includes(selectedTeam)) throw new EmployeeProfileError("El perfil no pertenece al equipo seleccionado", 403)
     const visibleProfile = { user: accountFilter, ...(userId ? { userId } : {}) }
-    const [week, users, vacations] = await Promise.all([
-      tx.employeeScheduleWeek.findUnique({
-        where: { team_startsOn: { team, startsOn: from } },
-        select: {
-          revision: true, publishedAt: true, holidayDates: true,
-          blocks: {
-            where: { profile: visibleProfile },
-            select: { id: true, date: true, startsAt: true, endsAt: true, profile: { select: { userId: true } } },
-            orderBy: [{ date: "asc" }, { startsAt: "asc" }],
-          },
+    const select = {
+      team: true, revision: true, publishedAt: true, holidayDates: true,
+      blocks: {
+        where: { profile: visibleProfile },
+        select: { id: true, date: true, startsAt: true, endsAt: true, profile: { select: { userId: true } } },
+        orderBy: [{ date: "asc" }, { startsAt: "asc" }],
+      },
+    } satisfies Prisma.EmployeeScheduleWeekSelect
+    const [weeks, vacations, references] = await Promise.all([
+      userId ? tx.employeeScheduleWeek.findMany({
+        where: {
+          startsOn: from,
+          ...(selectedTeam ? { team: selectedTeam } : { OR: [{ team: { in: personalTeams } }, { blocks: { some: { profile: visibleProfile } } }] }),
         },
-      }),
-      tx.user.findMany({
-        where: { ...accountFilter, ...(userId ? { id: userId } : {}) },
-        select: { id: true, name: true, employeeProfile: { select: { startDate: true } } },
-        orderBy: { name: "asc" },
-      }),
+        select, orderBy: { team: "asc" },
+      }) : tx.employeeScheduleWeek.findUnique({
+        where: { team_startsOn: { team: team!, startsOn: from } }, select,
+      }).then((week) => week ? [week] : []),
       tx.employeeVacation.findMany({
         where: { cancelledAt: null, startsOn: { lte: to }, endsOn: { gte: from }, profile: visibleProfile },
         select: { startsOn: true, endsOn: true, profile: { select: { userId: true } } },
       }),
+      !userId && users.length ? tx.employeeScheduleBlock.findMany({
+        where: {
+          week: { startsOn: from, team: { not: team! } }, date: { gte: from, lte: to },
+          profile: { userId: { in: users.map((user) => user.id) }, user: employeeUserWhere() },
+        },
+        select: { id: true, date: true, startsAt: true, endsAt: true, profile: { select: { userId: true } }, week: { select: { team: true } } },
+        orderBy: [{ date: "asc" }, { startsAt: "asc" }],
+      }) : Promise.resolve([]),
     ])
-    if (userId && !users.length) throw new EmployeeProfileError("Empleado no encontrado", 404)
+    const published = weeks.map((week) => week.publishedAt.toISOString()).sort()
     return {
-      team, startsOn, revision: week?.revision ?? 0, publishedAt: week?.publishedAt.toISOString() ?? null,
-      holidayDates: week?.holidayDates ?? [],
-      employees: users.map((user) => ({ id: user.id, name: user.name, startDate: user.employeeProfile ? dateOnly(user.employeeProfile.startDate) : null })),
-      blocks: (week?.blocks ?? []).map((block) => ({ id: block.id, startsAt: block.startsAt, endsAt: block.endsAt, userId: block.profile.userId, date: dateOnly(block.date) })),
+      team, combined: !!userId && !selectedTeam, startsOn,
+      revision: Math.max(0, ...weeks.map((week) => week.revision)), publishedAt: published.at(-1) ?? null,
+      weeks: weeks.map((week) => ({ team: week.team, revision: week.revision, publishedAt: week.publishedAt.toISOString() })),
+      holidayDates: [...new Set(weeks.flatMap((week) => week.holidayDates))].sort(),
+      employees: users.map((user) => ({
+        id: user.id, name: user.name, startDate: user.employeeProfile ? dateOnly(user.employeeProfile.startDate) : null,
+        teams: employeeTeams(user.role, user.employeeProfile?.teams),
+      })),
+      blocks: weeks.flatMap((week) => week.blocks.map((block) => ({
+        id: block.id, team: week.team, holiday: week.holidayDates.includes(dateOnly(block.date)), startsAt: block.startsAt, endsAt: block.endsAt,
+        userId: block.profile.userId, date: dateOnly(block.date),
+      }))),
+      referenceBlocks: references.map((block) => ({
+        id: block.id, team: block.week.team, startsAt: block.startsAt, endsAt: block.endsAt, userId: block.profile.userId, date: dateOnly(block.date),
+      })),
       vacations: vacations.map(({ profile, startsOn, endsOn }) => ({ userId: profile.userId, startsOn: dateOnly(startsOn), endsOn: dateOnly(endsOn) })),
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead })
@@ -107,6 +129,18 @@ export async function publishEmployeeSchedule(actor: Actor, body: unknown) {
     })
     if (input.blocks.some((block) => vacations.some((period) => period.profileId === profileByUser.get(block.userId)?.id && block.date >= dateOnly(period.startsOn) && block.date <= dateOnly(period.endsOn)))) {
       throw new EmployeeProfileError("Hay bloques durante vacaciones registradas. Corrige el cuadrante antes de publicar.", 409)
+    }
+    // Tras adquirir los locks de persona, READ COMMITTED ve la última
+    // publicación del otro equipo, incluso si se estaba publicando a la vez.
+    const otherBlocks = userIds.length ? await tx.employeeScheduleBlock.findMany({
+      where: {
+        profileId: { in: profiles.map((profile) => profile.id) }, week: { team: { not: input.team } },
+        date: { gte: startsOn, lte: new Date(`${scheduleAddDays(input.startsOn, 6)}T00:00:00Z`) },
+      },
+      select: { date: true, startsAt: true, endsAt: true, profile: { select: { userId: true } } },
+    }) : []
+    if (input.blocks.some((block) => otherBlocks.some((other) => scheduleBlocksOverlap(block, { ...other, date: dateOnly(other.date), userId: other.profile.userId })))) {
+      throw new EmployeeProfileError("Hay turnos que se solapan con el otro equipo. Recarga ambos calendarios y corrige los horarios antes de publicar.", 409)
     }
     const values = { revision: input.expectedRevision + 1, holidayDates: [...new Set(input.holidayDates)].sort(), publishedAt: new Date() }
     const week = previous

@@ -58,7 +58,7 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 
 | Modelo | Datos, relaciones y restricciones relevantes |
 |---|---|
-| `EmployeeProfile` | Un perfil por usuario; fecha de entrada DATE, creación/versión. FK restrict para conservar histórico. No se crea desde la fecha de cuenta |
+| `EmployeeProfile` | Un perfil por usuario; fecha de entrada DATE, creación/versión y `teams: EmployeeTeam[]` de planificación independiente del rol. `[]` conserva equipo habitual; selección explícita de uno/dos distintos, sin nulos. Columna aplicada/verificada con autorización el 31-12-2026. FK restrict para conservar histórico. No se crea desde la fecha de cuenta |
 | `EmployeeDay` | Único perfil/fecha; horario previsto como texto, trabajado, festivo/nombre y notas visibles. No referencia turnos de caja ni calcula horas |
 | `EmployeeVacation` | Periodo inclusivo, notas y anulación lógica `cancelledAt`; CHECK fin ≥ inicio. Solapamientos/trabajo incompatibles se comprueban con bloqueo por empleado |
 | `EmployeePayslip` | Perfil, mes/año, nombre/clave aleatoria privada, tamaño, responsable de subida y retirada lógica; clave única, índices por perfil/periodo, CHECK periodo/tamaño |
@@ -68,6 +68,8 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authenticated` donde existen esos roles. Bloques de la semana actual se sustituyen al publicar; `AuditEvent` conserva antes/después con actor. Solapamientos/fechas de semana/ausencias se validan en aplicación bajo locks compartidos; no son exclusiones SQL para escritores externos. No se añade entidad/contabilidad de pagos. [Flujo](flows/employee-profile.md).
 
 **Ampliación del 31-12-2026:** perfil completo admite roles EMPLOYEE y BAKERY sin cambiar las tablas de perfiles/jornadas/vacaciones/nóminas. Migración `20261231010000_add_employee_schedule_teams` **aplicada y verificada con autorización posterior en la base configurada**: añade enum/columna de equipo con default Cafetería, conserva semanas/bloques/IDs/revisiones y sustituye el índice único por `(team, startsOn)`. No hay SQL de modificación de filas laborales ni grants/políticas nuevos. Las 45 migraciones versionadas están completas, sin pendientes/fallidas y con checksums correctos; índice/default/constraints y RLS/permisos comprobados por ambas conexiones, SELECT `LIMIT 0` sin filas laborales. No acredita despliegue ni publicación real de horarios.
+
+**Pertenencia múltiple posterior, código local:** `20261231020000_add_shared_employee_teams` añade solo el array de perfil con default vacío y CHECK; **aplicada/verificada con autorización posterior** en la base configurada: 46 migraciones completas, sin pendientes/fallidas, checksums correctos. Ambas conexiones verifican nueva columna/constraint, RLS/grants privados y preservación de columnas anteriores, constraints/FKs e índices, sin leer filas laborales (`LIMIT 0`). Un único perfil conserva documentos/vacaciones/jornadas en ambos equipos y los bloques siguen perteneciendo a su semana/equipo de origen. Publicaciones comparten lock por persona y rechazan solapes entre equipos; no hay exclusión SQL para escritores externos. [Activación y coordinación de despliegue](flows/employee-profile.md#pertenencia-múltiple-31-12-2026-aplicada).
 
 ### Catálogo, compras y contabilidad
 

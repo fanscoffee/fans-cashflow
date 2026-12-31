@@ -263,6 +263,7 @@ model EmployeeProfile {
   id        String   @id @default(cuid())
   userId    String   @unique
   startDate DateTime @db.Date
+  teams     EmployeeTeam[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

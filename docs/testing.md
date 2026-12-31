@@ -2,6 +2,34 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Personas compartidas entre equipos
+
+**31-12-2026, verificación local:** **1.645 pruebas aprobadas en 176 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build correctos. Suite completa después del build y de generar cliente Prisma, sin servicios reales:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled pnpm exec prisma validate
+```
+
+- [Pertenencias y filtros](../src/lib/__tests__/employee-team.test.ts): equipos explícitos, fallback por rol/aliases, rechazo de duplicados/vacíos/no laborales y filtros Prisma por pertenencia/actividad.
+- [Perfil persistido](../src/lib/__tests__/employee-profile-service.test.ts): perfil único, versión, alta previa, auditoría sin modificar rol, retirada de equipo con turnos publicados desde hoy y persistencia sin duplicar documentos/vacaciones.
+- [Calendario servidor](../src/lib/__tests__/employee-schedule-service.test.ts): combinación personal con propiedad SQL, equipo/festivo/revisión de origen, históricos tras retirar pertenencia, referencias limitadas al roster activo, solapes cruzados rechazados antes de escribir, turnos adyacentes válidos, vacaciones/festivo únicos.
+- [Concurrencia simulada](../src/lib/__tests__/shared-employee-publication-concurrency.test.ts): dos equipos publican a la vez turnos incompatibles de una persona; los locks compartidos serializan, una publicación gana y la otra da 409. **No ejecuta PostgreSQL ni prueba su comportamiento real.**
+- [UI](../src/components/employees/__tests__/employee-teams.test.tsx) y [perfil](../src/components/employees/__tests__/employee-area.test.tsx): selección de equipos solo gestora, error conserva selección, referencias no editables ni publicables, cobertura/horas separadas, horario personal combinado sin controles gestores, aviso sin perder borrador, festivos editados no usan flags publicados obsoletos.
+- [Migración estática](../src/lib/__tests__/shared-employee-migration.test.ts): solo columna privada con default de compatibilidad, checks/timeouts/transacción, sin DML ni grants nuevos. No ejecuta la migración.
+- APIs conservan denegación de todas las mutaciones del trabajador, propiedad, privacidad y RRHH; Prisma/Storage simulados.
+
+Informe privado `shared-employee-vitest.json` en temporal OpenCode. Durante la implementación inicial no se consultaron/configuraron cuentas reales, ni PostgreSQL local/remoto, navegador/E2E, migración/seed aplicado, variables, commit/push o despliegue. La migración estaba preparada sin aplicar; la operación autorizada posterior se detalla a continuación. [Activación y coordinación](flows/employee-profile.md#pertenencia-múltiple-31-12-2026-aplicada).
+
+**Aplicación y verificación real autorizadas (31-12-2026):** preflight de conexiones runtime/CLI con TLS verificado confirma mismo destino/base que Storage, 45 migraciones completas con checksums correctos y única pendiente la de pertenencias, columna y CHECK ausentes. Prisma 7.10.0 aplica solo `20261231020000_add_shared_employee_teams`, sin editar SQL. Postflight por ambas conexiones: **46 completas, 0 pendientes/fallidas, checksums correctos**, array enum no nulo/default vacío y CHECK validado. Catálogo antes/después confirma columnas anteriores, constraints/FKs e índices sin cambios, seis tablas con RLS sin políticas/permisos cliente/públicos y permisos servidor correctos.
+
+SELECT de nuevas columnas `LIMIT 0` correcto; no se leen filas laborales ni se crean/configuran cuentas, perfiles, semanas o documentos de prueba. Solo DDL e historial de Prisma, cliente regenerado. Informes privados `shared-employee-migration-{preflight,postflight}.json` y log CLI en temporal OpenCode. La operación remota no equivale a prueba de publicación/consulta HTTP, SQL concurrente, navegador o despliegue. Sin variables/roles/RRHH/MFA/bucket alterados ni commit/push.
+
+Suite repetida después de regenerar cliente: **1.645 pruebas en 176 archivos, 0 fallos/pendientes**, DB local inoperante/Storage vacío y TypeScript correcto. Informe privado `shared-employee-post-migration-vitest.json`; sin cambios funcionales nuevos ni repetir build/lint, que fueron correctos en la implementación anterior.
+
 ## Obrador: perfil completo y calendarios independientes
 
 **31-12-2026, verificación local:** **1.596 pruebas aprobadas en 174 archivos, 0 fallos/pendientes**, incluidas 78 regresiones netas nuevas respecto a la entrega anterior. TypeScript, ESLint, validación Prisma y build correctos. DB local inoperante y Storage vacío; suite completa posterior al build:
