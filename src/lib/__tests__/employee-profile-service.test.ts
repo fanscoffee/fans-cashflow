@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/lib/prisma", () => ({ prisma: {
   $transaction: vi.fn(), $executeRaw: vi.fn(),
   user: { findUnique: vi.fn() },
-  employeeProfile: { findUnique: vi.fn(), upsert: vi.fn() },
+  employeeProfile: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
   employeeDay: { findMany: vi.fn(), findFirst: vi.fn(), findUnique: vi.fn(), upsert: vi.fn() },
   employeeVacation: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   employeePayslip: { findMany: vi.fn() }, auditEvent: { create: vi.fn() },
@@ -167,5 +167,51 @@ describe("employee profile persistence", () => {
     expect(prisma.employeeDay.upsert).toHaveBeenCalledWith(expect.objectContaining({ create: expect.objectContaining({ worked: true, holiday: true, profileId: "profile" }) }))
     expect(prisma.employeeVacation.create).toHaveBeenCalled()
     expect(prisma.auditEvent.create).toHaveBeenCalledTimes(3)
+  })
+  it("reports both effective scheduling teams with one profile, payroll list and vacation balance", async () => {
+    vi.mocked(prisma.employeeProfile.findUnique).mockResolvedValue({ ...profile, teams: ["COFFEE_SHOP", "BAKERY"] } as any)
+    const result = await readEmployeeProfile("employee", 2026)
+    expect(result.teams).toEqual(["COFFEE_SHOP", "BAKERY"])
+    expect(result.profile?.id).toBe("profile")
+    expect(result.balance?.vacationAnnual).toBe(30)
+    expect(prisma.employeePayslip.findMany).toHaveBeenCalledOnce()
+    expect(prisma.employeeVacation.findMany).toHaveBeenCalledOnce()
+    expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
+  })
+  it("changes scheduling teams under the shared employee lock and audits without editing the role or other labor fields", async () => {
+    await changeEmployeeProfile("employee", "manager", {
+      action: "TEAMS", teams: ["COFFEE_SHOP", "BAKERY"], expectedUpdatedAt: profile.updatedAt.toISOString(),
+    })
+    expect(prisma.employeeProfile.update).toHaveBeenCalledWith({ where: { id: "profile" }, data: { teams: ["COFFEE_SHOP", "BAKERY"] } })
+    expect(prisma.employeeScheduleBlock.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      profileId: "profile", date: { gte: expect.any(Date) }, week: { team: { notIn: ["COFFEE_SHOP", "BAKERY"] } },
+    } }))
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      actorId: "manager", action: "EMPLOYEE_TEAMS", recordId: "employee", after: { before: ["COFFEE_SHOP"], teams: ["COFFEE_SHOP", "BAKERY"] },
+    }) }))
+    expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
+    expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
+    expect(prisma.employeeVacation.create).not.toHaveBeenCalled()
+  })
+  it("requires the current profile version to change teams", async () => {
+    await expect(changeEmployeeProfile("employee", "manager", { action: "TEAMS", teams: ["BAKERY"], expectedUpdatedAt: "2020-01-01T12:00:00.000Z" })).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeProfile.update).not.toHaveBeenCalled()
+    expect(prisma.auditEvent.create).not.toHaveBeenCalled()
+  })
+  it("requires an employment profile before changing memberships rather than guessing an employment date", async () => {
+    vi.mocked(prisma.employeeProfile.findUnique).mockResolvedValue(null)
+    await expect(changeEmployeeProfile("employee", "manager", { action: "TEAMS", teams: ["BAKERY"], expectedUpdatedAt: profile.updatedAt.toISOString() })).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeProfile.upsert).not.toHaveBeenCalled()
+    expect(prisma.employeeProfile.update).not.toHaveBeenCalled()
+  })
+  it("refuses to remove a team with work published from today without deleting its blocks", async () => {
+    vi.mocked(prisma.employeeScheduleBlock.findFirst).mockResolvedValue({ id: "future-block" } as any)
+    await expect(changeEmployeeProfile("employee", "manager", { action: "TEAMS", teams: ["BAKERY"], expectedUpdatedAt: profile.updatedAt.toISOString() })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("desde hoy") })
+    expect(prisma.employeeProfile.update).not.toHaveBeenCalled()
+    expect(prisma.auditEvent.create).not.toHaveBeenCalled()
+  })
+  it.each([[], ["BAKERY", "BAKERY"], ["ADMIN"]].map((teams) => ({ teams })))("rejects malformed or empty team settings before opening a transaction: $teams", async ({ teams }) => {
+    await expect(changeEmployeeProfile("employee", "manager", { action: "TEAMS", teams, expectedUpdatedAt: profile.updatedAt.toISOString() })).rejects.toHaveProperty("issues")
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })

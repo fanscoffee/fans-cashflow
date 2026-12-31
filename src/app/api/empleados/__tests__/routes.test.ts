@@ -12,6 +12,7 @@ vi.mock("@/lib/employee-profile-service", async (original) => {
   return { ...actual, readEmployeeProfile: vi.fn(), changeEmployeeProfile: vi.fn(), lockEmployee: vi.fn(), auditEmployee: vi.fn() }
 })
 import { auth } from "@/lib/auth"
+import { employeeTeamUserWhere } from "@/lib/employee-team-queries"
 import { prisma } from "@/lib/prisma"
 import { readEmployeeProfile, changeEmployeeProfile, auditEmployee } from "@/lib/employee-profile-service"
 import { getEmployeeStorage } from "@/lib/employee-storage"
@@ -60,6 +61,7 @@ describe("employee API privacy and payroll", () => {
     as(role, "worker")
     expect((await list(req())).status).toBe(403)
     expect((await PATCH(req("PATCH", { action: "PROFILE", startDate: "2026-01-01" }), context)).status).toBe(403)
+    expect((await PATCH(req("PATCH", { action: "TEAMS", teams: ["COFFEE_SHOP", "BAKERY"] }), context)).status).toBe(403)
     expect((await upload(req("POST"), context)).status).toBe(403)
     expect((await withdraw(req("DELETE"), payslipContext)).status).toBe(403)
     expect(changeEmployeeProfile).not.toHaveBeenCalled()
@@ -69,7 +71,7 @@ describe("employee API privacy and payroll", () => {
     as(role)
     expect((await list(req())).status).toBe(200)
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true, name: true, email: true } }))
-    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { role: "EMPLOYEE", authVersion: { gte: 0 } } }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: employeeTeamUserWhere("COFFEE_SHOP") }))
     expect((await PATCH(req("PATCH", { action: "PROFILE", startDate: "2026-01-01" }), context)).status).toBe(200)
     expect(changeEmployeeProfile).toHaveBeenCalledWith("worker", "manager", { action: "PROFILE", startDate: "2026-01-01" })
   })
@@ -84,8 +86,9 @@ describe("employee API privacy and payroll", () => {
       { id: "restored", name: "Persona reactivada", email: "restored@example.test", role: "EMPLOYEE", authVersion: 1000000000 },
     ]
     vi.mocked(prisma.user.findMany).mockImplementationOnce((args) => {
-      const where = args?.where as { role: string; authVersion: { gte: number } }
-      return Promise.resolve(accounts.filter((account) => account.role === where.role && account.authVersion >= where.authVersion.gte)
+      const where = args?.where as { authVersion: { gte: number } }
+      expect(args?.where).toEqual(employeeTeamUserWhere("COFFEE_SHOP"))
+      return Promise.resolve(accounts.filter((account) => account.role === "EMPLOYEE" && account.authVersion >= where.authVersion.gte)
         .map(({ id, name, email }) => ({ id, name, email }))) as any
     })
     const response = await list(req())
@@ -185,10 +188,10 @@ describe("employee API privacy and payroll", () => {
   it("selects only active bakery users for the bakery directory, without broadening the default", async () => {
     expect((await list(new Request("http://localhost/api/empleados?team=BAKERY") as NextRequest)).status).toBe(200)
     expect(prisma.user.findMany).toHaveBeenLastCalledWith({
-      where: { role: "BAKERY", authVersion: { gte: 0 } }, select: { id: true, name: true, email: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
+      where: employeeTeamUserWhere("BAKERY"), select: { id: true, name: true, email: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
     })
     await list(req())
-    expect(prisma.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { role: "EMPLOYEE", authVersion: { gte: 0 } } }))
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: employeeTeamUserWhere("COFFEE_SHOP") }))
   })
   it.each(["", "ADMIN", "OBRADOR"])("rejects invalid directory teams (%s) before querying", async (team) => {
     expect((await list(new Request(`http://localhost/api/empleados?team=${team}`) as NextRequest)).status).toBe(400)

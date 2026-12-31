@@ -7,6 +7,9 @@ import { calculateFundFinal } from "@/lib/fund"
 import { CurrentExpenseStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
 import { lockShiftFund } from "@/lib/shift-fund"
+import { consumeFundCorrections, pendingFundCorrections } from "@/lib/fund-correction-service"
+import { fundErrorResponse } from "@/lib/fund-http"
+import { Prisma } from "@/generated/prisma/client"
 
 const updateShiftSchema = z.object({
   cash: z.number().min(0).optional(),
@@ -233,7 +236,8 @@ export const PATCH = withAuth(async (req, session, context) => {
 
       let openingFund = data.openingFund !== undefined ? data.openingFund : toN(lockedShift.openingFund)
 
-      if (data.status === "ABIERTO" && lockedShift.status === "CERRADO" && lockedShift.closedAt) {
+      const reopening = data.status === "ABIERTO" && lockedShift.status === "CERRADO"
+      if (reopening) {
         const laterShift = await tx.shift.findFirst({
           where: { createdAt: { gt: lockedShift.createdAt } },
           select: { id: true },
@@ -243,9 +247,9 @@ export const PATCH = withAuth(async (req, session, context) => {
 
         const additionsResult = await tx.fundAddition.aggregate({
           _sum: { amount: true },
-          where: { createdAt: { gt: lockedShift.closedAt } },
+          where: { createdAt: { gt: lockedShift.closedAt ?? lockedShift.createdAt } },
         })
-        openingFund = Math.round((openingFund + toN(additionsResult._sum.amount)) * 100) / 100
+        openingFund = new Prisma.Decimal(openingFund).plus(additionsResult._sum.amount ?? 0).plus(await pendingFundCorrections(tx)).toNumber()
       }
 
       const closingFund = calculateFundFinal(
@@ -269,6 +273,7 @@ export const PATCH = withAuth(async (req, session, context) => {
         },
         include: { expenses: true, shiftClose: true },
       })
+      if (reopening) await consumeFundCorrections(tx, shiftId)
 
       if (close) {
         if (!closeTimes) throw new Error("Faltan las fechas del cierre durante la actualización")
@@ -334,6 +339,7 @@ export const PATCH = withAuth(async (req, session, context) => {
       return updatedShift
     })
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2021", "P2022"].includes(error.code)) return fundErrorResponse(error)
     if (error instanceof HistoricalShiftReopenError) {
       return NextResponse.json(
         { error: "Solo se puede reabrir el último turno; hay turnos posteriores registrados" },

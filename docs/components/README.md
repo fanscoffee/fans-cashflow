@@ -1,6 +1,6 @@
 # Componentes propios
 
-Inventario: **50 archivos en `src/components` + Providers + orders-client = 52 módulos, 73 componentes** fuera de páginas/layouts. Los internos se documentan en secciones de su módulo; nombres repetidos (`Input`, `Card`, `Section`) son implementaciones distintas.
+Inventario: **53 archivos TSX en `src/components` sin pruebas + Providers + orders-client = 55 módulos** fuera de páginas/layouts (31-12-2026). Los internos se documentan en secciones de su módulo; nombres repetidos (`Input`, `Card`, `Section`) son implementaciones distintas.
 
 ## Contratos de lectura comunes
 
@@ -28,6 +28,7 @@ Inventario: **50 archivos en `src/components` + Providers + orders-client = 52 m
 | [open-shift-form](open-shift-form.md) | OpenShiftForm |
 | [shift-card](shift-card.md) | ShiftCard |
 | [shift-close-modal](shift-close-modal.md) | ShiftCloseModal, InputField |
+| [fund-correction-panel](fund-correction-panel.md) | FundCorrectionPanel |
 | [inventory-page](inventory-page.md) | InventoryPage |
 | [catalog-manager](catalog-manager.md) | CatalogManager |
 | [product-form](product-form.md) | ProductForm, CatalogSelect, TextField, NumberField, CalculatedField, CheckboxField, Section |

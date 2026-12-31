@@ -218,4 +218,67 @@ describe("FundPage", () => {
       expect(screen.getByText("No hay depósitos registrados.")).toBeInTheDocument()
     })
   })
+  it("does not load or offer corrections to an employee or bakery account", () => {
+    vi.mocked(useSession).mockReturnValue({ data: { user: { role: "EMPLOYEE" } }, status: "authenticated" } as any)
+    render(<FundPage />)
+    expect(screen.getByRole("alert")).toHaveTextContent("No tienes permiso")
+    expect(fetch).not.toHaveBeenCalled()
+    expect(screen.queryByText("Corregir aportación")).not.toBeInTheDocument()
+  })
+  it("shows loading failures explicitly instead of claiming there are no deposits", async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ error: "Migración pendiente" }, { status: 503 }))
+    render(<FundPage />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Migración pendiente")
+    expect(screen.queryByText("No hay depósitos registrados.")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Actualizar fondo e historial" })).toBeInTheDocument()
+  })
+  it("corrects a deposit through review, reloads the effective amount, and shows its original and history", async () => {
+    let corrected = false
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const path = String(url)
+      if (init?.method === "PATCH") {
+        corrected = true
+        return Response.json({ previousAmount: 280, amount: 180, difference: -100, resultingFund: 400, revision: 1 })
+      }
+      if (path.includes("?amount=")) return Response.json({ additionId: "a1", previousAmount: 280, amount: 180, difference: -100, fund: 500, resultingFund: 400, revision: 0, openShift: null })
+      if (path === "/api/fund") return Response.json({ fund: corrected ? 400 : 500 })
+      return Response.json([{ ...mockAdditions[0], amount: corrected ? 180 : 280, originalAmount: 280, revision: corrected ? 1 : 0,
+        corrections: corrected ? [{ id: "correction", previousAmount: 280, amount: 180, difference: -100,
+          reason: "Importe mal introducido", createdBy: mockAdditions[0].createdBy, createdAt: "2026-12-31T12:00:00Z", appliedShiftId: null }] : [],
+      }])
+    })
+    render(<FundPage />)
+    fireEvent.click(await screen.findByRole("button", { name: "Corregir aportación de 280.00 €" }))
+    fireEvent.change(screen.getByLabelText("Importe correcto"), { target: { value: "180" } })
+    fireEvent.change(screen.getByLabelText("Motivo de la corrección"), { target: { value: "Importe mal introducido" } })
+    fireEvent.click(screen.getByRole("button", { name: "Revisar corrección" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar corrección" }))
+    await screen.findByRole("button", { name: "Corregir aportación de 180.00 €" })
+    expect(screen.getByRole("status")).toHaveTextContent("Corrección registrada: 280.00 € → 180.00 €")
+    expect(screen.getByText("Ver correcciones · original: 280.00 €")).toBeInTheDocument()
+    expect(screen.getAllByText("400.00 €").length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText("Corregir aportación")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText("Ver correcciones · original: 280.00 €"))
+    expect(screen.getByText("Importe mal introducido")).toBeInTheDocument()
+    expect(screen.getByText("Pendiente de incorporar en la siguiente apertura")).toBeInTheDocument()
+  })
+  it("does not offer to repeat a saved correction when only refreshing the history fails", async () => {
+    let saved = false
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") { saved = true; return Response.json({ previousAmount: 100, amount: 80, difference: -20, resultingFund: 480 }) }
+      if (String(url).includes("?amount=")) return Response.json({ previousAmount: 100, amount: 80, difference: -20, fund: 500, resultingFund: 480, revision: 0, openShift: null })
+      if (saved) throw new Error("refresh failed")
+      return Response.json(String(url) === "/api/fund" ? { fund: 500 } : mockAdditions)
+    })
+    render(<FundPage />)
+    fireEvent.click(await screen.findByRole("button", { name: "Corregir aportación de 100.00 €" }))
+    fireEvent.change(screen.getByLabelText("Importe correcto"), { target: { value: "80" } })
+    fireEvent.change(screen.getByLabelText("Motivo de la corrección"), { target: { value: "Error de importe" } })
+    fireEvent.click(screen.getByRole("button", { name: "Revisar corrección" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar corrección" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("La corrección se ha guardado")
+    expect(screen.getByRole("alert")).toHaveTextContent("no la repitas")
+    expect(screen.queryByRole("button", { name: "Confirmar corrección" })).not.toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1)
+  })
 })

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { dateOnly, employeeCarryoverStartYear, employeeToday, type EmployeeProfilePayload } from "@/lib/employee-profile"
 import EmployeeWeeklySchedule from "./employee-weekly-schedule"
+import { employeeTeamLabels, type EmployeeTeam } from "@/lib/employee-team"
 
 const tabs = [
   ["nominas", "Nóminas"], ["horarios", "Mi horario"],
@@ -21,6 +22,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
+  const [teams, setTeams] = useState<EmployeeTeam[]>([])
   const [day, setDay] = useState({ date: today, schedule: "", worked: false, holiday: false, holidayName: "", notes: "", expectedUpdatedAt: undefined as string | undefined })
 
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -36,6 +38,7 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
         if (controller.signal.aborted) return
         if (!response.ok) throw new Error(result.error || "No se pudo cargar el perfil")
         setData(result)
+        setTeams(result.teams ?? [])
         setDay((current) => {
           const date = Number(current.date.slice(0, 4)) === year ? current.date : `${year}-01-01`
           const existing = (result as EmployeeProfilePayload).days.find((record) => dateOnly(record.date) === date)
@@ -67,7 +70,9 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "No se pudo guardar")
-      setSuccess("Información del empleado actualizada")
+      setSuccess(!(values instanceof FormData) && "action" in values && values.action === "TEAMS"
+        ? "Equipos actualizados. Recarga la semana de cada calendario y actualiza la lista de empleados para ver la nueva plantilla. Los borradores no se publican automáticamente."
+        : "Información del empleado actualizada")
       setRevision((value) => value + 1)
       return true
     } catch (reason) {
@@ -112,6 +117,22 @@ export default function EmployeeProfilePanel({ userId, manage = false }: { userI
         <label className="text-sm">Fecha de entrada<input name="startDate" type="date" required defaultValue={data.profile?.startDate.slice(0, 10) ?? ""} /></label>
         <button disabled={saving} className="ui-button ui-button-primary">Guardar fecha de entrada</button>
       </form>}
+      {manage && data.profile && <form className="space-y-3 border-t pt-3" aria-label="Equipos de planificación" onSubmit={(event) => {
+        event.preventDefault()
+        void save({ action: "TEAMS", teams, expectedUpdatedAt: data.profile!.updatedAt })
+      }}>
+        <fieldset disabled={saving} className="space-y-2">
+          <legend className="font-medium">Equipos donde puede trabajar</legend>
+          <div className="flex flex-wrap gap-4">
+            {(["COFFEE_SHOP", "BAKERY"] as const).map((team) => <label key={team} className="text-sm">
+              <input type="checkbox" checked={teams.includes(team)} onChange={(event) => setTeams((current) => event.target.checked ? [...current, team] : current.filter((value) => value !== team))} /> {employeeTeamLabels[team]}
+            </label>)}
+          </div>
+          <p className="text-xs text-gray-600">Marca ambos para una persona compartida. Conserva una única cuenta, alta, nóminas y vacaciones; no cambia su rol ni sus permisos de acceso. Para quitar un equipo, retira primero sus turnos publicados desde hoy.</p>
+        </fieldset>
+        <button disabled={saving || !teams.length} className="ui-button ui-button-primary">Guardar equipos</button>
+      </form>}
+      {!manage && !!data.teams?.length && <p className="text-sm">Equipos de planificación: {data.teams.map((team) => employeeTeamLabels[team]).join(" y ")}</p>}
     </div>
     {!data.profile && <p role="status" className="ui-notice ui-notice-warning">Un administrador o socio debe registrar la fecha de entrada. Hasta entonces no se calculan vacaciones ni se publican registros laborales.</p>}
     {balance && <>

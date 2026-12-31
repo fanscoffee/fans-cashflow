@@ -48,17 +48,20 @@ describe("PATCH /api/shifts/[shiftId]", () => {
     currentExpenses = 0,
     laterShift = null,
     additions = 0,
+    corrections = 0,
   }: {
     lockedShift?: typeof shift & { closedAt?: Date | null }
     legacyExpenses?: number
     currentExpenses?: number
     laterShift?: { id: string } | null
     additions?: number
+    corrections?: number
   } = {}) {
     const updateShift = vi.fn().mockResolvedValue({ id: "shift-1", status: "CERRADO" })
     const upsertClosure = vi.fn()
     const aggregateAdditions = vi.fn().mockResolvedValue({ _sum: { amount: additions } })
     const executeRaw = vi.fn().mockResolvedValue(0)
+    const consumeCorrections = vi.fn()
 
     vi.mocked((prisma as any).$transaction).mockImplementation(async (callback: (tx: unknown) => unknown) => callback({
       $executeRaw: executeRaw,
@@ -70,11 +73,15 @@ describe("PATCH /api/shifts/[shiftId]", () => {
       expense: { aggregate: vi.fn().mockResolvedValue({ _sum: { amount: legacyExpenses } }) },
       currentExpense: { aggregate: vi.fn().mockResolvedValue({ _sum: { amount: currentExpenses } }) },
       fundAddition: { aggregate: aggregateAdditions },
+      fundAdditionCorrection: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { difference: corrections } }),
+        updateMany: consumeCorrections,
+      },
       shiftClose: { upsert: upsertClosure },
       shiftOperationalReview: { upsert: vi.fn() },
     }))
 
-    return { aggregateAdditions, executeRaw, updateShift, upsertClosure }
+    return { aggregateAdditions, executeRaw, updateShift, upsertClosure, consumeCorrections }
   }
 
   it("closes the shift without creating a ticket when explicitly requested", async () => {
@@ -99,6 +106,20 @@ describe("PATCH /api/shifts/[shiftId]", () => {
       data: expect.objectContaining({ status: "CERRADO", closingFund: 100 }),
     }))
     expect(executeRaw).toHaveBeenCalledOnce()
+    expect(upsertClosure).not.toHaveBeenCalled()
+  })
+  it("consumes pending corrections once on a permitted last-shift reopening without changing ticket data", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "partner", role: "PARTNER" } } as any)
+    const { updateShift, consumeCorrections, upsertClosure } = transactionMock({
+      lockedShift: { ...shift, status: "CERRADO", closedAt: new Date("2026-08-27T18:00:00Z") },
+      additions: 280, corrections: -100,
+    })
+    const response = await PATCH(new Request("http://localhost/api/shifts/shift-1", {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "ABIERTO" }),
+    }) as NextRequest, context)
+    expect(response.status).toBe(200)
+    expect(updateShift).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ openingFund: 280, closingFund: 280 }) }))
+    expect(consumeCorrections).toHaveBeenCalledWith({ where: { appliedShiftId: null }, data: { appliedShiftId: "shift-1" } })
     expect(upsertClosure).not.toHaveBeenCalled()
   })
 

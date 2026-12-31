@@ -26,6 +26,10 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 
 ## Cambios recientes que condicionan el mantenimiento
 
+- **Rectificar aportaciones al fondo (31-12-2026, código local):** botón «Corregir aportación» en Fondo para ADMIN/PARTNER, motivo obligatorio, revisión anterior/nuevo/diferencia e impacto y confirmación versionada. Conserva depósito original y ledger auditable separado; ajusta apertura/final del abierto o queda pendiente para próxima apertura/reapertura, con incorporación única por FK. **No reescribe cierres anteriores ni genera gasto/retirada física**. No se consultó/corrigió la aportación real comunicada ni se cambiaron roles. Nueva `20261231030000_add_fund_addition_corrections` **aplicada/verificada con autorización posterior**: 47 completas, 0 pendientes/fallidas, checksums correctos, tabla/RLS/permisos/checks/FKs/índices y preservación de esquema anterior comprobados en ambas conexiones, `LIMIT 0` sin filas financieras. Despliegue coordinado; no operar ledger con servidores antiguos. **1.719 pruebas en 180 archivos**, TypeScript/ESLint/Prisma/build correctos; concurrencia/ciclo simulados, no SQL concurrente real. Sin commit/push/despliegue de esta entrega. El cambio previo de personas compartidas ya se publicó en `0405f75` a `origin/juan`; las notas anteriores de «local» describen aquellas operaciones. [Flujo y activación](flows/shifts-fund.md#corregir-una-aportación).
+
+- **Personas compartidas (31-12-2026, código local):** equipos de planificación Cafetería/Obrador independientes del rol, configurables por gestor en un único perfil; sin configuración conserva equipo habitual. Paleta «Compartida», referencias publicadas del otro equipo de solo consulta sin cobertura propia, Mi horario combina ambos con origen. Publicaciones con locks por persona comprueban solapes entre equipos; vacaciones y compensación por festivo siguen únicas. No se consultó/configuró ninguna cuenta real. Nueva migración `20261231020000_add_shared_employee_teams` **aplicada y verificada con autorización posterior**: 46 completas, 0 pendientes/fallidas, checksums correctos; columna/CHECK y preservación de esquema/RLS/permisos verificados por ambas conexiones, `LIMIT 0` sin filas laborales. No editar SQL aplicado; coordinar despliegue. **1.645 pruebas en 176 archivos**, TypeScript/ESLint/Prisma/build correctos; concurrencia simulada, no SQL concurrente real. Sin commit/push/despliegue nuevo. El código previo de Obrador sí se publicó en `16d04d9` a `origin/juan` después de su verificación inicial; las notas anteriores de «local» describen aquella operación. [Flujo y activación](flows/employee-profile.md#equipos-compartidos).
+
 - **Equipo de Obrador completo (31-12-2026, código local):** por confirmación del usuario, BAKERY/OBRADOR tiene perfil laboral completo y calendario con la misma franja 06:30–21:30. Gestión → Equipo separa Cafetería/Obrador, plantilla por rol, calendario/festivos/revisión/publicación independientes y borradores conservados al alternar. `/obrador/perfil` permite solo consulta propia; Encargos y permisos de caja/gestión no cambian. Nóminas conservan política RRHH, privacidad y auditoría; no se activa modo restringido. Nueva migración `20261231010000_add_employee_schedule_teams` **aplicada y verificada por autorización posterior** en la base configurada: default Cafetería y único equipo/lunes, 45 migraciones completas sin pendientes/fallidas, checksums correctos, RLS/grants/constraints e índice comprobados en ambas conexiones, SELECT `LIMIT 0` sin filas laborales. **1.596 pruebas locales en 174 archivos**, TypeScript/ESLint/Prisma/build correctos. Sin datos laborales de prueba, navegador, commit/push o despliegue. [Activación y reversión coordinadas](flows/employee-profile.md#ampliación-a-obrador-31-12-2026-aplicada).
 
 - **Más información al vincular en Gestoría (31-12-2026, código local):** el usuario elige mostrar datos, no completar/editar. AccountingReconciliationPanel incluye detalles de la captura: fechas, concepto, entidad original/tipo/origen, forma de pago documental, desglose IVA estándar/otros tipos, IRPF y totales persistidos. Componente sin efectos/escrituras ni consultas extra; no recalcula cuotas OCR ni modifica captura/contrato de vínculo. Conserva efectos auxiliares previos del GET al abrir. Sin esquema, migración, dependencias o datos reales. [Ficha](components/accounting-capture-details.md).
@@ -65,14 +69,14 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 
 | Directorio | Responsabilidad |
 |---|---|
-| `src/app` | 25 páginas, 2 layouts, proveedor y cliente de encargos; 99 Route Handlers |
-| `src/components` | 50 módulos UI; algunos incluyen varios componentes |
+| `src/app` | 25 páginas, 2 layouts, proveedor y cliente de encargos; 100 Route Handlers |
+| `src/components` | 53 módulos TSX UI sin pruebas; algunos incluyen varios componentes |
 | `src/hooks` | `useOrders`, `useOrderFilters`, `useAutoLogout` |
 | `src/lib` | 57 módulos de reglas, esquemas, persistencia, OCR y compatibilidad |
 | `src/types` | Contratos de turnos/encargos y ampliación de Auth.js |
 | `src/core/capabilities`, `src/modules/coupons`, `src/application` | Resolver comercial, dominio/puertos públicos de Cupones y composición/adaptador de la instalación |
 | `src/utils/supabase` | Factories SSR/browser sin uso observado en el circuito principal |
-| `prisma` | 65 modelos, 29 enums, 45 migraciones SQL y seed; las 45 aplicadas/verificadas con autorización en la base configurada, incluida la de equipos del 31-12-2026. Otras instalaciones requieren su propia activación; no editar migraciones ya aplicadas |
+| `prisma` | 66 modelos, 29 enums, 47 migraciones SQL y seed; las 47 aplicadas/verificadas con autorización en la base configurada, incluida nueva tabla de rectificaciones. Otras instalaciones requieren su propia activación; no editar migraciones ya aplicadas |
 | `scripts` | Informes, preparación legacy, demo y reparaciones puntuales |
 | `public` | Logos y workers/modelos OCR locales; no inventariar librerías minificadas como componentes |
 
@@ -110,7 +114,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 - No ejecutar seeds, migraciones, reparaciones ni handlers —ni siquiera asumir que todo GET es de solo lectura— sobre un entorno real durante una investigación.
 - No copiar `.env`, fixtures con datos de identificación ni seeds de cuentas a documentación.
 - No confundir perfil laboral con caja: fecha de alta distinta de creación de cuenta; nóminas privadas, sin cálculo salarial/pagos; previsión de vacaciones distinta de devengo adquirido. Empleado sin escritura y sin solicitudes; ver [activación](flows/employee-profile.md#activación-segura).
-- Obrador tiene los mismos datos laborales que Cafetería, no sus permisos de caja. Rol deriva equipo; no cambiar roles ni mover históricos implícitamente. Calendario por equipos requiere nueva migración y despliegue coordinados; no volver a código de lunes único después de publicar Obrador.
+- Obrador tiene los mismos datos laborales que Cafetería, no sus permisos de caja. Pertenencias de planificación independientes del rol; si no configuradas conservan el equipo habitual. No cambiar roles ni mover históricos implícitamente. Nueva migración de pertenencias y despliegue coordinados; no mantener publicadores antiguos al activar compartidas ni volver a código de lunes único tras publicar Obrador.
 
 ## Continuar
 

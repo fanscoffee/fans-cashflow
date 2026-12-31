@@ -30,7 +30,7 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 | [Guía de continuidad para LLM](LLM_GUIDE.md) | Decisiones, responsabilidades de pantallas, archivos/pruebas por tarea y límites de verificación |
 | [Arquitectura](architecture.md) | Cliente/servidor, servicios, hooks, persistencia y errores |
 | [Reglas de negocio](business-rules.md) | Cálculos, estados, permisos y validaciones |
-| [Modelo de datos](data-model.md) | 65 modelos, relaciones, restricciones SQL y almacenamiento; contador migrado en la base configurada, backend aún apagado |
+| [Modelo de datos](data-model.md) | 66 modelos, relaciones, restricciones SQL y almacenamiento; rectificaciones del fondo aplicadas/verificadas con autorización, contador migrado pero backend apagado |
 | [Integraciones](integrations.md) | Auth.js, WebAuthn, Supabase Storage, OCR, WhatsApp y exportaciones |
 | [Configuración](configuration.md) | Variables —solo nombres y finalidad—, dependencias y políticas |
 | [Refuerzo de seguridad](security-hardening.md) | Solo Supabase, activación por fases de RRHH/PostgreSQL/passkeys, MFA pendiente y checklist organizativa |

@@ -60,6 +60,18 @@ describe("Fund Additions API /api/fund-additions", () => {
       const res = await GET(mockRequest("http://localhost/api/fund-additions"))
       expect(res.status).toBe(200)
     })
+    it("returns the effective amount and visible history while preserving the original in storage", async () => {
+      vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "PARTNER" } } as any)
+      vi.mocked(prisma.fundAddition.findMany).mockResolvedValue([{ id: "addition", amount: 280, corrections: [
+        { id: "correction", revision: 1, previousAmount: 280, amount: 180, difference: -100, reason: "Error", createdBy: { name: "Responsable" } },
+      ] }] as any)
+      const response = await GET(mockRequest("http://localhost/api/fund-additions"))
+      expect(await response.json()).toMatchObject([{ originalAmount: 280, amount: 180, revision: 1, corrections: [{ difference: -100 }] }])
+      expect(response.headers.get("cache-control")).toBe("private, no-store")
+      expect(prisma.fundAddition.findMany).toHaveBeenCalledWith(expect.objectContaining({ include: expect.objectContaining({
+        corrections: { orderBy: { revision: "desc" }, include: { createdBy: { select: { name: true, email: true } } } },
+      }) }))
+    })
   })
 
   describe("POST", () => {

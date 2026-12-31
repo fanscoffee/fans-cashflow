@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { employeeDateSchema, employeeToday } from "@/lib/employee-profile"
 import { employeeTeamLabels, type EmployeeTeam } from "@/lib/employee-team"
 import {
-  publishScheduleSchema, resizeScheduleBlock, scheduleAddDays, scheduleLanes, scheduleMinutes, scheduleSegments,
+  publishScheduleSchema, resizeScheduleBlock, scheduleAddDays, scheduleBlocksOverlap, scheduleLanes, scheduleMinutes, scheduleSegments,
   scheduleClosingMinute, scheduleMonday, scheduleOpeningMinute, scheduleResizeStep, scheduleTime,
   type EmployeeSchedulePayload, type ScheduleBlock, type ScheduleResizeEdge,
 } from "@/lib/employee-schedule"
@@ -30,6 +30,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [resizing, setResizing] = useState<Resize | null>(null)
+  const [otherTeamChanged, setOtherTeamChanged] = useState(false)
   const sequence = useRef(0)
   const editorRef = useRef<HTMLSelectElement>(null)
 
@@ -45,6 +46,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
         if (!response.ok) throw new Error(result.error || "No se pudo cargar la semana")
         const value = result as EmployeeSchedulePayload
         setData(value); setBlocks(value.blocks); setHolidays(value.holidayDates); setDirty(false)
+        setOtherTeamChanged(false)
         setSelected((current) => value.employees.some((employee) => employee.id === current) ? current : value.employees[0]?.id || "")
       } catch (reason) { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "No se pudo cargar la semana") }
       finally { if (!controller.signal.aborted) setLoading(false) }
@@ -60,6 +62,14 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     return () => window.removeEventListener("beforeunload", beforeUnload)
   }, [dirty, editor, resizing])
   useEffect(() => { if (editor) editorRef.current?.focus() }, [editor])
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const publishedTeam = (event as CustomEvent<EmployeeTeam>).detail
+      if (!manage || publishedTeam !== (team ?? data?.team ?? "COFFEE_SHOP")) setOtherTeamChanged(true)
+    }
+    window.addEventListener("employee-schedule-published", changed)
+    return () => window.removeEventListener("employee-schedule-published", changed)
+  }, [manage, team, data?.team])
 
   function navigate(date: string) {
     if (!employeeDateSchema.safeParse(date).success) return
@@ -76,6 +86,9 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
   function changeBlocks(next: ScheduleBlock[]) {
     const result = publishScheduleSchema.safeParse({ startsOn: week, expectedRevision: data?.revision ?? 0, holidayDates: holidays, blocks: next })
     if (!result.success) { setError(result.error.issues[0].message); return false }
+    if (next.some((block) => data?.referenceBlocks?.some((reference) => scheduleBlocksOverlap(block, reference)))) {
+      setError("Esta persona ya tiene un turno publicado en el otro equipo a esa hora. Corrige el horario o recarga ambos calendarios."); return false
+    }
     if (next.some((block) => vacation(block.userId, block.date))) { setError("No puedes asignar trabajo durante vacaciones registradas."); return false }
     if (next.some((block) => {
       const employee = data?.employees.find((person) => person.id === block.userId)
@@ -109,7 +122,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     const current = resizing
     if (!current || current.pointerId !== event.pointerId) return
     event.preventDefault()
-    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, blocks)
+    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, [...blocks, ...(data?.referenceBlocks ?? [])])
     const next = { ...current, preview }
     setResizing(next)
   }
@@ -117,7 +130,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     const current = resizing
     if (!current || current.pointerId !== event.pointerId) return
     event.preventDefault(); event.stopPropagation()
-    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, blocks)
+    const preview = resizeScheduleBlock(current.original, current.edge, (event.clientY - current.startY) / minuteScale, [...blocks, ...(data?.referenceBlocks ?? [])])
     setResizing(null)
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     if (!cancel && (preview.startsAt !== current.original.startsAt || preview.endsAt !== current.original.endsAt)) {
@@ -132,7 +145,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     if (resizing || !["ArrowUp", "ArrowDown"].includes(event.key)) return
     event.preventDefault()
     if (!prepareDirectResize()) return
-    const next = resizeScheduleBlock(block, edge, event.key === "ArrowUp" ? -scheduleResizeStep : scheduleResizeStep, blocks)
+    const next = resizeScheduleBlock(block, edge, event.key === "ArrowUp" ? -scheduleResizeStep : scheduleResizeStep, [...blocks, ...(data?.referenceBlocks ?? [])])
     if (next.startsAt !== block.startsAt || next.endsAt !== block.endsAt) changeBlocks(blocks.map((item) => item.id === block.id ? next : item))
   }
   async function publish() {
@@ -147,6 +160,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
       if (!response.ok) throw new Error(result.error || "No se pudo publicar la semana")
       setData({ ...data, revision: result.revision, publishedAt: result.publishedAt, blocks, holidayDates: holidays })
       setDirty(false); setMessage("Semana publicada. Cada empleado ya puede consultar su propio horario.")
+      window.dispatchEvent(new CustomEvent("employee-schedule-published", { detail: team ?? data.team ?? "COFFEE_SHOP" }))
     } catch (reason) { setError(reason instanceof Error ? reason.message : "No se pudo publicar la semana") }
     finally { setSaving(false) }
   }
@@ -166,10 +180,14 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
   }
 
   const visibleBlocks = resizing ? blocks.map((block) => block.id === resizing.original.id ? resizing.preview : block) : blocks
+  const references = manage ? data?.referenceBlocks ?? [] : []
+  const referenceIds = new Set(references.map((block) => block.id))
+  const renderedBlocks = [...visibleBlocks, ...references]
+  const personalTeams = new Set([...(data?.employees.flatMap((employee) => employee.teams ?? []) ?? []), ...blocks.flatMap((block) => block.team ? [block.team] : [])])
   const blockOrder = new Map(blocks.map((block, index) => [block.id, index]))
   // La vista habitual es 06:30–21:30; nunca oculta ni recorta registros anteriores.
-  const from = Math.min(scheduleOpeningMinute, ...blocks.map((block) => Math.floor(block.startsAt / 15) * 15))
-  const to = Math.max(scheduleClosingMinute, ...blocks.map((block) => Math.ceil(block.endsAt / 15) * 15))
+  const from = Math.min(scheduleOpeningMinute, ...renderedBlocks.map((block) => Math.floor(block.startsAt / 15) * 15))
+  const to = Math.max(scheduleClosingMinute, ...renderedBlocks.map((block) => Math.ceil(block.endsAt / 15) * 15))
   const scale = minuteScale
   const height = (to - from) * scale
   const hourLabels = [from, ...Array.from({ length: 24 }, (_, hour) => hour * 60).filter((minute) => minute > from && minute < to), to]
@@ -187,10 +205,11 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     </div>
     {error && <p role="alert" className="ui-notice ui-notice-error">{error}</p>}
     {message && <p role="status" className="ui-notice ui-notice-success">{message}</p>}
+    {otherTeamChanged && <p role="status" className="ui-notice ui-notice-warning">Se ha publicado otro calendario. Recarga la semana para actualizar las referencias; tus cambios locales se conservan hasta que decidas descartarlos.</p>}
     {loading ? <p role="status">Cargando semana...</p> : !data ? <button className="ui-button" onClick={() => setRevision((value) => value + 1)}>Reintentar semana</button> : <>
       {!manage && data.publishedAt && !blocks.length && <p className="text-sm text-gray-600">No hay turnos publicados para esta persona en la semana seleccionada.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm">{dirty ? "Cambios sin publicar" : data.publishedAt ? `Publicada · versión ${data.revision}` : "Semana sin publicar"}
+        <p className="text-sm">{dirty ? "Cambios sin publicar" : data.publishedAt ? data.combined && personalTeams.size > 1 ? "Horario combinado publicado · Cafetería y Obrador" : `Publicada · versión ${data.revision}` : "Semana sin publicar"}
           {!manage && !data.publishedAt && " · El responsable aún no ha publicado horarios."}</p>
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm">Horario del local: <strong>06:30–21:30</strong></p>
@@ -204,6 +223,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
             }}>Descartar cambios</button>
             <button type="button" className="ui-button ui-button-primary" disabled={saving || !dirty || !!editor || !!resizing} onClick={() => void publish()}>{saving ? "Publicando..." : "Guardar y publicar semana"}</button>
           </>}
+          {!manage && <button type="button" className="ui-button" onClick={() => setRevision((value) => value + 1)}>Actualizar mi horario</button>}
         </div>
       </div>
       {manage && <div className="space-y-2">
@@ -215,10 +235,11 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
             style={{ backgroundColor: color(employee.id) }}
             onClick={() => setSelected(employee.id)}
             onDragStart={(event) => { event.dataTransfer.setData("application/x-employee-schedule", JSON.stringify({ userId: employee.id })); event.dataTransfer.effectAllowed = "copyMove" }}>
-            {employee.name || "Empleado"}{!employee.startDate && " · falta fecha de entrada"}
+            {employee.name || "Empleado"}{(employee.teams?.length ?? 0) > 1 && " · Compartida"}{!employee.startDate && " · falta fecha de entrada"}
           </button>)}
         </div>
       </div>}
+      {references.length > 0 && <p className="text-xs text-gray-600">Los bloques grises con «Solo consulta» son turnos publicados en el otro equipo para personas de esta plantilla. No se pueden editar aquí ni suman a la cobertura de este equipo. El servidor vuelve a comprobar los dos calendarios al publicar.</p>}
       {resizing && <p role="status" className="text-sm font-semibold text-blue-800">Ajustando bloque: {scheduleTime(resizing.preview.startsAt)}–{scheduleTime(resizing.preview.endsAt)}. Suelta para aplicar; Escape para cancelar.</p>}
       {(from < scheduleOpeningMinute || to > scheduleClosingMinute) && <p className="text-xs text-amber-800">Hay horarios anteriores fuera de 06:30–21:30. Se muestran completos, sin modificarlos automáticamente.</p>}
       {blocks.some((block) => vacation(block.userId, block.date)) && <p role="alert" className="ui-notice ui-notice-error">El cuadrante contiene trabajo durante vacaciones. Esos bloques no cuentan como cobertura disponible; corrígelos antes de publicar.</p>}
@@ -281,20 +302,22 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
                   <span className="absolute right-0 text-[9px] text-gray-500">{segment.userIds.length || "—"}</span>
                 </div>
               })}
-              {scheduleLanes(visibleBlocks.filter((block) => block.date === date)).sort((a, b) => (blockOrder.get(a.block.id) ?? 0) - (blockOrder.get(b.block.id) ?? 0)).map(({ block, lane, columns }) => <div key={block.id}
-                className={`absolute rounded border text-[11px] leading-tight text-gray-900 ${vacation(block.userId, date) ? "border-red-600" : resizing?.original.id === block.id ? "border-blue-700 ring-2 ring-blue-500" : "border-gray-400"}`}
-                style={{ top: (block.startsAt - from) * scale, height: Math.max(12, (block.endsAt - block.startsAt) * scale), left: `${lane * 92 / columns}%`, width: `${92 / columns}%`, backgroundColor: color(block.userId) }}
-                draggable={manage && !saving && !editor && !resizing}
-                onDragStart={(event) => { if (resizing) { event.preventDefault(); return }; event.dataTransfer.setData("application/x-employee-schedule", JSON.stringify({ id: block.id, userId: block.userId, offset: Math.max(0, (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale) })); event.dataTransfer.effectAllowed = "move" }}>
+              {scheduleLanes(renderedBlocks.filter((block) => block.date === date)).sort((a, b) => (blockOrder.get(a.block.id) ?? 0) - (blockOrder.get(b.block.id) ?? 0)).map(({ block, lane, columns }) => <div key={block.id}
+                className={`absolute rounded border text-[11px] leading-tight text-gray-900 ${referenceIds.has(block.id) ? "border-dashed border-gray-500" : vacation(block.userId, date) ? "border-red-600" : resizing?.original.id === block.id ? "border-blue-700 ring-2 ring-blue-500" : "border-gray-400"}`}
+                style={{ top: (block.startsAt - from) * scale, height: Math.max(12, (block.endsAt - block.startsAt) * scale), left: `${lane * 92 / columns}%`, width: `${92 / columns}%`, backgroundColor: referenceIds.has(block.id) ? "#e5e7eb" : color(block.userId) }}
+                draggable={manage && !referenceIds.has(block.id) && !saving && !editor && !resizing}
+                onDragStart={(event) => { if (resizing || referenceIds.has(block.id)) { event.preventDefault(); return }; event.dataTransfer.setData("application/x-employee-schedule", JSON.stringify({ id: block.id, userId: block.userId, offset: Math.max(0, (event.clientY - event.currentTarget.getBoundingClientRect().top) / scale) })); event.dataTransfer.effectAllowed = "move" }}>
                 <button type="button" className="h-full w-full overflow-hidden px-1 py-2 text-left"
-                  aria-label={`${names.get(block.userId)}, ${dateLabel(date)}, ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
+                  aria-label={`${names.get(block.userId)}, ${dateLabel(date)}, ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}${block.team ? ` · ${employeeTeamLabels[block.team]}` : ""}${referenceIds.has(block.id) ? " · Solo consulta" : ""}`}
                   title={`${names.get(block.userId)} · ${scheduleTime(block.startsAt)}–${scheduleTime(block.endsAt)}`}
-                  onClick={() => { if (manage && !saving && !editor && !resizing) setEditor({ id: block.id, userId: block.userId, date, start: scheduleTime(block.startsAt), end: scheduleTime(block.endsAt) }) }}>
+                  aria-disabled={referenceIds.has(block.id) || !manage}
+                  onClick={() => { if (manage && !referenceIds.has(block.id) && !saving && !editor && !resizing) setEditor({ id: block.id, userId: block.userId, date, start: scheduleTime(block.startsAt), end: scheduleTime(block.endsAt) }) }}>
                   <strong className="block">{names.get(block.userId)}</strong>{scheduleTime(block.startsAt)}–{scheduleTime(block.endsAt)}
-                {holidays.includes(date) && <span className="block">Festivo previsto</span>}
+                {block.team && <span className="block">{employeeTeamLabels[block.team]}{referenceIds.has(block.id) && " · Solo consulta"}</span>}
+                {!referenceIds.has(block.id) && (manage ? holidays.includes(date) : block.holiday ?? holidays.includes(date)) && <span className="block">Festivo previsto</span>}
                 {vacation(block.userId, date) && <span className="block font-bold">Conflicto: vacaciones</span>}
                 </button>
-                {manage && (["start", "end"] as const).map((edge) => <button key={edge} type="button" draggable={false}
+                {manage && !referenceIds.has(block.id) && (["start", "end"] as const).map((edge) => <button key={edge} type="button" draggable={false}
                   aria-label={`Ajustar ${edge === "start" ? "entrada" : "salida"} de ${names.get(block.userId)} ${dateLabel(date)}`}
                   title="Arrastra para ajustar; flechas arriba/abajo: 15 minutos"
                   disabled={saving || (!!resizing && resizing.original.id !== block.id)}
@@ -314,6 +337,13 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
           </div>
         </div>
       </div>
+      {(data.combined || references.length > 0) && <div className="space-y-1 text-sm" aria-label="Horas previstas por equipo">
+        {data.employees.map((employee) => {
+          const all = [...visibleBlocks, ...references].filter((block) => block.userId === employee.id)
+          const hours = (list: ScheduleBlock[]) => (list.reduce((sum, block) => sum + block.endsAt - block.startsAt, 0) / 60).toLocaleString("es-ES", { maximumFractionDigits: 2 })
+          return <p key={employee.id}>{employee.name || "Empleado"} · Cafetería: {hours(all.filter((block) => (block.team ?? team ?? data.team) === "COFFEE_SHOP"))} h · Obrador: {hours(all.filter((block) => (block.team ?? team ?? data.team) === "BAKERY"))} h · Total: {hours(all)} h</p>
+        })}
+      </div>}
       <p className="text-xs text-gray-600">{manage
         ? "Verde: hay personal asignado; gris: sin bloques. El número indica personas simultáneas; los cambios de cobertura se calculan con las horas exactas. Franja del local: 06:30–21:30, sin mínimo de dotación configurado. Planificar un festivo no confirma asistencia ni genera días libres; el responsable confirma el trabajo tras realizarse, sin duplicar días por varios bloques."
         : "Solo se muestran los turnos publicados de esta persona. Son horas previstas, no un registro de asistencia."

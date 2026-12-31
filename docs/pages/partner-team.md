@@ -4,7 +4,7 @@ Fuente: [`socio/equipo/page.tsx`](../../src/app/(dashboard)/socio/equipo/page.ts
 
 Entrada Gestión → Equipo para PARTNER/SOCIO. Mismas funciones y acceso a nóminas que ADMIN por decisión expresa del producto. Empleados no pueden acceder a la gestión ni escribir mediante API.
 
-Ofrece **Cafetería / Obrador**: directorio, perfiles y calendario separados por rol EMPLOYEE/BAKERY. Obrador dispone del perfil completo y su consulta personal en `/obrador/perfil`; no obtiene gestión. Cada equipo publica su propia semana/revisión/festivos sin modificar el otro; alternar conserva borradores. La política RRHH permanece vigente sin activar restricciones nuevas. La [migración de equipos está aplicada/verificada con autorización; el código sigue local](../flows/employee-profile.md#ampliación-a-obrador-31-12-2026-aplicada).
+Ofrece **Cafetería / Obrador**: directorio y calendario por pertenencia de planificación, independiente del rol EMPLOYEE/BAKERY. **Perfiles y nóminas → Equipos donde puede trabajar** permite ambos con un solo perfil, alta, nóminas y vacaciones, sin ampliar permisos. La paleta identifica compartidas y muestra turnos ajenos como referencia no editable, sin cobertura propia; Mi horario reúne los dos equipos de la persona. Cada equipo publica su propia semana/revisión/festivos; alternar conserva borradores. Obrador mantiene su consulta en `/obrador/perfil`, sin gestión/caja. Política RRHH intacta. [Pertenencia múltiple local y migración aplicada/verificada](../flows/employee-profile.md#pertenencia-múltiple-31-12-2026-aplicada).
 
 Selecciona trabajador/año y delega edición/publicación/anulación al [panel](../components/employee-profile-panel.md). No es un sistema de solicitudes, cálculo salarial o fichaje.
 

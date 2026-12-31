@@ -37,6 +37,7 @@ function ManagedTeam({ team, view }: { team: EmployeeTeam; view: "calendar" | "p
     <div hidden={view !== "calendar"}><EmployeeWeeklySchedule manage team={team} /></div>
     {error && <div role="alert" className="ui-notice ui-notice-error">{error}<button onClick={() => setRevision((value) => value + 1)} className="ui-button ml-3">Reintentar equipo</button></div>}
     {view === "profile" && <>
+      <button type="button" className="ui-button" onClick={() => setRevision((value) => value + 1)}>Actualizar lista de empleados</button>
       {loading ? <p>Cargando equipo...</p> : employees.length ? <label className="block text-sm">Empleado<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="ml-3">{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name || employee.email}</option>)}</select></label> : !error && <p>No hay empleados activos.</p>}
       {selectedId && <EmployeeProfilePanel key={selectedId} userId={selectedId} manage />}
     </>}

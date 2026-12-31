@@ -1,35 +1,20 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { calculateFund } from "@/lib/fund"
 import { withAuth } from "@/lib/with-auth"
-import { toJSON, toN } from "@/lib/money"
+import { Prisma } from "@/generated/prisma/client"
 import { UserRole } from "@/lib/database-enums"
 import { isRole } from "@/lib/roles"
+import { readCurrentFund } from "@/lib/fund-correction-service"
+import { fundErrorResponse, fundPrivateHeaders } from "@/lib/fund-http"
 
 export const GET = withAuth(async (_req, session) => {
   if (isRole(session.user.role, UserRole.BAKERY)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   }
-  const openShift = await prisma.shift.findFirst({
-    where: { status: "ABIERTO" },
-  })
-  if (openShift) {
-    return NextResponse.json({ fund: toN(openShift.closingFund) })
-  }
-
-  const lastShift = await prisma.shift.findFirst({
-    orderBy: { createdAt: "desc" },
-  })
-
-  const sinceDate = lastShift?.closedAt ?? lastShift?.createdAt ?? new Date(0)
-
-  const additionsResult = await prisma.fundAddition.aggregate({
-    _sum: { amount: true },
-    where: { createdAt: { gt: sinceDate } },
-  })
-
-  const additions = [{ amount: toJSON(additionsResult._sum.amount) }]
-  const fund = calculateFund(lastShift, additions)
-
-  return NextResponse.json({ fund })
+  try {
+    const fund = await prisma.$transaction(async (tx) => (await readCurrentFund(tx)).fund.toNumber(), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    })
+    return NextResponse.json({ fund }, { headers: fundPrivateHeaders })
+  } catch (error) { return fundErrorResponse(error) }
 })
