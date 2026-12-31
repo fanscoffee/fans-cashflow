@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({
     fundAddition: {
       aggregate: vi.fn(),
     },
+    fundAdditionCorrection: { aggregate: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }))
@@ -36,10 +37,13 @@ function mockRequest(url: string, method = "GET", body?: object) {
 describe("Shifts API /api/shifts", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.fundAdditionCorrection.aggregate).mockResolvedValue({ _sum: { difference: null } } as any)
+    vi.mocked(prisma.fundAdditionCorrection.updateMany).mockResolvedValue({ count: 0 })
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback({
       $executeRaw: vi.fn().mockResolvedValue(0),
       shift: prisma.shift,
       fundAddition: prisma.fundAddition,
+      fundAdditionCorrection: prisma.fundAdditionCorrection,
     }))
   })
 
@@ -96,6 +100,20 @@ describe("Shifts API /api/shifts", () => {
   })
 
   describe("POST", () => {
+    it("includes and consumes pending rectifications in the new shift under the fund lock", async () => {
+      vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "PARTNER" } } as any)
+      vi.mocked(prisma.shift.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.fundAddition.aggregate).mockResolvedValue({ _sum: { amount: 280 } } as any)
+      vi.mocked(prisma.fundAdditionCorrection.aggregate).mockResolvedValue({ _sum: { difference: -100 } } as any)
+      vi.mocked(prisma.shift.create).mockResolvedValue({ id: "new-shift" } as any)
+      const response = await POST(mockRequest("http://localhost/api/shifts", "POST", { date: "2026-07-22", shift: "mañana" }))
+      expect(response.status).toBe(201)
+      const values = vi.mocked(prisma.shift.create).mock.calls[0][0]!.data
+      expect(values.openingFund?.toString()).toBe("180")
+      expect(values.closingFund?.toString()).toBe("180")
+      expect(prisma.fundAdditionCorrection.updateMany).toHaveBeenCalledWith({ where: { appliedShiftId: null }, data: { appliedShiftId: "new-shift" } })
+      expect(vi.mocked(prisma.shift.create).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.fundAdditionCorrection.updateMany).mock.invocationCallOrder[0])
+    })
     it("returns 401 when not authenticated", async () => {
       vi.mocked(auth).mockResolvedValue(null as any)
       const res = await POST(mockRequest("http://localhost/api/shifts", "POST"))

@@ -2,6 +2,60 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Rectificaciones de aportaciones al fondo
+
+**31-12-2026, verificación local:** **1.719 pruebas aprobadas en 180 archivos, 0 fallos/pendientes**; TypeScript, ESLint, Prisma y build correctos. Suite completa después de generar Prisma durante build, con DB local inoperante y Storage vacío:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled pnpm exec prisma validate
+```
+
+- [Servicio](../src/lib/__tests__/fund-correction-service.test.ts): importe/precisión/límites, motivo, roles/aliases, preview sin escritura, delta Decimal, original inalterado, historial/revisión posterior, replay/versiones/impacto, déficit, auditoría fallida. Publicaciones concurrentes de correcciones serializadas por lock simulado; ciclo de pendientes, apertura/cierre/reapertura en memoria, sin duplicar aportaciones.
+- [API individual](../src/app/api/fund-additions/[additionId]/__tests__/route.test.ts): 401/403, GET privado sin escritura, PATCH con actor de sesión, entradas inválidas/cuerpos excesivos, conflicto y 503 sin revelar detalles de conexión. [Lista](../src/app/api/fund-additions/__tests__/route.test.ts): efectivo/original/historial, sin sobrescribir depósito.
+- [Fondo](../src/app/api/fund/__tests__/route.test.ts), [apertura](../src/app/api/shifts/__tests__/route.test.ts) y [reapertura](../src/app/api/shifts/[shiftId]/__tests__/route.test.ts): sumar pendientes solo cuando no incorporados, vincular al turno dentro de transacción y no alterar ticket/ventas/gastos.
+- [Panel](../src/components/__tests__/fund-correction-panel.test.tsx) y [página real](../src/app/(dashboard)/socio/fondo/__tests__/page.test.tsx): motivo/revisión/confirmación separadas, no escritura al cancelar/editar, versión e impacto enviados, conflicto conserva campos y exige revisión nueva, historial original/correcciones, error de carga frente a vacío y éxito de guardado distinto de fallo de refresco.
+- [Migración estática](../src/lib/__tests__/fund-correction-migration.test.ts): solo nueva tabla, sin DML/cambios sobre depósitos/turnos/cuentas, checks monetarios/revisión/motivo, unicidad/índices/FKs restrictivas, transacción/timeouts y RLS sin políticas/grants públicos. **No ejecuta SQL.**
+
+Informe privado `fund-corrections-vitest.json` en temporal OpenCode. Prisma/Auth simulados; durante la implementación inicial no se consultaron/corrigieron usuarios/aportaciones reales, SQL local/remoto/concurrente, navegador/E2E, migración/seed aplicado, variables, commit/push ni despliegue. La migración estaba preparada sin aplicar; la operación autorizada posterior se detalla a continuación. Requiere despliegue coordinado; SQL aplicado no se edita. El ensayo SQL del contador de otra entrega no verifica este ledger. [Activación y límites](flows/shifts-fund.md#activación-de-rectificaciones).
+
+**Aplicación y verificación real autorizadas (31-12-2026):** el usuario autoriza expresamente migración sin corregir aportaciones ni cuentas. Preflight por ambas conexiones con TLS verificado confirma mismo destino/base que Storage, 46 migraciones correctas y única pendiente la de rectificaciones, tabla ausente. Prisma 7.10.0 aplica solo `20261231030000_add_fund_addition_corrections`. Postflight runtime/CLI: **47 completas, 0 pendientes/fallidas y checksums correctos**. Diez columnas, Decimal(10,2), tres checks/tres FKs restrictivas validados, cuatro índices válidos/listos y unicidad depósito/revisión; RLS sin políticas/grants cliente/públicos y permisos servidor correctos.
+
+Comparación de catálogo antes/después confirma preservación de FundAddition/Shift/ShiftClose/AuditEvent/User/CurrentExpense, incluidos campos/constraints/índices/acceso. SELECT nuevas columnas `LIMIT 0` correcto, sin leer filas financieras ni crear ajustes/cuentas/turnos de prueba. Solo DDL e historial Prisma. Informes privados `fund-correction-migration-{preflight,postflight}.json` y log CLI en temporal OpenCode. Sin variables/roles/contraseñas modificados, seeds, commit/push/despliegue; no equivale a probar escrituras concurrentes SQL, navegador o correcciones reales.
+
+Tras regenerar cliente después de aplicar: **1.719 pruebas en 180 archivos, 0 fallos/pendientes**, con DB local inoperante/Storage vacío, y TypeScript correcto. Informe privado `fund-corrections-post-migration-vitest.json`. Mismo código funcional que el build/lint/Prisma validados anteriormente.
+
+## Personas compartidas entre equipos
+
+**31-12-2026, verificación local:** **1.645 pruebas aprobadas en 176 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build correctos. Suite completa después del build y de generar cliente Prisma, sin servicios reales:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/shared_employee_disabled DIRECT_URL=postgresql://localhost:1/shared_employee_disabled pnpm exec prisma validate
+```
+
+- [Pertenencias y filtros](../src/lib/__tests__/employee-team.test.ts): equipos explícitos, fallback por rol/aliases, rechazo de duplicados/vacíos/no laborales y filtros Prisma por pertenencia/actividad.
+- [Perfil persistido](../src/lib/__tests__/employee-profile-service.test.ts): perfil único, versión, alta previa, auditoría sin modificar rol, retirada de equipo con turnos publicados desde hoy y persistencia sin duplicar documentos/vacaciones.
+- [Calendario servidor](../src/lib/__tests__/employee-schedule-service.test.ts): combinación personal con propiedad SQL, equipo/festivo/revisión de origen, históricos tras retirar pertenencia, referencias limitadas al roster activo, solapes cruzados rechazados antes de escribir, turnos adyacentes válidos, vacaciones/festivo únicos.
+- [Concurrencia simulada](../src/lib/__tests__/shared-employee-publication-concurrency.test.ts): dos equipos publican a la vez turnos incompatibles de una persona; los locks compartidos serializan, una publicación gana y la otra da 409. **No ejecuta PostgreSQL ni prueba su comportamiento real.**
+- [UI](../src/components/employees/__tests__/employee-teams.test.tsx) y [perfil](../src/components/employees/__tests__/employee-area.test.tsx): selección de equipos solo gestora, error conserva selección, referencias no editables ni publicables, cobertura/horas separadas, horario personal combinado sin controles gestores, aviso sin perder borrador, festivos editados no usan flags publicados obsoletos.
+- [Migración estática](../src/lib/__tests__/shared-employee-migration.test.ts): solo columna privada con default de compatibilidad, checks/timeouts/transacción, sin DML ni grants nuevos. No ejecuta la migración.
+- APIs conservan denegación de todas las mutaciones del trabajador, propiedad, privacidad y RRHH; Prisma/Storage simulados.
+
+Informe privado `shared-employee-vitest.json` en temporal OpenCode. Durante la implementación inicial no se consultaron/configuraron cuentas reales, ni PostgreSQL local/remoto, navegador/E2E, migración/seed aplicado, variables, commit/push o despliegue. La migración estaba preparada sin aplicar; la operación autorizada posterior se detalla a continuación. [Activación y coordinación](flows/employee-profile.md#pertenencia-múltiple-31-12-2026-aplicada).
+
+**Aplicación y verificación real autorizadas (31-12-2026):** preflight de conexiones runtime/CLI con TLS verificado confirma mismo destino/base que Storage, 45 migraciones completas con checksums correctos y única pendiente la de pertenencias, columna y CHECK ausentes. Prisma 7.10.0 aplica solo `20261231020000_add_shared_employee_teams`, sin editar SQL. Postflight por ambas conexiones: **46 completas, 0 pendientes/fallidas, checksums correctos**, array enum no nulo/default vacío y CHECK validado. Catálogo antes/después confirma columnas anteriores, constraints/FKs e índices sin cambios, seis tablas con RLS sin políticas/permisos cliente/públicos y permisos servidor correctos.
+
+SELECT de nuevas columnas `LIMIT 0` correcto; no se leen filas laborales ni se crean/configuran cuentas, perfiles, semanas o documentos de prueba. Solo DDL e historial de Prisma, cliente regenerado. Informes privados `shared-employee-migration-{preflight,postflight}.json` y log CLI en temporal OpenCode. La operación remota no equivale a prueba de publicación/consulta HTTP, SQL concurrente, navegador o despliegue. Sin variables/roles/RRHH/MFA/bucket alterados ni commit/push.
+
+Suite repetida después de regenerar cliente: **1.645 pruebas en 176 archivos, 0 fallos/pendientes**, DB local inoperante/Storage vacío y TypeScript correcto. Informe privado `shared-employee-post-migration-vitest.json`; sin cambios funcionales nuevos ni repetir build/lint, que fueron correctos en la implementación anterior.
+
 ## Obrador: perfil completo y calendarios independientes
 
 **31-12-2026, verificación local:** **1.596 pruebas aprobadas en 174 archivos, 0 fallos/pendientes**, incluidas 78 regresiones netas nuevas respecto a la entrega anterior. TypeScript, ESLint, validación Prisma y build correctos. DB local inoperante y Storage vacío; suite completa posterior al build:
