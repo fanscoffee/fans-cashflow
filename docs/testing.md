@@ -2,6 +2,32 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Rectificaciones de aportaciones al fondo
+
+**31-12-2026, verificación local:** **1.719 pruebas aprobadas en 180 archivos, 0 fallos/pendientes**; TypeScript, ESLint, Prisma y build correctos. Suite completa después de generar Prisma durante build, con DB local inoperante y Storage vacío:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/fund_corrections_disabled DIRECT_URL=postgresql://localhost:1/fund_corrections_disabled pnpm exec prisma validate
+```
+
+- [Servicio](../src/lib/__tests__/fund-correction-service.test.ts): importe/precisión/límites, motivo, roles/aliases, preview sin escritura, delta Decimal, original inalterado, historial/revisión posterior, replay/versiones/impacto, déficit, auditoría fallida. Publicaciones concurrentes de correcciones serializadas por lock simulado; ciclo de pendientes, apertura/cierre/reapertura en memoria, sin duplicar aportaciones.
+- [API individual](../src/app/api/fund-additions/[additionId]/__tests__/route.test.ts): 401/403, GET privado sin escritura, PATCH con actor de sesión, entradas inválidas/cuerpos excesivos, conflicto y 503 sin revelar detalles de conexión. [Lista](../src/app/api/fund-additions/__tests__/route.test.ts): efectivo/original/historial, sin sobrescribir depósito.
+- [Fondo](../src/app/api/fund/__tests__/route.test.ts), [apertura](../src/app/api/shifts/__tests__/route.test.ts) y [reapertura](../src/app/api/shifts/[shiftId]/__tests__/route.test.ts): sumar pendientes solo cuando no incorporados, vincular al turno dentro de transacción y no alterar ticket/ventas/gastos.
+- [Panel](../src/components/__tests__/fund-correction-panel.test.tsx) y [página real](../src/app/(dashboard)/socio/fondo/__tests__/page.test.tsx): motivo/revisión/confirmación separadas, no escritura al cancelar/editar, versión e impacto enviados, conflicto conserva campos y exige revisión nueva, historial original/correcciones, error de carga frente a vacío y éxito de guardado distinto de fallo de refresco.
+- [Migración estática](../src/lib/__tests__/fund-correction-migration.test.ts): solo nueva tabla, sin DML/cambios sobre depósitos/turnos/cuentas, checks monetarios/revisión/motivo, unicidad/índices/FKs restrictivas, transacción/timeouts y RLS sin políticas/grants públicos. **No ejecuta SQL.**
+
+Informe privado `fund-corrections-vitest.json` en temporal OpenCode. Prisma/Auth simulados; durante la implementación inicial no se consultaron/corrigieron usuarios/aportaciones reales, SQL local/remoto/concurrente, navegador/E2E, migración/seed aplicado, variables, commit/push ni despliegue. La migración estaba preparada sin aplicar; la operación autorizada posterior se detalla a continuación. Requiere despliegue coordinado; SQL aplicado no se edita. El ensayo SQL del contador de otra entrega no verifica este ledger. [Activación y límites](flows/shifts-fund.md#activación-de-rectificaciones).
+
+**Aplicación y verificación real autorizadas (31-12-2026):** el usuario autoriza expresamente migración sin corregir aportaciones ni cuentas. Preflight por ambas conexiones con TLS verificado confirma mismo destino/base que Storage, 46 migraciones correctas y única pendiente la de rectificaciones, tabla ausente. Prisma 7.10.0 aplica solo `20261231030000_add_fund_addition_corrections`. Postflight runtime/CLI: **47 completas, 0 pendientes/fallidas y checksums correctos**. Diez columnas, Decimal(10,2), tres checks/tres FKs restrictivas validados, cuatro índices válidos/listos y unicidad depósito/revisión; RLS sin políticas/grants cliente/públicos y permisos servidor correctos.
+
+Comparación de catálogo antes/después confirma preservación de FundAddition/Shift/ShiftClose/AuditEvent/User/CurrentExpense, incluidos campos/constraints/índices/acceso. SELECT nuevas columnas `LIMIT 0` correcto, sin leer filas financieras ni crear ajustes/cuentas/turnos de prueba. Solo DDL e historial Prisma. Informes privados `fund-correction-migration-{preflight,postflight}.json` y log CLI en temporal OpenCode. Sin variables/roles/contraseñas modificados, seeds, commit/push/despliegue; no equivale a probar escrituras concurrentes SQL, navegador o correcciones reales.
+
+Tras regenerar cliente después de aplicar: **1.719 pruebas en 180 archivos, 0 fallos/pendientes**, con DB local inoperante/Storage vacío, y TypeScript correcto. Informe privado `fund-corrections-post-migration-vitest.json`. Mismo código funcional que el build/lint/Prisma validados anteriormente.
+
 ## Personas compartidas entre equipos
 
 **31-12-2026, verificación local:** **1.645 pruebas aprobadas en 176 archivos, 0 fallos/pendientes**; TypeScript, ESLint, validación Prisma y build correctos. Suite completa después del build y de generar cliente Prisma, sin servicios reales:

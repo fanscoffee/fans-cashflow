@@ -8,6 +8,8 @@ import { toJSON } from "@/lib/money"
 import { CurrentExpenseStatus, UserRole } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
 import { lockShiftFund } from "@/lib/shift-fund"
+import { consumeFundCorrections, pendingFundCorrections } from "@/lib/fund-correction-service"
+import { fundErrorResponse } from "@/lib/fund-http"
 
 const shiftExpenseInclude = {
   category: { select: { code: true, name: true } },
@@ -116,9 +118,9 @@ export const POST = withAuth(async (req, session) => {
       })
 
       const additions = [{ amount: toJSON(additionsResult._sum.amount) }]
-      const openingFund = calculateFund(lastShift, additions)
+      const openingFund = new Prisma.Decimal(calculateFund(lastShift, additions)).plus(await pendingFundCorrections(tx))
 
-      return tx.shift.create({
+      const created = await tx.shift.create({
         data: {
           date: new Date(data.date),
           shift: data.shift,
@@ -133,6 +135,8 @@ export const POST = withAuth(async (req, session) => {
         },
         include: { expenses: true },
       })
+      await consumeFundCorrections(tx, created.id)
+      return created
     })
 
     return NextResponse.json(shift, { status: 201 })
@@ -143,6 +147,7 @@ export const POST = withAuth(async (req, session) => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return NextResponse.json({ error: "Ya existe un turno abierto o un turno para esa fecha y franja" }, { status: 409 })
     }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2021", "P2022"].includes(error.code)) return fundErrorResponse(error)
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: error.issues[0].message },

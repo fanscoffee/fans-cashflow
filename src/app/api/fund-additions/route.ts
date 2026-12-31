@@ -5,6 +5,8 @@ import { withAuth } from "@/lib/with-auth"
 import { UserRole } from "@/lib/database-enums"
 import { hasAnyRole } from "@/lib/roles"
 import { lockShiftFund } from "@/lib/shift-fund"
+import { fundErrorResponse, fundPrivateHeaders } from "@/lib/fund-http"
+import { toN } from "@/lib/money"
 
 const fundAdditionSchema = z.object({
   amount: z.number().finite().min(0.01, "El monto debe ser mayor a 0").max(1_000_000_000),
@@ -16,12 +18,19 @@ export const GET = withAuth(async (_req, session) => {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 })
   }
 
-  const additions = await prisma.fundAddition.findMany({
-    include: { createdBy: { select: { name: true, email: true } } },
-    orderBy: { createdAt: "desc" },
-  })
-
-  return NextResponse.json(additions)
+  try {
+    const additions = await prisma.fundAddition.findMany({
+      include: {
+        createdBy: { select: { name: true, email: true } },
+        corrections: { orderBy: { revision: "desc" }, include: { createdBy: { select: { name: true, email: true } } } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    })
+    return NextResponse.json(additions.map((addition) => ({
+      ...addition, originalAmount: toN(addition.amount), amount: toN(addition.corrections?.[0]?.amount ?? addition.amount),
+      revision: addition.corrections?.[0]?.revision ?? 0,
+    })), { headers: fundPrivateHeaders })
+  } catch (error) { return fundErrorResponse(error) }
 })
 
 export const POST = withAuth(async (req, session) => {

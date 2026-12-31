@@ -9,6 +9,8 @@ vi.mock("@/lib/prisma", () => ({
     fundAddition: {
       aggregate: vi.fn(),
     },
+    fundAdditionCorrection: { aggregate: vi.fn() },
+    $transaction: vi.fn(),
   },
 }))
 
@@ -27,6 +29,8 @@ function mockRequest(url: string) {
 describe("Fund API /api/fund", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.fundAdditionCorrection.aggregate).mockResolvedValue({ _sum: { difference: null } } as any)
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(prisma))
   })
 
   it("returns 401 when not authenticated", async () => {
@@ -85,5 +89,15 @@ describe("Fund API /api/fund", () => {
     const res = await GET(mockRequest("http://localhost/api/fund"))
     const data = await res.json()
     expect(data.fund).toBe(0)
+  })
+  it("includes unapplied corrections once even without an open shift", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "PARTNER" } } as any)
+    vi.mocked(prisma.shift.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.fundAddition.aggregate).mockResolvedValue({ _sum: { amount: 280 } } as any)
+    vi.mocked(prisma.fundAdditionCorrection.aggregate).mockResolvedValue({ _sum: { difference: -100 } } as any)
+    const response = await GET(mockRequest("http://localhost/api/fund"))
+    expect(await response.json()).toEqual({ fund: 180 })
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
+    expect(prisma.fundAdditionCorrection.aggregate).toHaveBeenCalledWith({ where: { appliedShiftId: null }, _sum: { difference: true } })
   })
 })

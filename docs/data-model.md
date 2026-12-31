@@ -1,6 +1,6 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **65 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Migración inicial laboral aplicada el 28-12-2026, calendario semanal aplicado/verificado con autorización el 29-12-2026 y enum REGISTERED aplicado/verificado con autorización el 30-12-2026 en la base configurada. AuthenticationRateLimit **aplicada/verificada por petición expresa el 30-12-2026**: 44 migraciones al día; backend apagado por defecto. Otros destinos requieren comprobación propia. Evidencia y operaciones autorizadas: [mantenimiento](maintenance.md).
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **66 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Rectificaciones del fondo: tabla aplicada/verificada con autorización posterior el 31-12-2026, **47 migraciones completas sin pendientes/fallidas y checksums correctos**. Otras aplicaciones autorizadas: perfil laboral 28-12, calendario 29-12, REGISTERED/contador 30-12 y equipos/pertenencias 31-12-2026. Backend del contador apagado por defecto. Otros destinos requieren comprobación propia. [Mantenimiento](maintenance.md).
 
 ## Relaciones por dominio
 
@@ -15,6 +15,8 @@ erDiagram
   EmployeeScheduleWeek ||--o{ EmployeeScheduleBlock : publica
   Shift ||--o| ShiftClose : ticket
   Shift ||--o| ShiftOperationalReview : revisa
+  FundAddition ||--o{ FundAdditionCorrection : rectifica
+  Shift o|--o{ FundAdditionCorrection : incorpora
   Shift ||--o{ CurrentExpense : gastos
   Supplier ||--o{ Receipt : entrega
   Receipt ||--|{ ReceiptLine : contiene
@@ -50,6 +52,7 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 | `ShiftClose` | Uno por turno; número/TPV, fechas de apertura/cierre, ventas brutas/netas, devoluciones/descuentos, medios e IVA 4/10, observación y confirmador. Identidad de cierre TPV/número única en SQL |
 | `Expense` | Gasto legacy de turno: proveedor e importe; alta retirada de API, edición/borrado siguen |
 | `FundAddition` | Aportación positiva, descripción, autor/fecha; forma parte del cálculo de apertura |
+| `FundAdditionCorrection` | Rectificación separada con depósito, revisión positiva única por depósito, anterior/nuevo/diferencia Decimal(10,2), motivo y actor/fecha. Importes positivos, diferencia no cero e igual a nuevo−anterior; motivo 3–500. `appliedShiftId` opcional marca incorporación única al turno actual/siguiente, no al histórico original; índices pendientes/actor, FKs restrict. RLS sin políticas ni grants cliente/públicos. Migración aplicada/verificada con autorización, sin filas financieras consultadas o de prueba |
 | `CashTracking` | Uno por turno; destino de efectivo y autor. No es movimiento de cuenta ni depósito externo |
 | `Order` | Cliente, teléfono, entrega, observaciones/destino, pagado/entregado, fecha de entrega efectiva y creador; sin importe |
 | `Coupon` | Código y orderId únicos, descuento, envío/reintentos, activación/caducidad, uso/usuario; cascade con encargo |

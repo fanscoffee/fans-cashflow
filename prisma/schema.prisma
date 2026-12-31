@@ -208,6 +208,7 @@ model User {
   authVersion                  Int                      @default(0)
   createdShifts                Shift[]
   fundAdditions                FundAddition[]
+  fundAdditionCorrections      FundAdditionCorrection[]
   cashTrackings                CashTracking[]
   passkeys                     Passkey[]
   webAuthnChallenges           WebAuthnChallenge[]
@@ -413,6 +414,7 @@ model Shift {
   productionEntries ProductionEntry[]
   wasteEntries      WasteEntry[]
   operationalReview ShiftOperationalReview?
+  fundCorrections   FundAdditionCorrection[]
   createdAt         DateTime                @default(now())
   updatedAt         DateTime                @updatedAt
 
@@ -462,6 +464,28 @@ model FundAddition {
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id])
   createdAt   DateTime @default(now())
+  corrections FundAdditionCorrection[]
+}
+
+model FundAdditionCorrection {
+  id             String   @id @default(cuid())
+  fundAdditionId String
+  revision       Int
+  previousAmount Decimal  @db.Decimal(10, 2)
+  amount         Decimal  @db.Decimal(10, 2)
+  difference     Decimal  @db.Decimal(10, 2)
+  reason         String
+  createdById    String
+  createdAt      DateTime @default(now())
+  appliedShiftId String?
+
+  fundAddition FundAddition @relation(fields: [fundAdditionId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  appliedShift Shift?       @relation(fields: [appliedShiftId], references: [id], onDelete: Restrict)
+
+  @@unique([fundAdditionId, revision])
+  @@index([appliedShiftId])
+  @@index([createdById])
 }
 
 enum CashDestination {

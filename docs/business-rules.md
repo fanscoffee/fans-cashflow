@@ -21,7 +21,7 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 
 - Franjas: strings exactos `"mañana"`/`"tarde"`; estados `"ABIERTO"`/`"CERRADO"`.
 - Un turno abierto **global**, no uno por usuario. Único por fecha/franja. No se impone en servidor que EMPLOYEE use la fecha actual: la restricción observada está en el input `readOnly`.
-- Apertura = último `closingFund` por `createdAt` + aportaciones posteriores a `closedAt ?? createdAt`, o desde época si no hay turno.
+- Apertura = último `closingFund` por `createdAt` + aportaciones posteriores a `closedAt ?? createdAt`, o desde época si no hay turno, + diferencias de rectificaciones pendientes.
 - Con turno abierto, una aportación incrementa tanto `openingFund` como `closingFund` de ese turno; no se suma de nuevo al siguiente.
 - Fondo final = apertura − suma `Expense.amount` − suma `CurrentExpense.amount` cuyo estado no sea `VOID`. **Pendientes y rechazados también descuentan**.
 - El cierre no suma las ventas al fondo. `closingFund` recibido del cliente no es autoridad: el servidor recalcula.
@@ -30,6 +30,7 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 - La UI exige OCR completado para primer cierre normal; el servidor no recibe ni conserva foto. La alternativa «sin información» cierra con revisión operativa y sin crear ticket.
 - Solo PARTNER puede reabrir; no puede haber turnos creados después del objetivo. La revisión operativa no se elimina al reabrir: producción/mermas del turno siguen bloqueadas.
 - Recalcular un gasto propaga la diferencia de fondo final a apertura/cierre de todos los turnos posteriores por creación.
+- Rectificar depósito es distinto de editar un gasto: conserva aporte original y añade diferencia auditada al saldo actual. Con abierto ajusta apertura/final; sin abierto se suma al disponible y se incorpora una sola vez al abrir/reabrir, con FK al turno. **No reescribe cierres anteriores, ventas ni gastos**. Solo gestores; motivo y revisión de importe/fondo/turno obligatorios. Puede mostrar déficit real, sin ocultarlo ni registrar retirada ficticia. [Flujo y activación](flows/shifts-fund.md#corregir-una-aportación).
 
 ## Productos, códigos y precios
 

@@ -7,6 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import AppHeader from "@/components/app-header"
 import { toFixed } from "@/lib/money"
+import { canCorrectFundAdditions, type FundAdditionRecord, type FundCorrectionPreview } from "@/lib/fund-corrections"
+import FundCorrectionPanel from "@/components/fund-correction-panel"
 
 const fundSchema = z.object({
   amount: z.number().min(0.01, "El monto debe ser mayor a 0"),
@@ -15,23 +17,29 @@ const fundSchema = z.object({
 
 type FundFormData = z.infer<typeof fundSchema>
 
-interface FundAddition {
-  id: string
-  amount: number
-  description: string | null
-  createdAt: string
-  createdBy: { name: string | null; email: string }
-}
-
 const PAGE_SIZE = 10
 
+async function loadFundData(signal?: AbortSignal): Promise<[FundAdditionRecord[], number]> {
+  const [additions, fund] = await Promise.all([
+    fetch("/api/fund-additions", { cache: "no-store", signal }),
+    fetch("/api/fund", { cache: "no-store", signal }),
+  ])
+  const [additionData, fundData] = await Promise.all([additions.json(), fund.json()])
+  if (!additions.ok || !fund.ok) throw new Error(additionData.error || fundData.error || "No se pudo actualizar el fondo")
+  return [additionData, fundData.fund]
+}
+
 export default function FundPage() {
-  const { status } = useSession()
-  const [additions, setAdditions] = useState<FundAddition[]>([])
+  const { status, data: session } = useSession()
+  const allowed = canCorrectFundAdditions(session?.user?.role)
+  const [additions, setAdditions] = useState<FundAdditionRecord[]>([])
   const [loadingData, setLoadingData] = useState(true)
   const [fund, setFund] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [selectedAddition, setSelectedAddition] = useState<FundAdditionRecord | null>(null)
+  const [loadError, setLoadError] = useState("")
+  const [revision, setRevision] = useState(0)
 
   // Filters
   const [dateFrom, setDateFrom] = useState("")
@@ -50,20 +58,18 @@ export default function FundPage() {
   })
 
   useEffect(() => {
-    if (status !== "authenticated") return
-    let cancelled = false
-    Promise.all([
-      fetch("/api/fund-additions").then((r) => r.json()),
-      fetch("/api/fund", { cache: "no-store" }).then((r) => r.json()),
-    ]).then(([additionsData, fundData]) => {
-      if (!cancelled) {
+    if (status !== "authenticated" || !allowed) return
+    const controller = new AbortController()
+    loadFundData(controller.signal).then(([additionsData, fundData]) => {
+      if (!controller.signal.aborted) {
         setAdditions(additionsData)
-        setFund(fundData.fund)
+        setFund(fundData)
+        setLoadError("")
         setLoadingData(false)
       }
-    }).catch(() => { if (!cancelled) setLoadingData(false) })
-    return () => { cancelled = true }
-  }, [status])
+    }).catch((error) => { if (!controller.signal.aborted) { setLoadingData(false); setLoadError(error instanceof Error ? error.message : "No se pudo cargar el fondo") } })
+    return () => controller.abort()
+  }, [status, allowed, revision])
 
   const filtered = useMemo(() => {
     const lowerSearch = searchText.toLowerCase()
@@ -124,6 +130,19 @@ export default function FundPage() {
     }
   }
 
+  async function correctionSaved(result: FundCorrectionPreview) {
+    setSelectedAddition(null)
+    setFund(result.resultingFund)
+    setSuccess(`Corrección registrada: ${toFixed(result.previousAmount)} € → ${toFixed(result.amount)} €. Diferencia: ${toFixed(result.difference)} €.`)
+    setError(null)
+    try {
+      const [list, value] = await loadFundData()
+      setAdditions(list); setFund(value); setLoadError("")
+    } catch {
+      setLoadError("La corrección se ha guardado, pero no se pudo actualizar la lista. Recarga antes de hacer otra corrección; no la repitas.")
+    }
+  }
+
   if (status === "loading") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
@@ -131,6 +150,7 @@ export default function FundPage() {
       </div>
     )
   }
+  if (!allowed) return <p role="alert" className="ui-notice ui-notice-error">No tienes permiso para gestionar el fondo.</p>
 
   return (
     <div className="min-h-dvh">
@@ -157,8 +177,9 @@ export default function FundPage() {
               </span>
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600">Monto</label>
+              <label htmlFor="deposit-amount" className="block text-xs font-medium text-gray-600">Monto</label>
               <input
+                id="deposit-amount"
                 type="number"
                 step="0.01"
                 {...register("amount", { valueAsNumber: true })}
@@ -185,13 +206,16 @@ export default function FundPage() {
             </div>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !!selectedAddition}
               className="ui-button ui-button-primary w-full sm:w-auto"
             >
               {isSubmitting ? "Guardando..." : "Depositar"}
             </button>
           </form>
         </section>
+
+        {selectedAddition && <FundCorrectionPanel key={selectedAddition.id} addition={selectedAddition}
+          onCancel={() => setSelectedAddition(null)} onSaved={(result) => void correctionSaved(result)} />}
 
         <section className="ui-panel">
           <h2 className="mb-4 text-lg font-semibold text-gray-900">Historial de Depósitos</h2>
@@ -236,7 +260,9 @@ export default function FundPage() {
             </div>
           </div>
 
-          {loadingData ? (
+          {loadError ? <div role="alert" className="ui-notice ui-notice-error">{loadError}
+            <button type="button" className="ui-button" onClick={() => setRevision((value) => value + 1)}>Actualizar fondo e historial</button>
+          </div> : loadingData ? (
             <p className="text-sm text-gray-500">Cargando...</p>
           ) : filtered.length === 0 ? (
             <p className="text-sm text-gray-500">
@@ -252,6 +278,15 @@ export default function FundPage() {
                       <p className="text-sm font-medium text-gray-900">
                         + {toFixed(addition.amount)} €
                       </p>
+                      {!!addition.corrections?.length && <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer">Ver correcciones · original: {toFixed(addition.originalAmount)} €</summary>
+                        <ul className="space-y-2 pt-2">{addition.corrections.map((correction) => <li key={correction.id}>
+                          <p>{toFixed(correction.previousAmount)} € → {toFixed(correction.amount)} € · diferencia: {toFixed(correction.difference)} €</p>
+                          <p className="break-words">{correction.reason}</p>
+                          <p>{correction.createdBy.name || correction.createdBy.email} · {new Date(correction.createdAt).toLocaleString("es-ES")}</p>
+                          <p>{correction.appliedShiftId ? "Incorporada al fondo de un turno" : "Pendiente de incorporar en la siguiente apertura"}</p>
+                        </li>)}</ul>
+                      </details>}
                       {addition.description && (
                         <p className="break-words text-xs text-gray-500 [overflow-wrap:anywhere]">{addition.description}</p>
                       )}
@@ -263,6 +298,9 @@ export default function FundPage() {
                       <p className="text-xs text-gray-400">
                         {new Date(addition.createdAt).toLocaleDateString("es-ES")} {new Date(addition.createdAt).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}
                       </p>
+                      <button type="button" className="ui-button ui-button-small mt-2" disabled={isSubmitting || !!selectedAddition}
+                        aria-label={`Corregir aportación de ${toFixed(addition.amount)} €`}
+                        onClick={() => { setSelectedAddition(addition); setError(null); setSuccess(null) }}>Corregir aportación</button>
                     </div>
                   </div>
                 ))}
