@@ -68,7 +68,7 @@ export const invoiceSchema = z.object({
   issueDate: z.string().min(1, "La fecha de expedición es obligatoria").refine((value) => Number.isFinite(new Date(value).getTime()), "Fecha no válida"),
   operationDate: optionalDate,
   dueDate: optionalDate,
-  paymentDate: optionalDate,
+  paymentDate: optionalDate.refine((value) => value === null, "Ya no se registran fechas de pago de facturas"),
   orderNumber: z.string().optional().default(""),
   orderDate: optionalDate,
   deliveryCenter: z.string().optional().default(""),
@@ -85,7 +85,8 @@ export const invoiceSchema = z.object({
   surchargeTotal: money,
   withholdingTotal: money,
   totalAmount: money,
-  paidAmount: z.coerce.number().finite().nonnegative().nullable().optional(),
+  paidAmount: z.coerce.number().finite().nonnegative().nullable().optional()
+    .refine((value) => value == null || value === 0, "Ya no se registran importes pagados de facturas"),
   confirmedAmount: z.coerce.number().finite().nonnegative().nullable().optional(),
   withheldAmount: z.coerce.number().finite().nonnegative().default(0),
   withholdingReason: z.string().trim().max(500).optional().default(""),
@@ -97,9 +98,6 @@ export const invoiceSchema = z.object({
   lines: z.array(invoiceLineSchema).min(1, "Agrega al menos una línea").max(500),
   taxes: z.array(invoiceTaxSchema).max(100).default([]),
 }).superRefine((invoice, context) => {
-  if (invoice.paidAmount != null && invoice.paidAmount > invoice.totalAmount) {
-    context.addIssue({ code: "custom", path: ["paidAmount"], message: "El importe pagado no puede superar el total" })
-  }
   if (invoice.confirmedAmount != null && invoice.confirmedAmount + invoice.withheldAmount > invoice.totalAmount) {
     context.addIssue({ code: "custom", path: ["confirmedAmount"], message: "El importe conformado y retenido no puede superar el total" })
   }

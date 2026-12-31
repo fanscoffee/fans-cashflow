@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 import { useSession } from "next-auth/react"
@@ -38,6 +38,11 @@ const detail = {
   lines: [fee, goods],
   taxes: [{ type: "IVA", percentage: 21, taxableBase: 100, taxAmount: 21 }],
   attachments: [{ id: "pdf", fileName: "factura.pdf", mimeType: "application/pdf" }],
+}
+const pendingValidation = {
+  ...detail, workflowStatus: "DRAFT", alerts: null, paymentStatus: "PENDIENTE", paidAmount: null,
+  accountingInvoice: capture, updatedAt: "2026-10-04T10:00:00.000Z",
+  permissions: { canValidate: true, canUploadAttachment: true },
 }
 
 function renderPanel(role = "ADMIN") {
@@ -82,9 +87,10 @@ it("paginates invoices, renders their statuses and resets to page one when the s
   vi.stubGlobal("fetch", fetchInvoices)
   renderPanel("PARTNER")
 
-  expect(await screen.findByRole("row", { name: /A\/42.*Incidencia.*Parcial.*121.00 €/ })).toBeInTheDocument()
+  expect(await screen.findByRole("row", { name: /A\/42.*Incidencia.*121.00 €/ })).toBeInTheDocument()
+  expect(screen.queryByRole("columnheader", { name: "Pago" })).not.toBeInTheDocument()
   expect(screen.getByRole("row", { name: /50.*Parcialmente conformada.*Vinculada con incidencia/ })).toBeInTheDocument()
-  expect(screen.getByRole("row", { name: /51.*Anulada.*Pendiente/ })).toBeInTheDocument()
+  expect(screen.getByRole("row", { name: /51.*Anulada/ })).toBeInTheDocument()
   expect(screen.getByRole("row", { name: /52.*Sin estado.*Sugerencia disponible/ })).toBeInTheDocument()
   expect(screen.getByRole("row", { name: /53.*Borrador.*No aplica/ })).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled()
@@ -120,6 +126,9 @@ it("opens linked invoices in detail without exposing edit or delete", async () =
   expect(screen.getByText("Sin número · Vinculada")).toBeInTheDocument()
   expect(screen.getByRole("link", { name: "Volver a la captura" })).toHaveAttribute("href", "/gestoria?capturaId=capture-1")
   expect(screen.queryByRole("button", { name: /Editar|Eliminar/ })).not.toBeInTheDocument()
+  expect(screen.getByText("Datos históricos de pago (solo consulta)")).toBeInTheDocument()
+  expect(screen.getByText("Estado registrado: Pagada")).toBeInTheDocument()
+  expect(screen.getByText("Importe registrado: 50.00 €")).toBeInTheDocument()
   await user.click(screen.getByRole("button", { name: "Volver" }))
   expect(screen.getByRole("heading", { name: "Facturas operativas" })).toBeInTheDocument()
 })
@@ -153,7 +162,20 @@ it("leaves an incident unchanged until a reason is confirmed, then sends it with
   expect(fetchInvoices).toHaveBeenNthCalledWith(3, `${invoicesUrl}/invoice-1/resolver-incidencia`, expect.objectContaining({
     method: "PATCH", body: JSON.stringify({ reason: "Importes cotejados" }),
   }))
-  expect(await screen.findByRole("row", { name: /Conformada.*Parcial.*121.00 €/ })).toBeInTheDocument()
+  expect(await screen.findByRole("row", { name: /Conformada.*121.00 €/ })).toBeInTheDocument()
+})
+
+it("does not present a default unpaid invoice as an outstanding payment", async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ invoices: [{ ...invoice, paymentStatus: "PENDIENTE" }], total: 1 }))
+    .mockResolvedValueOnce(Response.json({ ...detail, paymentStatus: "PENDIENTE", paidAmount: null, paymentDate: null })))
+  renderPanel()
+  await user.click(within(await openActions(user, "A/42")).getByRole("menuitem", { name: "Ver factura" }))
+  expect(await screen.findByText("Los pagos de facturas ya no se registran en la aplicación.")).toBeInTheDocument()
+  expect(screen.queryByText("Datos históricos de pago (solo consulta)")).not.toBeInTheDocument()
+  expect(screen.queryByText(/Pago:|Estado registrado: Pendiente/)).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: /Pagar|Registrar pago/ })).not.toBeInTheDocument()
 })
 
 it("keeps a failed delete visible and removes the invoice once the server accepts it", async () => {
@@ -199,7 +221,8 @@ it("prefills an editable invoice, keeps its existing attachment and confirms the
   expect(screen.getByText("Adjunto existente")).toBeInTheDocument()
   expect(screen.getByLabelText(/^Número factura/)).toHaveValue("42")
   expect(screen.getByLabelText("Vencimiento")).toHaveValue("2026-11-04")
-  expect(screen.getByLabelText("Importe pagado")).toHaveValue(50)
+  expect(screen.queryByLabelText("Importe pagado")).not.toBeInTheDocument()
+  expect(screen.queryByLabelText("Fecha pago")).not.toBeInTheDocument()
   updateField("Observaciones", "Revisada")
   updateField(/^Descripción cargo/, "Transporte")
   await user.click(screen.getByRole("button", { name: "+ Impuesto" }))
@@ -217,6 +240,10 @@ it("prefills an editable invoice, keeps its existing attachment and confirms the
     lines: [{ lineType: "CARGO", description: "Transporte" }, { lineType: "PRODUCTO_GENERICO" }],
     taxes: [{ type: "IRPF", percentage: "15" }],
   })
+  const body = JSON.parse(String(request?.[1]?.body))
+  expect(body).not.toHaveProperty("paidAmount")
+  expect(body).not.toHaveProperty("paymentDate")
+  expect(body).not.toHaveProperty("paymentStatus")
   expect(fetchInvoices).toHaveBeenCalledWith(`${invoicesUrl}/invoice-1/conformar`, expect.objectContaining({
     method: "PATCH",
     body: JSON.stringify({ entity: "BAKERY", confirmedAmount: 121, withheldAmount: 0, withholdingReason: "", sourceReference: "" }),
@@ -272,4 +299,203 @@ it("saves a PDF-based invoice, uploads its attachment, and only then requests co
   const attachment = writes[1][1]?.body as FormData
   expect(attachment.get("invoiceId")).toBe("new")
   expect(attachment.get("file")).toEqual(file)
+})
+
+async function openValidationInvoice(user: ReturnType<typeof userEvent.setup>, record: { accountingInvoice: { id: string } } = pendingValidation, role = "PARTNER") {
+  renderPanel(role)
+  await user.click(within(await openActions(user, "A/42")).getByRole("menuitem", { name: "Ver factura" }))
+  await screen.findByRole("heading", { name: "Factura A/42" })
+  expect(screen.getByRole("link", { name: "Volver a la captura" })).toHaveAttribute("href", `/gestoria?capturaId=${record.accountingInvoice.id}`)
+}
+
+it.each(["DRAFT", "BORRADOR", "IN_REVIEW", "ISSUE"])("validates a linked %s invoice only after review and confirmation, without editing it or registering a payment", async (workflowStatus) => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, workflowStatus }
+  const fetchInvoice = vi.fn()
+    .mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record))
+    .mockResolvedValueOnce(Response.json({ ...record, workflowStatus: "CONFIRMED", confirmedAmount: "121", withheldAmount: "0" }))
+    .mockResolvedValueOnce(Response.json({ invoices: [{ ...record, workflowStatus: "CONFIRMED" }], total: 1 }))
+  vi.stubGlobal("fetch", fetchInvoice)
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  vi.stubGlobal("confirm", confirm)
+  await openValidationInvoice(user, record)
+  expect(screen.queryByRole("button", { name: /Editar|Eliminar/ })).not.toBeInTheDocument()
+  const validate = screen.getByRole("button", { name: "Validar factura" })
+  expect(validate).toBeDisabled()
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  await user.click(validate)
+  expect(fetchInvoice).toHaveBeenCalledTimes(2)
+  await user.click(validate)
+  expect(await screen.findByRole("status")).toHaveTextContent("Factura validada correctamente")
+  expect(screen.getByText("Estado: Conformada")).toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Validar factura" })).not.toBeInTheDocument()
+  expect(screen.getByRole("link", { name: "Volver a la captura" })).toBeInTheDocument()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("No se registrará ningún pago"))
+  const writes = fetchInvoice.mock.calls.filter(([, init]) => init?.method)
+  expect(writes).toEqual([[`${invoicesUrl}/invoice-1/conformar`, {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      entity: "BAKERY", confirmedAmount: 121, withheldAmount: 0, withholdingReason: "",
+      sourceReference: "Validación desde el detalle de factura", updatedAt: record.updatedAt,
+    }),
+  }]])
+  expect(screen.getByRole("cell", { name: "Harina a granel" })).toBeInTheDocument()
+})
+
+it.each([
+  { workflowStatus: "CONFIRMED", role: "ADMIN", canValidate: true },
+  { workflowStatus: "PARTIALLY_CONFIRMED", role: "PARTNER", canValidate: true },
+  { workflowStatus: "VOID", role: "ADMIN", canValidate: true },
+  { workflowStatus: "DRAFT", role: "PARTNER", canValidate: false },
+  { workflowStatus: "DRAFT", role: "EMPLOYEE", canValidate: true },
+])("does not offer validation for $role / $workflowStatus with canValidate=$canValidate", async ({ workflowStatus, role, canValidate }) => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, workflowStatus, permissions: { canValidate, canUploadAttachment: true } }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record)))
+  await openValidationInvoice(user, record, role)
+  expect(screen.queryByRole("button", { name: "Validar factura" })).not.toBeInTheDocument()
+})
+
+it("uploads a missing attachment without unlinking or validating, and does not upload it again if validation fails", async () => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, attachments: [] }
+  const attachment = { id: "new-attachment", fileName: "original.pdf", mimeType: "application/pdf" }
+  const fetchInvoice = vi.fn()
+    .mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record))
+    .mockResolvedValueOnce(Response.json(attachment, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ error: "El periodo contable está cerrado" }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ ...record, workflowStatus: "CONFIRMED" }))
+    .mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+  vi.stubGlobal("fetch", fetchInvoice)
+  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true))
+  await openValidationInvoice(user, record)
+  expect(screen.getByText(/Falta el documento adjunto obligatorio/)).toBeInTheDocument()
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  expect(screen.getByRole("button", { name: "Validar factura" })).toBeDisabled()
+  const file = new File(["%PDF-1.7"], attachment.fileName, { type: "application/pdf" })
+  await user.upload(screen.getByLabelText(/Adjuntar factura/), file)
+  await user.click(screen.getByRole("button", { name: "Guardar adjunto" }))
+  expect(await screen.findByRole("status")).toHaveTextContent("La factura todavía no está validada")
+  expect(screen.getByRole("checkbox", { name: /He revisado/ })).not.toBeChecked()
+  const upload = fetchInvoice.mock.calls[2]
+  expect(upload[0]).toBe("/api/pagos/adjuntos")
+  expect(upload[1].body.get("invoiceId")).toBe(record.id)
+  expect(upload[1].body.get("file")).toEqual(file)
+  expect(fetchInvoice).toHaveBeenCalledTimes(3)
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  await user.click(screen.getByRole("button", { name: "Validar factura" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("El periodo contable está cerrado")
+  expect(screen.getByText("Estado: Borrador")).toBeInTheDocument()
+  expect(screen.getByText("Documento adjunto: original.pdf")).toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Validar factura" }))
+  expect(await screen.findByRole("status")).toHaveTextContent("Factura validada correctamente")
+  expect(fetchInvoice.mock.calls.filter(([url]) => url === "/api/pagos/adjuntos")).toHaveLength(1)
+  expect(fetchInvoice.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false)
+})
+
+it("shows missing upload permission without permitting validation without an attachment", async () => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, attachments: [], permissions: { canValidate: true, canUploadAttachment: false } }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record)))
+  await openValidationInvoice(user, record)
+  expect(screen.getByText(/No tienes permiso para subir adjuntos/)).toBeInTheDocument()
+  expect(screen.queryByLabelText(/Adjuntar factura/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  expect(screen.getByRole("button", { name: "Validar factura" })).toBeDisabled()
+})
+
+it("preserves the selected file on an upload error and never validates automatically", async () => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, attachments: [] }
+  const fetchInvoice = vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record))
+    .mockResolvedValueOnce(Response.json({ error: "El almacenamiento privado no está configurado" }, { status: 503 }))
+  vi.stubGlobal("fetch", fetchInvoice)
+  await openValidationInvoice(user, record)
+  const file = new File(["%PDF-1.7"], "original.pdf", { type: "application/pdf" })
+  const input = screen.getByLabelText<HTMLInputElement>(/Adjuntar factura/)
+  await user.upload(input, file)
+  await user.click(screen.getByRole("button", { name: "Guardar adjunto" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("El almacenamiento privado no está configurado")
+  expect(input.files?.[0]).toEqual(file)
+  expect(screen.getByRole("button", { name: "Guardar adjunto" })).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Validar factura" })).toBeDisabled()
+  expect(fetchInvoice).toHaveBeenCalledTimes(3)
+})
+
+it("keeps retained amounts and their reason when validating instead of silently clearing them", async () => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, withheldAmount: "21", withholdingReason: "Revisar portes" }
+  const fetchInvoice = vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record))
+    .mockResolvedValueOnce(Response.json({ ...record, workflowStatus: "PARTIALLY_CONFIRMED" }))
+    .mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+  vi.stubGlobal("fetch", fetchInvoice)
+  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true))
+  await openValidationInvoice(user, record)
+  expect(screen.getByText(/Importe a conformar: 100.00 € · Importe retenido: 21.00 €/)).toBeInTheDocument()
+  expect(screen.getByLabelText("Motivo de la retención")).toHaveValue("Revisar portes")
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  await user.click(screen.getByRole("button", { name: "Validar factura" }))
+  expect(await screen.findByRole("status")).toHaveTextContent("Factura validada correctamente")
+  expect(JSON.parse(fetchInvoice.mock.calls[2][1].body)).toMatchObject({ confirmedAmount: 100, withheldAmount: 21, withholdingReason: "Revisar portes" })
+})
+
+it("prevents duplicate validation and navigation while a request is pending, then shows a stale-version error", async () => {
+  const user = userEvent.setup()
+  let finish!: (response: Response) => void
+  const fetchInvoice = vi.fn().mockResolvedValueOnce(Response.json({ invoices: [pendingValidation], total: 1 }))
+    .mockResolvedValueOnce(Response.json(pendingValidation))
+    .mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve }))
+    .mockResolvedValueOnce(Response.json({ ...pendingValidation, updatedAt: "2026-10-04T11:00:00.000Z" }))
+  vi.stubGlobal("fetch", fetchInvoice)
+  vi.stubGlobal("confirm", vi.fn().mockReturnValue(true))
+  await openValidationInvoice(user)
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  await user.click(screen.getByRole("button", { name: "Validar factura" }))
+  expect(screen.getByRole("button", { name: "Procesando..." })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Volver" })).toBeDisabled()
+  await user.click(screen.getByRole("button", { name: "Procesando..." }))
+  finish(Response.json({ error: "La factura ha cambiado. Recárgala y revisa sus datos antes de validar.", code: "INVOICE_CHANGED" }, { status: 409 }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("La factura ha cambiado")
+  await waitFor(() => expect(screen.getByRole("button", { name: "Volver" })).toBeEnabled())
+  expect(fetchInvoice).toHaveBeenCalledTimes(3)
+  expect(screen.getByRole("checkbox", { name: /He revisado/ })).toBeDisabled()
+  await user.click(screen.getByRole("button", { name: "Recargar factura" }))
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: /He revisado/ })).toBeEnabled())
+  expect(screen.getByRole("checkbox", { name: /He revisado/ })).not.toBeChecked()
+  expect(screen.getByRole("button", { name: "Validar factura" })).toBeDisabled()
+  expect(fetchInvoice).toHaveBeenCalledTimes(4)
+})
+
+it.each([
+  new File([], "empty.pdf", { type: "application/pdf" }),
+  new File(["text"], "original.txt", { type: "text/plain" }),
+  new File([new Uint8Array(6 * 1024 * 1024 + 1)], "large.pdf", { type: "application/pdf" }),
+])("does not upload an empty, disallowed or oversized original", async (file) => {
+  const user = userEvent.setup({ applyAccept: false })
+  const record = { ...pendingValidation, attachments: [] }
+  const fetchInvoice = vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record))
+  vi.stubGlobal("fetch", fetchInvoice)
+  await openValidationInvoice(user, record)
+  await user.upload(screen.getByLabelText(/Adjuntar factura/), file)
+  await user.click(screen.getByRole("button", { name: "Guardar adjunto" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent("El adjunto debe ser PDF, JPG o PNG de hasta 6 MB")
+  expect(fetchInvoice).toHaveBeenCalledTimes(2)
+})
+
+it("does not validate without a current document version", async () => {
+  const user = userEvent.setup()
+  const record = { ...pendingValidation, updatedAt: undefined }
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ invoices: [record], total: 1 }))
+    .mockResolvedValueOnce(Response.json(record)))
+  await openValidationInvoice(user, record)
+  expect(screen.getByRole("alert")).toHaveTextContent("Recarga la factura")
+  await user.click(screen.getByRole("checkbox", { name: /He revisado/ }))
+  expect(screen.getByRole("button", { name: "Validar factura" })).toBeDisabled()
 })

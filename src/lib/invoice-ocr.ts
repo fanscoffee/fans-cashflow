@@ -34,7 +34,6 @@ export interface InvoiceDraft {
   issueDate: string
   operationDate: string
   dueDate: string
-  paymentDate: string
   orderNumber: string
   orderDate: string
   deliveryCenter: string
@@ -86,7 +85,6 @@ export function emptyInvoiceDraft(): InvoiceDraft {
     issueDate: "",
     operationDate: "",
     dueDate: "",
-    paymentDate: "",
     orderNumber: "",
     orderDate: "",
     deliveryCenter: "",
@@ -1048,7 +1046,6 @@ export function parseInvoiceText(text: string, { includeOtherVatRates = false } 
   }
   draft.operationDate = findDate(lines, ["fecha de operación", "fecha operacion"])
   draft.dueDate = findDate(lines, ["vencimiento"])
-  draft.paymentDate = findDate(lines, ["fecha de pago"])
   draft.paymentMethod = findPaymentMethod(lines) || findValue(lines, ["forma de pago", "forma pago"])
   if (!draft.paymentMethod && normalized.some((line) => line.includes("transferencia bancaria"))) draft.paymentMethod = "Transferencia bancaria"
   if (!draft.paymentMethod && normalized.some((line) => /\befectivo\b/.test(line))) draft.paymentMethod = "Efectivo"

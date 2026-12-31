@@ -1,7 +1,7 @@
 # Manual de usuario: recepciones y facturas
 
 **Aplicación:** Fans Cashflow  
-**Versión documental:** 1.1 — contrastada con el código el 19-12-2026
+**Versión documental:** 1.2 — pagos/gastos contrastados con el código local el 31-12-2026; no certifica despliegue
 **Ámbito:** recepción de mercancía, facturas operativas y capturas de gestoría.
 
 Índice técnico y límites de la revisión: [docs/README.md](README.md).
@@ -11,7 +11,7 @@
 La aplicación distingue entre:
 
 - **Recepción o albarán:** registro de lo recibido. Guardarlo no actualiza automáticamente el libro de existencias.
-- **Factura operativa:** la factura que utiliza inventario, conformidad y pagos.
+- **Factura operativa:** la factura que utiliza inventario y conformidad documental; ya no permite registrar sus pagos.
 - **Captura de gestoría:** los datos introducidos desde `/gestoria` mediante OCR o manualmente.
 
 Una captura y una factura operativa pueden representar el mismo documento físico,
@@ -32,7 +32,7 @@ Reglas importantes:
 |---|---|---|---|
 | **EMPLEADO** | Registrar entregas | No | No |
 | **SOCIO** | Consultar, revisar y gestionar recepciones libres | Crear, revisar y vincular; no editar factura operativa por PATCH | Sí, con motivo |
-| **ADMIN** | Gestión de recepciones | Gestión, sujeta a estado, funciones y segregación de pagos | Sí, con motivo |
+| **ADMIN** | Gestión de recepciones | Gestión, sujeta a estado y funciones; sin nuevos pagos de facturas | Sí, con motivo |
 
 Los albaranes ya vinculados no se pueden modificar ni eliminar; su marca de revisión es una operación separada. Las capturas
 vinculadas no se pueden editar ni eliminar hasta desvincularlas.
@@ -132,12 +132,28 @@ Estados habituales:
 - **Borrador:** pendiente de revisión o conformidad.
 - **En cotejo:** en comprobación.
 - **Incidencia:** existen diferencias o alertas.
-- **Conformada:** validada para el circuito de pagos.
+- **Conformada:** validada documentalmente.
 - **Parcialmente conformada:** solo una parte está validada.
-- **Anulada:** no debe utilizarse para nuevos pagos.
+- **Anulada:** documento anulado.
 
 Una factura creada desde gestoría queda en **Borrador** o **Incidencia**. La
 vinculación nunca la marca automáticamente como conformada.
+
+### Validar una factura ya guardada o vinculada
+
+1. Abrir **Ver factura** desde el listado de Facturas.
+2. Revisar datos fiscales, importes, líneas, albaranes y alertas.
+3. En **Validación documental**, si falta el original, seleccionar un PDF/JPG/PNG
+   de hasta 6 MB y pulsar **Guardar adjunto**. Esto todavía no valida la factura.
+4. Marcar la casilla de revisión, pulsar **Validar factura** y aceptar la confirmación.
+5. El estado pasa a **Conformada**, o **Parcialmente conformada** si conserva una
+   retención, y queda registrada la persona y fecha de validación.
+
+También funciona con captura vinculada, sin editar ni desvincular nada. ADMIN/SOCIO
+necesitan permiso de validación; subir el original requiere además permiso de registro.
+Si el periodo está cerrado no se puede validar. Si la factura ha cambiado, usar
+**Recargar factura** y revisarla de nuevo. No se modifican los totales ni se registra
+ningún pago. Un adjunto guardado se conserva aunque se cancele o falle la validación.
 
 ## 6. Registrar una captura de gestoría
 
@@ -251,8 +267,8 @@ Para registrar un gasto que no pertenece a un turno y no tiene factura:
 5. Pulsar **Guardar gasto extra**.
 
 El gasto se guarda sin turno (`Sin turno`), no crea ni vincula una factura y
-queda **Pendiente de autorización**. Después de autorizarlo puede pagarse desde
-el circuito de pagos como cualquier otro gasto corriente.
+queda **Registrado**, sin aprobación previa. Puede pagarse desde **Pagos** con
+los permisos y controles de importe, cuenta y periodo correspondientes.
 
 ## 10. Estados de vinculación
 
@@ -287,9 +303,11 @@ motivo; la acción no modifica importes ni pagos y queda registrada en auditorí
 - La exportación específica de gestoría excluye capturas ya vinculadas.
 - Las capturas sin factura operativa siguen apareciendo en la exportación de
   gestoría.
-- Una captura sin factura operativa no se convierte en factura de mercancía
-  pagable.
-- Los pagos se realizan contra la factura operativa y requieren autorización.
+- Ni las capturas ni las facturas operativas permiten registrar nuevos pagos.
+- Los pagos de facturas anteriores se conservan; el detalle muestra sus datos
+  históricos solo para consulta. No hay campos Fecha pago/Importe pagado ni columna
+  Pago en el listado. «Forma de pago (documento)» es solo información del original.
+- Gastos corrientes mantienen el registro de pagos; anticipos conservan sus controles.
 - Vincular no sustituye el adjunto ni el circuito de conformidad.
 
 La exportación operativa incluye estados Conformada, Parcialmente conformada y
@@ -300,7 +318,7 @@ fecha de creación, no la fecha de factura.
 
 Guardar una factura operativa, subir su adjunto y conformarla son peticiones
 separadas. Un error posterior puede dejarla guardada: comprobar el listado antes
-de repetir el alta. Registrar un pago en la aplicación no envía una transferencia bancaria.
+de repetir el alta. Registrar un pago de gasto o anticipo en la aplicación no envía una transferencia bancaria.
 
 ## 13. Posibles duplicados
 

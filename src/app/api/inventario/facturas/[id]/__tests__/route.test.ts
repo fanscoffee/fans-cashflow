@@ -19,6 +19,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/payments", () => ({
   auditPaymentEvent: vi.fn(),
   ensureCreditorForSupplier: vi.fn(),
+  userHasPaymentFunction: vi.fn(),
 }))
 
 vi.mock("@/lib/payments-storage", () => ({
@@ -33,7 +34,7 @@ vi.mock("@/lib/auth", () => ({
 import { DELETE, GET, PATCH } from "../route"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
-import { auditPaymentEvent, ensureCreditorForSupplier } from "@/lib/payments"
+import { auditPaymentEvent, ensureCreditorForSupplier, userHasPaymentFunction } from "@/lib/payments"
 import { getPaymentStorage } from "@/lib/payments-storage"
 
 const context = { params: Promise.resolve({ id: "invoice-1" }) }
@@ -91,19 +92,33 @@ describe("GET/PATCH /api/inventario/facturas/[id]", () => {
     vi.mocked(ensureCreditorForSupplier).mockResolvedValue({ id: "creditor-1" } as any)
     vi.mocked(tx.receipt.updateMany).mockResolvedValue({ count: 1 } as any)
     vi.mocked(tx.invoice.update).mockResolvedValue({ id: "invoice-1" } as any)
+    vi.mocked(userHasPaymentFunction).mockResolvedValue(true)
   })
 
   it("allows ADMIN and PARTNER to read an invoice and rejects other roles", async () => {
     const readRequest = new Request("http://localhost/api/inventario/facturas/invoice-1") as unknown as NextRequest
-    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({ id: "invoice-1", number: "42" } as any)
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({ id: "invoice-1", number: "42", entity: "BAKERY" } as any)
 
     const response = await GET(readRequest, context)
     expect(response.status).toBe(200)
-    await expect(response.json()).resolves.toMatchObject({ id: "invoice-1", number: "42" })
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store")
+    await expect(response.json()).resolves.toMatchObject({ id: "invoice-1", number: "42", permissions: { canValidate: true, canUploadAttachment: true } })
+    expect(userHasPaymentFunction).toHaveBeenCalledWith("admin-1", "AUTHORIZE", "BAKERY", "ADMIN")
+    expect(userHasPaymentFunction).toHaveBeenCalledWith("admin-1", "REGISTER", "BAKERY", "ADMIN")
 
     vi.mocked(auth).mockResolvedValue({ user: { id: "employee-1", role: "EMPLEADO" } } as any)
     const forbidden = await GET(readRequest, context)
     expect(forbidden.status).toBe(403)
+  })
+
+  it("reports entity-specific validation and upload permissions independently for a partner", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "partner-1", role: "SOCIO" } } as any)
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValue({ id: "invoice-1", entity: "COFFEE_SHOP" } as any)
+    vi.mocked(userHasPaymentFunction).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const result = await GET(new Request("http://localhost/api/inventario/facturas/invoice-1") as unknown as NextRequest, context)
+    expect(await result.json()).toMatchObject({ permissions: { canValidate: false, canUploadAttachment: true } })
+    expect(userHasPaymentFunction).toHaveBeenCalledWith("partner-1", "AUTHORIZE", "COFFEE_SHOP", "SOCIO")
+    expect(userHasPaymentFunction).toHaveBeenCalledWith("partner-1", "REGISTER", "COFFEE_SHOP", "SOCIO")
   })
 
   it("returns 404 when the invoice to read does not exist", async () => {
@@ -150,6 +165,28 @@ describe("GET/PATCH /api/inventario/facturas/[id]", () => {
 
     vi.mocked(prisma.invoice.findUnique).mockResolvedValueOnce({ id: "invoice-1", workflowStatus: "BORRADOR" } as any)
     expect((await PATCH(patchRequest({}), context)).status).toBe(400)
+  })
+
+  it.each([{ paidAmount: 10 }, { paymentDate: "2026-10-10" }, { paymentStatus: "PAGADA" }])("does not register invoice payment metadata through PATCH: %j", async (override) => {
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValueOnce({ id: "invoice-1", workflowStatus: "DRAFT" } as any)
+    expect((await PATCH(patchRequest(validPatchBody(override)), context)).status).toBe(400)
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(tx.invoice.update).not.toHaveBeenCalled()
+  })
+
+  it("preserves historical payment fields when editing a document, including old empty defaults", async () => {
+    vi.mocked(prisma.invoice.findUnique).mockResolvedValueOnce({
+      id: "invoice-1", workflowStatus: "ISSUE", paymentStatus: "PARCIAL", paidAmount: 5, paymentDate: new Date("2026-08-01"),
+    } as any)
+    vi.mocked(prisma.supplier.findUnique).mockResolvedValue({ id: "provider-1", taxId: "B12345678" } as any)
+    vi.mocked(prisma.invoice.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.product.findMany).mockResolvedValue([{ id: "product-1" }] as any)
+    const response = await PATCH(patchRequest(validPatchBody({ paidAmount: "", paymentDate: "", paymentStatus: "PENDIENTE" })), context)
+    expect(response.status).toBe(200)
+    const data = vi.mocked(tx.invoice.update).mock.calls[0][0].data
+    expect(data).not.toHaveProperty("paidAmount")
+    expect(data).not.toHaveProperty("paymentDate")
+    expect(data).not.toHaveProperty("paymentStatus")
   })
 
   it("does not allow editing an operational invoice linked to gestoría", async () => {

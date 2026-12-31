@@ -29,9 +29,6 @@ export interface InvoiceFormData extends InvoiceDraft {
   withheldAmount: string
   withholdingReason: string
   sourceReference: string
-  paymentDate: string
-  paymentStatus: "PENDIENTE"
-  paidAmount: string
   receiptIds: string[]
   recipientTaxId: string
 }
@@ -49,9 +46,6 @@ function createInitial(): InvoiceFormData {
     withheldAmount: "0",
     withholdingReason: "",
     sourceReference: "",
-    paymentDate: "",
-    paymentStatus: "PENDIENTE",
-    paidAmount: "",
     receiptIds: [],
     recipientTaxId: "B09711078",
   }
@@ -221,14 +215,12 @@ export default function InvoiceForm({ initialValues, invoiceId, onCancel, onSubm
           <Input id="factura-fecha-expedicion" label="Fecha expedición" type="date" value={data.issueDate} onChange={(value) => update("issueDate", value)} required error={missingFieldIds.has("factura-fecha-expedicion")} />
           <Input label="Fecha operación" type="date" value={data.operationDate} onChange={(value) => update("operationDate", value)} />
           <Input label="Vencimiento" type="date" value={data.dueDate} onChange={(value) => update("dueDate", value)} />
-          <Input label="Fecha pago" type="date" value={data.paymentDate} onChange={(value) => update("paymentDate", value)} />
           <Input label="Nº pedido" value={data.orderNumber} onChange={(value) => update("orderNumber", value)} />
           <Input label="Fecha pedido" type="date" value={data.orderDate} onChange={(value) => update("orderDate", value)} />
           <Input label="Centro entrega" value={data.deliveryCenter} onChange={(value) => update("deliveryCenter", value)} />
           <Input label="Referencia albarán" value={data.deliveryNoteReference} onChange={(value) => update("deliveryNoteReference", value)} />
           <Input label="Fecha albarán" type="date" value={data.deliveryNoteDate} onChange={(value) => update("deliveryNoteDate", value)} />
-          <Input label="Forma de pago" value={data.paymentMethod} onChange={(value) => update("paymentMethod", value)} />
-          <Input label="Importe pagado" type="number" value={data.paidAmount} onChange={(value) => update("paidAmount", value)} />
+          <Input label="Forma de pago (documento)" value={data.paymentMethod} onChange={(value) => update("paymentMethod", value)} />
           <Input id="factura-cif-receptor" label="CIF receptor" value={data.recipientTaxId} onChange={(value) => update("recipientTaxId", value.toUpperCase())} required error={missingFieldIds.has("factura-cif-receptor")} />
         </div>
       </section>

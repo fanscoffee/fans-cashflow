@@ -24,17 +24,30 @@ Anticipos conservan solicitud/autorización por API, matriz de importes y segreg
 
 ## Ejecutar pago
 
-Panel selecciona entidad/documento/medio/cuenta/fecha/importe y envía **una** aplicación; API admite varias:
+Panel selecciona entidad/gasto/medio/cuenta/fecha/importe y envía **una** aplicación; API admite varias de gastos y anticipos, no de facturas:
 
-1. EXECUTE, periodo abierto, cuenta/medio/acreedor activos y compatibles.
-2. Locks de cuenta y documentos; misma entidad/acreedor, factura conformada, gasto registrado o anticipo autorizado, pendiente suficiente, sin duplicados.
-3. Ejecutor distinto de autorizador de anticipo o confirmedById de factura. En gastos no hay autorizador; los metadatos antiguos no bloquean al ejecutor que tiene permiso EXECUTE.
+1. Rechazo completo de cualquier aplicación INVOICE/FACTURA con 410, antes de acceder a DB. Para destinos vigentes: EXECUTE, periodo abierto, cuenta/medio/acreedor activos y compatibles.
+2. Locks de cuenta y documentos; misma entidad/acreedor, gasto registrado o anticipo autorizado, pendiente suficiente, sin duplicados.
+3. Ejecutor distinto de autorizador de anticipo. En gastos no hay autorizador; los metadatos antiguos no bloquean al ejecutor que tiene permiso EXECUTE.
 4. Decimal suma aplicaciones; no exceso; límite de medio; efectivo requiere saldo, compra menor caja chica.
 5. En una transacción: secuencia/número, Payment ORDERED, aplicaciones, FundsMovement negativo, saldo de cuenta, estados pagados y auditoría.
 
 No llama a API bancaria. UI muestra éxito/limpia/recarga o error; cambio de entidad puede conservar selección previa, servidor debe rechazar incompatibilidad. Reintento de POST no es garantía de idempotencia: comprobar registro antes de repetir.
 
 Un gasto registrado no se convierte automáticamente en pagado ni crea movimientos de FundsAccount. El pago parcial deja REGISTERED y el completo PAID; anular un pago completo con saldo restante devuelve REGISTERED. Se mantienen límite de medio, caja chica para MEN, saldo de efectivo y prohibición de sobreaplicar. Si falta acreedor, el gasto puede seguir registrado según sus reglas, pero no se ofrece como pagable hasta tenerlo.
+
+## Pagos de facturas retirados
+
+Decisión expresa posterior, implementada localmente el 31-12-2026: **no registrar pagos de facturas**, no solo quitar su aprobación. Se conserva el documento operativo, su conformidad, líneas, albaranes, adjuntos y vínculo contable; no se transforma en gasto corriente para eludir esta retirada.
+
+- PaymentsPanel no ofrece facturas ni su contador; ignora incluso facturas enviadas por un dashboard antiguo. Dashboard y GET `/api/pagos/documentos` conservan `invoices: []` sin consultar Invoice.
+- POST `/api/pagos` conserva el parser de aliases históricos, pero el servicio devuelve **410 INVOICE_PAYMENTS_REMOVED** si cualquier destino es INVOICE/FACTURA, incluso en un pago mixto. No crea secuencia, pago, aplicación, movimiento, cambio de saldo/documento ni auditoría; tampoco lee DB.
+- InvoiceForm/OCR no recogen fecha ni importe pagado. POST/PATCH documental rechaza fecha no vacía, importe positivo y estado distinto de PENDIENTE (400); se toleran los defaults antiguos vacíos/cero/null sin registrarlos. Alta guarda fecha/importe nulos. PATCH omite los tres campos financieros, preservando los históricos. «Forma de pago (documento)» sigue siendo metadato del original, no un registro de salida.
+- Lista de facturas sin columna Pago; detalle conserva fecha/importe/estado anteriores bajo «Datos históricos de pago (solo consulta)», no presenta PENDIENTE como deuda actual.
+- No se borran ni anulan pagos existentes ni sus aplicaciones/movimientos/auditorías. Siguen disponibles la consulta, anulación compensada y conciliación con sus permisos y restricciones previas, también para pagos mixtos históricos. Las facturas con pagos siguen protegidas frente al borrado.
+- Indicador de facturas vencidas P1c queda **null**, también en nuevos cierres: seguimiento retirado, no cero deuda. Cierres guardados y totales de pagos históricos se conservan.
+
+No exige migración, seed, reparación, variable o servicio nuevo. Solo será efectivo tras desplegar **UI y servidor**; en esta entrega no se modifica producción.
 
 ## Anular pago
 

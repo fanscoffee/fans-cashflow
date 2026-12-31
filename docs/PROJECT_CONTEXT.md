@@ -1,6 +1,6 @@
 # Contexto inicial para un LLM
 
-**Último contraste: 30-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
+**Último contraste: 31-12-2026.** Leer también [LLM_GUIDE.md](LLM_GUIDE.md): decisiones, rutas de código y lista de comprobación para continuar. Describe código/evidencia acotada, no certifica producción; comprobar `git status` antes de asumir qué está confirmado o publicado.
 
 **Migración en curso:** consultar [producto modular](modularization/README.md). Cupones utiliza API pública en `src/modules/coupons` y adaptador/composición en `src/application`; `lib/coupon-*` conserva fachadas. Solo Cupones admite desactivación comercial completa, con todo activo por defecto. Las cifras siguientes describen la base funcional, no un inventario de los nuevos archivos de infraestructura.
 
@@ -18,13 +18,17 @@ Dirección de producto: mismo código configurable, instalaciones y bases indepe
 |---|---|---|
 | Facturas | `/admin/facturas`, `/socio/facturas` | Documentos operativos `Invoice`, líneas/albaranes y conformidad; **sin seguimiento de gastos corrientes** |
 | Gastos corrientes | `/admin/gastos`, `/socio/gastos` | Seguimiento de `CurrentExpense` de turnos y extra; alta extra, edición y anulación permitidas |
-| Pagos | `/admin/pagos`, `/socio/pagos` | Registrar pagos; gastos sin aprobación previa, facturas/anticipos conservan sus controles y segregación en servidor |
+| Pagos | `/admin/pagos`, `/socio/pagos` | Registrar pagos de gastos sin aprobación previa; anticipos por API con autorización/segregación. Sin nuevos pagos de facturas; historial conservado |
 | Gestoría | `/gestoria` | Capturas `AccountingInvoice`, impuestos, exportación y vinculación documental |
 | Turno del empleado | `/empleado` | Mantiene el registro de gastos de su turno; estos aparecen también en el seguimiento de gestores |
 
 Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `CurrentExpensesTracking` y las APIs `/api/pagos/gastos`; la separación inicial fue de navegación/composición. Desde la nueva decisión del 30-12-2026 se elimina su autorización y se añade REGISTERED con migración aditiva aplicada/verificada con autorización en la base configurada, sin duplicar registros ni crear un módulo comercial. Detalle: [flujo y activación](flows/payments.md), [admin](pages/admin-expenses.md), [socio](pages/partner-expenses.md).
 
 ## Cambios recientes que condicionan el mantenimiento
+
+- **Validación documental desde detalle (31-12-2026, código local):** botón «Validar factura» también para vinculadas, sin editar/desvincular. ADMIN/PARTNER con AUTHORIZE, adjunto existente o subida separada con REGISTER, revisión y confirmación explícitas. GET detalle entrega permisos por entidad y versión, sin caché; conformar conserva periodo/distribución Decimal y añade CAS estado+updatedAt/409. Usuario/fecha reales y auditoría transaccionales; no cambia totales, líneas, vínculos ni pagos históricos. No valida facturas automáticamente ni reabre periodos; sin migración/variables ni datos reales. **1.506 pruebas en 170 archivos**, TypeScript/ESLint/Prisma/build correctos. [Flujo](flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura).
+
+- **Registro de pagos de facturas retirado (31-12-2026, código local):** decisión expresa posterior a gastos: conservar facturas, conformidad, adjuntos y vínculos de Gestoría, pero no registrar sus pagos. Dashboard y `/documentos` devuelven `invoices: []` sin consultar facturas; POST con INVOICE/FACTURA, incluso mezclado, da 410 `INVOICE_PAYMENTS_REMOVED` antes de acceder a DB. Formularios/OCR ya no capturan fecha/importe pagado; alta/edición rechazan valores de pago nuevos y editar no reinicia históricos. Lista sin columna Pago, detalle histórico solo consulta; P1c retirado como `null`. Historial, consulta/anulación/conciliación de pagos anteriores y métricas de cierres previos se conservan. Gastos/anticipos sin cambios. No requiere migración ni variable. Verificación: **1.467 pruebas en 170 archivos**, TypeScript/ESLint/Prisma/build correctos. [Flujo](flows/payments.md#pagos-de-facturas-retirados).
 
 - **Gastos sin autorización (30-12-2026, `cf0f801`):** alta/edición REGISTERED, sin matriz/OTR/aprobación/rechazo ni bloqueo por autorizador histórico al pagar. Pendientes/autorizados antiguos tratados como registrados; rechazos no reactivados automáticamente. Pagos mantiene EXECUTE, importes, cuentas, periodos y locks; facturas/anticipos conservan su circuito. Enum aplicado/verificado con autorización: 43 migraciones al día y checksums correctos, cast y consulta runtime `LIMIT 0` sin leer/modificar gastos reales. No certifica despliegue. [Flujo](flows/payments.md).
 - **Conciliación:** el servidor resuelve proveedor explícito, NIF, guardado o nombre exacto normalizado único, en ese orden. El nombre solo habilita revisión; confirmar sigue exigiendo identidad fiscal o motivo de excepción.
@@ -42,7 +46,7 @@ Gastos tiene entrada propia en **Gestión**, en móvil y escritorio. Reutiliza `
 - **Segunda fase, solo Supabase (30-12-2026, código local):** decisión expresa de no añadir proveedores ni comprometer operativa. Redis preparado se retira, sustituido por contador atómico PostgreSQL sobre conexión Prisma existente, predeterminado **memory**. Migración aditiva de tabla aislada **sin aplicar en Supabase**, sin tocar cuentas/negocio. Vinculación del login con passkey al navegador preparada, predeterminado **off**, sin requerir nuevas credenciales ni cambiar sesiones. Inicialmente SQL simulado, después ensayo PostgreSQL local autorizado; WebAuthn sintético con biblioteca real. Falta validar configuración/capacidad remota y navegadores antes de activar.
 - **Ensayo PostgreSQL local autorizado (30-12-2026):** cuota gratuita Supabase agotada; no crear otro proyecto ni pausar el obrador. Docker existente arrancado y PostgreSQL 17.12 temporal, solo 127.0.0.1/tmpfs, sin `.env` ni datos reales. **9 pruebas SQL reales aprobadas**, incluidos 32 intentos concurrentes, RLS/grants locales, expiración/limpieza/timeouts y Prisma; corregido redondeo de deadline. Contenedor/red retirados. `pnpm test:postgres:local` reproduce. No certifica Supabase remoto ni navegadores; migración allí sin aplicar y controles apagados.
 - **Migración de contadores aplicada (30-12-2026, autorización expresa posterior):** preflight verifica destino compartido runtime/CLI/Storage, 43 migraciones correctas y única pendiente. Prisma 7.10 aplica solo `20261230010000_add_authentication_rate_limits`; después **44 completadas, 0 pendientes/fallidas, checksums correctos**. RLS, cero políticas/permisos cliente/públicos, tres constraints, dos índices, permisos servidor y SELECT `LIMIT 0` verificados por ambas conexiones, sin leer/modificar registros del negocio. Backend PostgreSQL/passkeys/RRHH siguen sin activar; no push ni despliegue.
-- Última verificación de aplicación registrada: **1.455 pruebas habituales aprobadas en 170 archivos**, más **9 pruebas SQL reales separadas** en PostgreSQL local desechable; TypeScript, ESLint, Prisma y **build de producción** correctos (30-12-2026), audit completo/producción sin avisos. Pruebas aisladas de servicios reales; aplicación/verificación remota de la migración es una operación separada autorizada, limitada a esquema e historial. No implica E2E, navegador, carga del Supabase operativo ni despliegue. [Evidencia fechada](testing.md).
+- Verificación anterior de la fase de seguridad: **1.455 pruebas habituales aprobadas en 170 archivos**, más **9 pruebas SQL reales separadas** en PostgreSQL local desechable; TypeScript, ESLint, Prisma y **build de producción** correctos (30-12-2026), audit completo/producción sin avisos. Pruebas aisladas de servicios reales; aplicación/verificación remota de la migración es una operación separada autorizada, limitada a esquema e historial. No implica E2E, navegador, carga del Supabase operativo ni despliegue. [Evidencia fechada](testing.md).
 
 ## Stack y organización
 
@@ -80,7 +84,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 
 ## Conceptos que no se deben confundir
 
-1. **`Invoice` ≠ `AccountingInvoice`**: factura operativa pagable frente a captura independiente de gestoría. Relación opcional 1:1, confirmada por humanos.
+1. **`Invoice` ≠ `AccountingInvoice`**: factura operativa frente a captura independiente de gestoría. Relación opcional 1:1, confirmada por humanos; el registro de pagos de facturas se ha retirado.
 2. **`Expense` ≠ `CurrentExpense`**: gasto histórico simple frente a registro actual auditable, sin autorización previa; tampoco equivale a un pago.
 3. **Fondo de turno ≠ `FundsAccount`**: el primero se hereda entre turnos; las segundas tienen un libro de movimientos para pagos. `CashTracking` solo clasifica efectivo.
 4. **Conteo físico ≠ libro de existencias**: guardar una recepción o un conteo no publica movimientos en `InventoryBalance`. Producción/mermas usan el libro; comparación mensual usa conteos/recepciones.
@@ -96,7 +100,7 @@ Fuente: [package.json](../package.json), [mise.toml](../mise.toml), [esquema](..
 - No sustituir `Decimal` por sumas flotantes en pagos. Preservar bloqueos transaccionales y restricciones SQL no representadas en Prisma.
 - Un solo turno abierto globalmente; fecha/franja única; reapertura solo `PARTNER` y último turno por **creación**.
 - Fondo final = apertura − gastos legacy − gastos corrientes no anulados. Cambiar un gasto histórico puede propagar diferencias a turnos posteriores.
-- Gastos corrientes no requieren aprobación; se conservan permisos de registro/ejecución y límites financieros. Facturas/anticipos mantienen segregación conformador/autorizador y ejecutor. Ver matices reales de `confirmedById` en [maintenance.md](maintenance.md).
+- Gastos corrientes no requieren aprobación; se conservan permisos de registro/ejecución y límites financieros. Anticipos mantienen autorización/segregación. Facturas conservan conformidad documental, sin nuevos pagos; no eliminar/reiniciar sus históricos financieros ni impedir su consulta/reversión autorizada.
 - Recetas con producción histórica conservan sus versiones/costes. No reescribir consumos antiguos ni borrar movimientos: se reversan.
 - OCR propone datos, no demuestra exactitud fiscal. Factura operativa, adjunto y conformidad son **tres peticiones**, con éxito parcial posible.
 - No ejecutar seeds, migraciones, reparaciones ni handlers —ni siquiera asumir que todo GET es de solo lectura— sobre un entorno real durante una investigación.

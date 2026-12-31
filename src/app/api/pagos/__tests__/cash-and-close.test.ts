@@ -163,8 +163,10 @@ it("replaces the monthly close's recorded expense and authorization metrics", as
   expect(db.closeMetric.deleteMany).toHaveBeenCalledWith({ where: { closeId: "close-1" } })
   expect(db.closeMetric.createMany).toHaveBeenCalledWith({ data: expect.arrayContaining([
     { closeId: "close-1", code: "P1", amount: 80, quantity: 1, percentage: null },
+    { closeId: "close-1", code: "P1c", amount: null, quantity: null, percentage: null },
     { closeId: "close-1", code: "P4", amount: 8.25, quantity: null, percentage: null },
   ]) })
+  expect(db.invoice.count).not.toHaveBeenCalled()
 })
 
 it("persists the P3 cash amount and its percentage of total payments", async () => {

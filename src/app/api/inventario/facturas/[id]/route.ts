@@ -2,9 +2,9 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { withAuth } from "@/lib/with-auth"
 import { buildInvoiceAlerts, invoiceSchema, normalizeTaxId } from "@/lib/invoices"
-import { auditPaymentEvent, ensureCreditorForSupplier } from "@/lib/payments"
+import { auditPaymentEvent, ensureCreditorForSupplier, userHasPaymentFunction } from "@/lib/payments"
 import { getPaymentStorage, paymentStorageBucket } from "@/lib/payments-storage"
-import { InvoiceWorkflowStatus, UserRole, parseInvoiceWorkflowStatus } from "@/lib/database-enums"
+import { InvoiceWorkflowStatus, PaymentFunction, UserRole, parseInvoiceWorkflowStatus } from "@/lib/database-enums"
 import { hasAnyRole, isRole } from "@/lib/roles"
 
 const lineData = (line: ReturnType<typeof invoiceSchema.parse>["lines"][number], validationAlert: string | null) => ({
@@ -55,7 +55,11 @@ export const GET = withAuth(async (_req, session, context) => {
     },
   })
   if (!invoice) return NextResponse.json({ error: "Factura no encontrada" }, { status: 404 })
-  return NextResponse.json(invoice)
+  const [canValidate, canUploadAttachment] = await Promise.all([
+    userHasPaymentFunction(session.user.id, PaymentFunction.AUTHORIZE, invoice.entity, session.user.role),
+    userHasPaymentFunction(session.user.id, PaymentFunction.REGISTER, invoice.entity, session.user.role),
+  ])
+  return NextResponse.json({ ...invoice, permissions: { canValidate, canUploadAttachment } }, { headers: { "Cache-Control": "private, no-store" } })
 })
 
 export const PATCH = withAuth(async (req, session, context) => {
@@ -114,15 +118,13 @@ export const PATCH = withAuth(async (req, session, context) => {
           issueDate: new Date(data.issueDate),
           operationDate: data.operationDate ? new Date(data.operationDate) : null,
           dueDate: data.dueDate ? new Date(data.dueDate) : null,
-          paymentDate: data.paymentDate ? new Date(data.paymentDate) : null,
           orderNumber: data.orderNumber || null,
           orderDate: data.orderDate ? new Date(data.orderDate) : null,
           deliveryCenter: data.deliveryCenter || null,
           deliveryNoteReference: data.deliveryNoteReference || null,
           deliveryNoteDate: data.deliveryNoteDate ? new Date(data.deliveryNoteDate) : null,
           paymentMethod: data.paymentMethod || null,
-          paymentStatus: "PENDIENTE",
-          paidAmount: data.paidAmount ?? null,
+          // Los datos de pago históricos se conservan; editar el documento no los reinicia.
           issuerLegalName: data.issuerLegalName,
           issuerTaxId: data.issuerTaxId,
           issuerBillingAddress: data.issuerBillingAddress,

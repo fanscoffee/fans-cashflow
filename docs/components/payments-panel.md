@@ -13,4 +13,6 @@ Estado entidad, configuración/dashboard, documento seleccionado, loading/saving
 
 No hay cola ni botones de autorización/rechazo de gastos. Los documentos pagables incluyen gastos REGISTERED y PENDING_AUTHORIZATION/AUTHORIZED históricos, con acreedor y saldo pendiente; etiqueta «Gastos pendientes de pago», no autorizados. No reactiva DRAFT/REJECTED/VOID/CLOSED ni paga automáticamente. `pendingExpenses` de clientes antiguos no genera controles.
 
-No implementa configuración, anticipos completos, conciliación, arqueo, cierre o anulación aunque API los soporte. Funciones y segregación de facturas/anticipos deciden permisos reales; gastos solo requieren los controles de ejecución, no aprobación. No hay orden bancaria externa. Errores visibles y saving deshabilita repetición; selección obsoleta por cambio entidad debe ser rechazada en API. [Flujo](../flows/payments.md).
+No ofrece facturas ni contador de facturas pagables, aunque un dashboard obsoleto las incluya. Selección/POST solo EXPENSE; mensaje explícito de retirada del registro de pagos de facturas. El historial de pagos no se elimina y sigue en las APIs de consulta.
+
+No implementa configuración, anticipos completos, conciliación, arqueo, cierre o anulación aunque API los soporte. Funciones y segregación de anticipos deciden permisos reales; gastos solo requieren los controles de ejecución, no aprobación. No hay orden bancaria externa. Errores visibles y saving deshabilita repetición; selección obsoleta por cambio entidad debe ser rechazada en API. [Flujo](../flows/payments.md).

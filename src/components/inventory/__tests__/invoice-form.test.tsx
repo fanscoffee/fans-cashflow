@@ -83,8 +83,6 @@ const draftWithAttachment: InvoiceFormData = {
   withheldAmount: "0",
   withholdingReason: "",
   sourceReference: "",
-  paymentStatus: "PENDIENTE",
-  paidAmount: "",
   receiptIds: [],
   recipientTaxId: "B09711078",
   number: "0042",
@@ -175,7 +173,7 @@ it("clears the inventory link when a draft line is corrected to a generic expens
   expect(screen.queryByPlaceholderText("Buscar producto...")).not.toBeInTheDocument()
   const corrections = {
     "Número factura *": "0043", "Fecha expedición *": "2026-10-05", Vencimiento: "2026-11-05",
-    "Forma de pago": "Transferencia", "Descripción *": "Revisión de báscula",
+    "Forma de pago (documento)": "Transferencia", "Descripción *": "Revisión de báscula",
     "Ref. proveedor": "SERV-43", "Base imponible": "50", "IVA %": "21", "Cuota IVA": "10.5", "Total línea": "60.5", "Importe total": "60.5",
   }
   for (const [label, value] of Object.entries(corrections)) {
