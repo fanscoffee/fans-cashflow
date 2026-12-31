@@ -91,7 +91,10 @@ function makePaymentTransaction() {
       update: vi.fn().mockResolvedValue({ id: "fac-1", paymentStatus: "PAGADA" }),
     },
     currentExpense: {
-      findUnique: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue({
+        id: "expense-1", entity: "BAKERY", creditorId: "acr-1", status: "REGISTERED",
+        amount: new Prisma.Decimal(100), category: { code: "SUM" },
+      }),
       update: vi.fn().mockResolvedValue({ id: "expense-1", status: "PAID" }),
     },
     advance: {
@@ -121,7 +124,7 @@ function makePaymentInput(overrides: Partial<CreatePaymentInput> = {}): CreatePa
     paymentMethodId: "MP-TRANSF",
     fundsAccountId: "BCO-OBR-01",
     creditorId: "acr-1",
-    applications: [{ destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 10 }],
+    applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
     ...overrides,
   }
 }
@@ -156,8 +159,8 @@ describe("payment module rules", () => {
       fundsAccountId: "BCO-CAF-01",
       creditorId: "acr-1",
       applications: [
-        { destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 40 },
-        { destinationType: "INVOICE", destinationId: "fac-2", appliedAmount: 60 },
+        { destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 40 },
+        { destinationType: "ADVANCE", destinationId: "advance-1", appliedAmount: 60 },
       ],
     })
     expect(result.success).toBe(true)
@@ -657,7 +660,7 @@ describe("payment module rules", () => {
       id: "gasto-1",
       requester: { id: "user-1", name: "Ana García", email: "ana@example.com" },
     }] as any)
-    vi.mocked(prisma.payment.findMany).mockResolvedValue([])
+    vi.mocked(prisma.payment.findMany).mockResolvedValue([{ id: "historical-payment", applications: [{ invoiceId: "fac-1" }] }] as any)
     vi.mocked(prisma.fundsAccount.findMany).mockResolvedValue([])
     vi.mocked(prisma.paymentMethod.findMany).mockResolvedValue([])
 
@@ -671,6 +674,11 @@ describe("payment module rules", () => {
     }))
     expect(dashboard.expenses[0]).toMatchObject({ requester: { name: "Ana García" } })
     expect(dashboard.pendingExpenses).toEqual([])
+    expect(dashboard.invoices).toEqual([])
+    expect(dashboard.payments).toEqual([{ id: "historical-payment", applications: [{ invoiceId: "fac-1" }] }])
+    expect(prisma.invoice.findMany).not.toHaveBeenCalled()
+    // Los pagos antiguos, incluidos los de factura, siguen formando parte del historial.
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { entity: "BAKERY" } }))
     expect(prisma.currentExpense.findMany).toHaveBeenCalledOnce()
   })
 
@@ -693,7 +701,8 @@ describe("payment module rules", () => {
 
     expect(indicators.P1.quantity).toBe(1)
     expect(indicators.P1.amount.toString()).toBe("100")
-    expect(indicators.P1c).toBe(4)
+    expect(indicators.P1c).toBeNull()
+    expect(prisma.invoice.count).not.toHaveBeenCalled()
     expect(indicators.P3.amount.toString()).toBe("25")
     expect(indicators.P3.percentage.toString()).toBe("16.666666666666666667")
     expect(indicators.P4.toString()).toBe("12")
@@ -730,13 +739,13 @@ describe("payment module rules", () => {
       fundsAccountId: "BCO-OBR-01",
       creditorId: "acr-1",
       applications: [
-        { destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 10 },
-        { destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 5 },
+        { destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 },
+        { destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 5 },
       ],
     })).rejects.toMatchObject({ code: "DUPLICATE_APPLICATION" })
   })
 
-  it("creates a payment, records the fund movement and closes a fully paid invoice", async () => {
+  it("creates a payment, records the fund movement and closes a fully paid expense", async () => {
     const transaction = makePaymentTransaction()
     vi.mocked(transaction.paymentApplication.aggregate)
       .mockResolvedValueOnce({ _sum: { appliedAmount: 0 } } as any)
@@ -748,7 +757,7 @@ describe("payment module rules", () => {
       paymentMethodId: "MP-TRANSF",
       fundsAccountId: "BCO-OBR-01",
       creditorId: "acr-1",
-      applications: [{ destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 100 }],
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 100 }],
     })).resolves.toMatchObject({ id: "payment-1" })
 
     expect(transaction.$queryRaw).toHaveBeenCalledTimes(2)
@@ -767,10 +776,16 @@ describe("payment module rules", () => {
     expect(transaction.fundsAccount.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: "BCO-OBR-01" },
     }))
-    expect(transaction.invoice.update).toHaveBeenCalledWith({
-      where: { id: "fac-1" },
-      data: { paymentStatus: "PAGADA", paidAmount: new Prisma.Decimal(100) },
+    expect(transaction.currentExpense.update).toHaveBeenCalledWith({
+      where: { id: "expense-1" },
+      data: { status: "PAID" },
     })
+    expect(transaction.invoice.update).not.toHaveBeenCalled()
+    expect(transaction.payment.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        applications: { create: [{ destinationType: "EXPENSE", invoiceId: null, currentExpenseId: "expense-1", advanceId: null, appliedAmount: new Prisma.Decimal(100) }] },
+      }),
+    }))
     expect(transaction.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: "PAGO_CREADO", recordId: "payment-1" }),
     }))
@@ -831,21 +846,14 @@ describe("payment module rules", () => {
     expect(tx.payment.create).not.toHaveBeenCalled()
   })
 
-  it.each(["INVOICE", "ADVANCE"] as const)("keeps segregation of duties for %s payments", async (destinationType) => {
+  it("keeps segregation of duties for advance payments", async () => {
     const tx = makePaymentTransaction()
-    if (destinationType === "INVOICE") {
-      tx.invoice.findUnique.mockResolvedValue({
-        id: "fac-1", entity: "BAKERY", creditorId: "acr-1", workflowStatus: "CONFIRMED",
-        confirmedAmount: new Prisma.Decimal(100), withheldAmount: new Prisma.Decimal(0), confirmedById: "executor-1",
-      } as any)
-    } else {
-      tx.advance.findUnique.mockResolvedValue({
-        id: "advance-1", entity: "BAKERY", creditorId: "acr-1", status: "AUTHORIZED",
-        amount: new Prisma.Decimal(100), appliedAmount: new Prisma.Decimal(0), authorizedById: "executor-1",
-      })
-    }
+    tx.advance.findUnique.mockResolvedValue({
+      id: "advance-1", entity: "BAKERY", creditorId: "acr-1", status: "AUTHORIZED",
+      amount: new Prisma.Decimal(100), appliedAmount: new Prisma.Decimal(0), authorizedById: "executor-1",
+    })
     await expect(createPayment({ id: "executor-1", role: "ADMIN" }, makePaymentInput({
-      applications: [{ destinationType, destinationId: destinationType === "INVOICE" ? "fac-1" : "advance-1", appliedAmount: 10 }],
+      applications: [{ destinationType: "ADVANCE", destinationId: "advance-1", appliedAmount: 10 }],
     }))).rejects.toMatchObject({ code: "SEGREGATION_VIOLATION" })
     expect(tx.payment.create).not.toHaveBeenCalled()
   })
@@ -903,28 +911,52 @@ describe("payment module rules", () => {
     expect(advanceUpdate.data.appliedAmount.increment.toString()).toBe("50")
   })
 
-  it("validates the invoice target before applying a payment", async () => {
+  it.each(["INVOICE", "FACTURA"])("rejects retired %s applications before any database access, including mixed payments", async (destinationType) => {
+    const tx = makePaymentTransaction()
+    for (const applications of [
+      [{ destinationType, destinationId: "fac-1", appliedAmount: 10 }],
+      [
+        { destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 },
+        { destinationType, destinationId: "fac-1", appliedAmount: 20 },
+      ],
+    ]) {
+      const input = createPaymentSchema.parse(makePaymentInput({ applications: applications as any }))
+      await expect(createPayment({ id: "admin-1", role: "ADMIN" }, input))
+        .rejects.toMatchObject({ status: 410, code: "INVOICE_PAYMENTS_REMOVED" })
+    }
+    expect(prisma.userPaymentAssignment.findFirst).not.toHaveBeenCalled()
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(tx.invoice.findUnique).not.toHaveBeenCalled()
+    expect(tx.invoice.update).not.toHaveBeenCalled()
+    expect(tx.currentExpense.findUnique).not.toHaveBeenCalled()
+    expect(tx.paymentSequence.upsert).not.toHaveBeenCalled()
+    expect(tx.payment.create).not.toHaveBeenCalled()
+    expect(tx.fundsMovement.create).not.toHaveBeenCalled()
+    expect(tx.fundsAccount.update).not.toHaveBeenCalled()
+    expect(tx.auditEvent.create).not.toHaveBeenCalled()
+  })
+
+  it("validates an expense target before applying a payment", async () => {
     const transaction = makePaymentTransaction()
-    const invoice = {
-      id: "fac-1",
+    const expense = {
+      id: "expense-1",
       entity: "BAKERY",
       creditorId: "acr-1",
-      workflowStatus: "CONFIRMED",
-      confirmedAmount: new Prisma.Decimal(10),
-      withheldAmount: new Prisma.Decimal(0),
+      status: "REGISTERED",
+      amount: new Prisma.Decimal(10),
+      category: { code: "SUM" },
     }
 
     const cases = [
       [null, "DOCUMENT_NOT_FOUND"],
-      [{ ...invoice, entity: "COFFEE_SHOP" }, "ENTITY_MISMATCH"],
-      [{ ...invoice, creditorId: "other-creditor" }, "CREDITOR_MISMATCH"],
-      [{ ...invoice, workflowStatus: "DRAFT" }, "DOCUMENT_NOT_PAYABLE"],
-      [{ ...invoice, confirmedAmount: null }, "MISSING_CONFORMED_AMOUNT"],
-      [{ ...invoice, confirmedAmount: new Prisma.Decimal(5) }, "AMOUNT_OVER_PENDING"],
+      [{ ...expense, entity: "COFFEE_SHOP" }, "ENTITY_MISMATCH"],
+      [{ ...expense, creditorId: "other-creditor" }, "CREDITOR_MISMATCH"],
+      [{ ...expense, status: "DRAFT" }, "DOCUMENT_NOT_PAYABLE"],
+      [{ ...expense, amount: new Prisma.Decimal(5) }, "AMOUNT_OVER_PENDING"],
     ] as const
 
     for (const [target, code] of cases) {
-      vi.mocked(transaction.invoice.findUnique).mockResolvedValueOnce(target as any)
+      vi.mocked(transaction.currentExpense.findUnique).mockResolvedValueOnce(target as any)
       await expect(createPayment({ id: "user-1", role: "ADMIN" }, makePaymentInput())).rejects.toMatchObject({ code })
     }
   })
@@ -937,7 +969,7 @@ describe("payment module rules", () => {
       .mockResolvedValueOnce({ _sum: { appliedAmount: 120 } } as any)
 
     await expect(createPayment({ id: "executor-1", role: "ADMIN" }, makePaymentInput({
-      applications: [{ destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 120 }],
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 120 }],
       excessAuthorizedById: "authorizer-1",
       excessReason: "Ajuste aprobado por dirección",
     }))).rejects.toMatchObject({ code: "EXCESS_APPROVAL_REQUIRED" })
@@ -954,7 +986,7 @@ describe("payment module rules", () => {
       paymentMethodId: "MP-TRANSF",
       fundsAccountId: "BCO-OBR-01",
       creditorId: "acr-1",
-      applications: [{ destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 10 }],
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
     })).rejects.toMatchObject({ code: "PAYMENT_METHOD_UNAVAILABLE" })
 
     await expect(createPayment({ id: "user-1", role: "ADMIN" }, {
@@ -963,7 +995,7 @@ describe("payment module rules", () => {
       paymentMethodId: "MP-TRANSF",
       fundsAccountId: "BCO-OBR-01",
       creditorId: "acr-1",
-      applications: [{ destinationType: "INVOICE", destinationId: "fac-1", appliedAmount: 10 }],
+      applications: [{ destinationType: "EXPENSE", destinationId: "expense-1", appliedAmount: 10 }],
     })).rejects.toMatchObject({ message: "Fecha no válida" })
   })
 

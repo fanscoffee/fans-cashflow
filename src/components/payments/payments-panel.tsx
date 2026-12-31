@@ -32,26 +32,20 @@ interface Config {
 
 interface DocumentItem {
   id: string
-  number?: string
   entity: Entity
   creditorId: string | null
   creditor: { id: string; name: string } | null
-  confirmedAmount?: string | number | null
   amount?: string | number
-  withheldAmount?: string | number | null
-  dueDate?: string | null
   accrualDate?: string
   concept?: string
   status?: string
   updatedAt?: string
-  workflowStatus?: string
   applications: Array<{ appliedAmount: string | number }>
   category?: { code: string; name: string }
   requester?: { id: string; name: string | null; email: string } | null
 }
 
 interface Dashboard {
-  invoices: DocumentItem[]
   expenses: DocumentItem[]
   payments: Array<{ id: string; number: number; totalAmount: string | number; status: string; creditor: { name: string }; fundsAccount: { description: string }; paymentMethod: { type: string } }>
   cashAccounts: Config["accounts"]
@@ -59,7 +53,7 @@ interface Dashboard {
 }
 
 interface SelectedDocument {
-  destinationType: "INVOICE" | "EXPENSE"
+  destinationType: "EXPENSE"
   id: string
   entity: Entity
   creditorId: string
@@ -77,7 +71,7 @@ function euros(value: string | number | null | undefined) {
 }
 
 function pending(document: DocumentItem) {
-  const total = amount(document.confirmedAmount ?? document.amount)
+  const total = amount(document.amount)
   const applied = document.applications.reduce((sum, application) => sum + amount(application.appliedAmount), 0)
   return Math.max(0, total - applied)
 }
@@ -117,16 +111,6 @@ export default function PaymentsPanel() {
   /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
   useEffect(() => { void load() }, [entity])
   /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
-
-  const invoiceDocuments = useMemo(() => (dashboard?.invoices || []).map((invoice) => ({
-    destinationType: "INVOICE" as const,
-    id: invoice.id,
-    entity: invoice.entity,
-    creditorId: invoice.creditorId || "",
-    creditorName: invoice.creditor?.name || "Sin acreedor",
-    pending: pending(invoice),
-    label: `Factura ${invoice.number || invoice.id}`,
-  })).filter((item) => item.creditorId && item.pending > 0), [dashboard])
 
   const expenseDocuments = useMemo(() => (dashboard?.expenses || [])
     .filter((expenseItem) => isRegisteredExpenseStatus(expenseItem.status || ""))
@@ -171,7 +155,7 @@ export default function PaymentsPanel() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm text-gray-500">Salidas documentadas y conciliables. Los gastos corrientes no requieren autorización.</p>
-          <p className="text-xs text-gray-400">El pago mantiene los controles de importe, cuenta y periodo contable.</p>
+          <p className="text-xs text-gray-400">El pago mantiene los controles de importe, cuenta y periodo contable. Los pagos de facturas ya no se registran en la aplicación.</p>
         </div>
         <label className="flex items-center justify-between gap-2 text-sm text-gray-600">
           Entidad
@@ -187,8 +171,7 @@ export default function PaymentsPanel() {
 
       {(!config || config.accounts.length === 0 || config.paymentMethods.length === 0) && <div className="ui-notice ui-notice-warning"><strong>Configuración pendiente.</strong> Antes del primer pago debe existir al menos una cuenta de fondos activa y un medio de pago. Los endpoints de configuración están disponibles para administración.</div>}
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className="ui-card p-4"><p className="text-sm text-gray-600">Facturas pagables</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{invoiceDocuments.length}</p></div>
+      <section className="grid gap-4 sm:grid-cols-2">
         <div className="ui-card p-4"><p className="text-sm text-gray-600">Gastos pendientes de pago</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{expenseDocuments.length}</p></div>
         <div className="ui-card p-4"><p className="text-sm text-gray-600">Pagos recientes</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{dashboard?.payments.length || 0}</p></div>
       </section>
@@ -197,9 +180,9 @@ export default function PaymentsPanel() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-gray-900">Documentos pagables</h2>
-            <p className="text-sm text-gray-600">Facturas conformadas y gastos registrados con acreedor e importe pendiente.</p>
+            <p className="text-sm text-gray-600">Gastos registrados con acreedor e importe pendiente.</p>
           </div>
-          <span className="text-sm text-gray-500">{invoiceDocuments.length + expenseDocuments.length} pendientes</span>
+          <span className="text-sm text-gray-500">{expenseDocuments.length} pendientes</span>
         </div>
         <div className="overflow-x-auto rounded-lg border">
           <table className="ui-table min-w-[560px]">
@@ -207,9 +190,9 @@ export default function PaymentsPanel() {
               <tr><th scope="col">Tipo</th><th scope="col">Documento</th><th scope="col">Acreedor</th><th scope="col" className="text-right">Pendiente</th><th scope="col">Acción</th></tr>
             </thead>
             <tbody className="divide-y">
-              {[...invoiceDocuments, ...expenseDocuments].map((document) => (
+              {expenseDocuments.map((document) => (
                 <tr key={`${document.destinationType}-${document.id}`}>
-                  <td className="text-xs text-gray-600">{document.destinationType === "INVOICE" ? "Factura" : "Gasto"}</td>
+                  <td className="text-xs text-gray-600">Gasto</td>
                   <td className="font-medium [overflow-wrap:anywhere]">{document.label}</td>
                   <td className="[overflow-wrap:anywhere]">{document.creditorName}</td>
                   <td className="text-right font-semibold tabular-nums">{euros(document.pending)}</td>
@@ -218,7 +201,7 @@ export default function PaymentsPanel() {
               ))}
             </tbody>
           </table>
-          {invoiceDocuments.length + expenseDocuments.length === 0 && <p className="py-6 text-center text-sm text-gray-500">No hay documentos pendientes de pago.</p>}
+          {expenseDocuments.length === 0 && <p className="py-6 text-center text-sm text-gray-500">No hay documentos pendientes de pago.</p>}
         </div>
       </section>
 

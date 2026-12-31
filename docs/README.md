@@ -18,6 +18,10 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 
 ## Índice
 
+**31-12-2026, cambio local posterior:** registro de pagos de facturas retirado por petición expresa, no su conformidad ni sus documentos. Bloqueo UI/API, historial conservado, sin migración ni despliegue en esta entrega. Gastos/anticipos mantienen sus circuitos. [Alcance y compatibilidad](flows/payments.md#pagos-de-facturas-retirados).
+
+**Validación documental desde detalle (31-12-2026, código local):** botón «Validar factura» también para vinculadas, adjunto/revisión/confirmación y permisos; usuario/fecha/auditoría reales, sin editar totales ni crear pagos. Conflicto de versión obliga recargar. Sin migración, datos reales ni despliegue. [Flujo](flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura).
+
 | Documento | Contenido |
 |---|---|
 | [Contexto para LLM](PROJECT_CONTEXT.md) | Producto, stack, estructura, precauciones |

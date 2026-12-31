@@ -2,6 +2,44 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Validación documental desde el detalle
+
+**31-12-2026, verificación local:** **1.506 pruebas aprobadas en 170 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build correctos. Suite completa después de generar Prisma durante build, con DB local inoperante y Storage vacío:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/invoice_validation_disabled DIRECT_URL=postgresql://localhost:1/invoice_validation_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/invoice_validation_disabled DIRECT_URL=postgresql://localhost:1/invoice_validation_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/invoice_validation_disabled DIRECT_URL=postgresql://localhost:1/invoice_validation_disabled pnpm exec prisma validate
+```
+
+- [UI integrada](../src/components/inventory/__tests__/invoices-panel.test.tsx): validación de vinculadas en DRAFT/BORRADOR/IN_REVIEW/ISSUE; casilla/confirmación/cancelación, permisos/estados, sin editar/desvincular/pagar. Original ausente/subida separada, MIME/tamaño cliente, sin permiso/subida fallida, archivo conservado al fallar, sin reenvío tras subida correcta. Retención conservada, versión faltante/obsoleta, bloqueo mientras espera y recarga con nueva revisión.
+- [API conformidad](../src/app/api/inventario/facturas/__tests__/lifecycle.test.ts): gestores con AUTHORIZE y resto de roles denegados, factura vinculada, sesión/periodo/adjunto/distribución, estados finales, CAS/versión y actor/fecha reales. Se comprueba que update no escribe totales/líneas/vínculos/pagos; fallo de auditoría da error, no éxito. Transacción simulada, no prueba de rollback o concurrencia SQL.
+- [Detalle](../src/app/api/inventario/facturas/[id]/__tests__/route.test.ts): permisos de AUTHORIZE/REGISTER por entidad separados y respuesta `private, no-store`; edición/borrado y pagos históricos siguen protegidos.
+- [Adjuntos](../src/app/api/pagos/adjuntos/__tests__/route.test.ts): multipart real en entorno Node, original para vinculada, permiso REGISTER, tamaño/MIME real, falta de configuración y eliminación compensatoria si falla metadata. Prisma/Storage simulados, sin subir un archivo real.
+
+Se conservan todas las regresiones de retirada de pagos de facturas y de gastos/anticipos. Informe privado `invoice-validation-vitest.json` en temporal OpenCode. Sin SQL concurrente, datos reales, bucket remoto, navegador/E2E, migraciones/seeds, variables, commit/push ni despliegue. [Decisión y límites](flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura).
+
+## Registro de pagos de facturas retirado
+
+**31-12-2026, verificación local:** **1.467 pruebas aprobadas en 170 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build de producción correctos, sin modificar esquema/dependencias. Suite definitiva tras el build/generación de Prisma:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/invoice_payments_disabled DIRECT_URL=postgresql://localhost:1/invoice_payments_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/invoice_payments_disabled DIRECT_URL=postgresql://localhost:1/invoice_payments_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/invoice_payments_disabled DIRECT_URL=postgresql://localhost:1/invoice_payments_disabled pnpm exec prisma validate
+```
+
+- [Servicio](../src/lib/__tests__/payments.test.ts): 410 para INVOICE/FACTURA normalizados, solos/mezclados sin DB ni escrituras; dashboard sin consultar facturas y con pagos históricos; gastos completos/parciales/compatibilidad/sobrepago y anticipos/segregación preservados; indicador P1c nulo.
+- [API pagos](../src/app/api/pagos/__tests__/workflow-routes.test.ts): parser/servicio real de retirada, sesión y documentos sin facturas. [Histórico y reversión](../src/app/api/pagos/[id]/__tests__/route.test.ts): detalle con aplicaciones de factura y anulación de pagos mixtos con compensación/recalculo previo. [Cierre](../src/app/api/pagos/__tests__/cash-and-close.test.ts): P1c persistido nulo sin consultar facturas.
+- [Alta documental](../src/app/api/inventario/facturas/__tests__/lifecycle.test.ts) y [edición](../src/app/api/inventario/facturas/[id]/__tests__/route.test.ts): rechazo de fecha/importe/estado nuevos de pago, alta nula, PATCH sin reiniciar campos financieros incluso con defaults antiguos; conformidad/adjuntos y bloqueo de borrado por pagos previos intactos.
+- [UI pagos](../src/components/payments/__tests__/payments-panel.test.tsx): no ofrecer facturas ni siquiera desde dashboard obsoleto; pago de gasto conservado. [Facturas](../src/components/inventory/__tests__/invoices-panel.test.tsx), [formulario](../src/components/inventory/__tests__/invoice-form.test.tsx) y [OCR](../src/lib/__tests__/invoice-ocr.test.ts): sin captura de pagos/columna Pago ni deuda derivada del default; historial solo consulta y guardado documental/conformidad conservados.
+
+Prisma/Auth/Storage simulados en la suite; sin base real, migración, seeds, prueba SQL concurrente, navegador/E2E ni despliegue. Informe completo privado `invoice-payments-removal-vitest.json` en temporal OpenCode. No commit/push ni cambios de variables de producción. [Decisión y límites](flows/payments.md#pagos-de-facturas-retirados).
+
 ## Aplicación autorizada del contador en Supabase
 
 **30-12-2026:** se repiten **9 pruebas SQL locales** antes de aplicar. Preflight de catálogo/historial sobre ambas conexiones verifica mismo proyecto runtime/CLI/Storage, 43 migraciones completas sin fallidas/checksums divergentes, única pendiente la del contador y tabla destino ausente. Se aplica únicamente `20261230010000_add_authentication_rate_limits` con `prisma migrate deploy` **7.10.0**, en runner Linux temporal por incompatibilidad TLS del CLI nativo macOS; CA oficial y comprobación estricta, sin deshabilitar validación. No se modifican archivos de entorno ni configuración TLS del servicio.

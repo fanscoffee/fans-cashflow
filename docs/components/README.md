@@ -46,6 +46,7 @@ Inventario: **50 archivos en `src/components` + Providers + orders-client = 52 m
 | [invoices-panel](invoices-panel.md) | InvoicesPanel |
 | [invoice-form](invoice-form.md) | InvoiceForm, Input |
 | [invoice-actions](invoice-actions.md) | InvoiceActions |
+| [invoice-validation](invoice-validation.md) | InvoiceValidation |
 | [current-expense-form](current-expense-form.md) | CurrentExpenseForm |
 | [current-expenses-tracking](current-expenses-tracking.md) | CurrentExpensesTracking |
 | [payments-panel](payments-panel.md) | PaymentsPanel |
