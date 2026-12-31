@@ -6,6 +6,8 @@ Gestión incluye **Gastos corrientes**, separado de Facturas: `/admin/gastos` pa
 
 Perfil laboral añade **Perfil** (`/empleado/perfil`) al menú del empleado y **Gestión → Equipo** (`/admin/equipo` o `/socio/equipo`) a gestores, móvil/escritorio. Turno permanece activo solo en `/empleado`, no al navegar al perfil. La API sigue verificando propiedad/rol.
 
+Obrador (`BAKERY`/`OBRADOR`) incorpora **Perfil** en `/obrador/perfil`, móvil/escritorio, conservando Encargos/Cupones sin enlaces a Turno, Recepciones o Equipo. La página reutiliza el perfil completo con consulta propia; no amplía gestión ni cambia el destino tras iniciar sesión (`/encargos`).
+
 Fuente: [`app-header.tsx`](../../src/components/app-header.tsx). Cliente, compartido por dashboards/encargos/cupones. Props: `title:string`, `subtitle?:string`, `links?:HeaderLink[]`.
 
 Dependencias: sesión, pathname, roles y NotificationBell. Estado: menú móvil y grupo desplegado. Efectos/listeners cierran por click exterior/Escape; enlace activo se deriva de pathname.

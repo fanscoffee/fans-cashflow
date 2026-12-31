@@ -44,7 +44,7 @@ Esta separación no extrae un dominio ni añade una licencia independiente: los 
 
 ## Seguridad de acceso
 
-[proxy.ts](../src/proxy.ts) envuelve `auth`: redirige sesión en `/` o `/login` al destino de rol; exige sesión para dashboards, gestoría, encargos y cupones. ADMIN/PARTNER pueden atravesar cualquier prefijo dashboard; BAKERY se redirige de dashboards a encargos; EMPLOYEE solo al prefijo `/empleado`. Por tanto, `/admin` puede cargar para PARTNER pero sus endpoints devuelven no autorizado.
+[proxy.ts](../src/proxy.ts) envuelve `auth`: redirige sesión en `/` o `/login` al destino de rol; exige sesión para dashboards, gestoría, encargos y cupones. ADMIN/PARTNER pueden atravesar cualquier prefijo dashboard; BAKERY puede abrir exactamente `/obrador/perfil`, y se redirige de otros dashboards a encargos; EMPLOYEE solo al prefijo `/empleado`. Por tanto, `/admin` puede cargar para PARTNER pero sus endpoints devuelven no autorizado. Incorporar perfil a Obrador no le da acceso a caja o gestión.
 
 La API no pasa por este matcher. [withAuth](../src/lib/with-auth.ts) devuelve 401 sin usuario; los permisos adicionales son explícitos y no uniformes. Hay lecturas de catálogo/recepciones para cualquier sesión, mientras la gestión de pagos usa asignaciones vigentes. Ver [API](api/README.md) y [flujo de acceso](flows/access.md).
 
@@ -58,7 +58,7 @@ No hay caché de aplicación compartida tipo React Query ni contexto de dominio.
 |---|---|
 | [useOrders](../src/hooks/useOrders.ts) | `({month?, year?} = {})`; espera sesión, devuelve lista, mensajes, permisos CRUD, `fetchOrders`, `createOrder`, `updateOrder`, `deleteOrder`, `toggleOrderStatus`, `clearMessages`. Borrado con confirmación; toggles optimistas con rollback |
 | [useOrderFilters](../src/hooks/useOrderFilters.ts) | Recibe `Order[]`; búsqueda local nombre/teléfono, pagados/entregados, orden por fecha creación/entrega/nombre/teléfono. Estado inicial entrega ascendente. Tipo incluye `pending`, pero no implementa ese filtro |
-| [useAutoLogout](../src/hooks/useAutoLogout.ts) | `enabled: boolean`; reinicia temporizador de 2 minutos con ratón, teclado, scroll y touch; `signOut` hacia `/login`; limpia listeners y timer. Activo para empleado en `/empleado` y `/empleado/perfil`, no globalmente |
+| [useAutoLogout](../src/hooks/useAutoLogout.ts) | `enabled: boolean`; reinicia temporizador de 2 minutos con ratón, teclado, scroll y touch; `signOut` hacia `/login`; limpia listeners y timer. Activo para empleado en `/empleado` y `/empleado/perfil`, y Obrador en `/obrador/perfil`, no globalmente |
 
 ## Mapa de servicios y límites
 
@@ -83,7 +83,7 @@ Todos los módulos propios de `src/lib` quedan localizados aquí; las fichas enl
 | `accounting-export.ts`, `csv.ts` | Excel servidor; `downloadCSV`/`downloadBlob` en navegador | [Exportaciones](flows/exports.md) |
 | `payments.ts`, `payments-http.ts`, `payments-storage.ts` | Reglas de pagos, errores tipados, Storage | [Pagos](flows/payments.md) |
 | `employee-profile.ts`, `employee-profile-service.ts`, `employee-profile-http.ts`, `employee-storage.ts` | Permisos/contratos/devengo, perfiles y jornadas/vacaciones, errores y PDFs privados | [Perfil laboral](flows/employee-profile.md) |
-| `employee-schedule.ts`, `employee-schedule-service.ts` | Semanas/bloques/minutos, cobertura exacta, publicación versionada, filtros de propiedad y confirmación explícita de festivo trabajado | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
+| `employee-team.ts`, `employee-schedule.ts`, `employee-schedule-service.ts` | Equipos por rol, semanas/bloques/minutos, cobertura exacta, publicación versionada independiente por equipo, filtros de propiedad y confirmación explícita de festivo trabajado | [Calendario](flows/employee-profile.md#calendario-semanal-publicado) |
 | `current-expenses.ts`, `expense-receipts.ts` | Estados editables, exigencia de acreedor, etiquetas de justificantes | [Pagos](flows/payments.md) |
 | `coupon-automation.ts`, `coupons.ts`, `coupon-validation.ts` | Programar, compartir/activar, consultar/canjear | [Encargos/cupones](flows/orders-coupons.md) |
 | `constants.ts`, `browser-navigation.ts` | Meses, destinos, colores; `navigateWithReload` | [Cabecera](components/app-header.md), [login](pages/home.md) |
@@ -99,7 +99,7 @@ En cada fila las rutas parten de [`src/lib/`](../src/lib). Los contratos UI comp
 - Producción/merma: transacción de saldo y movimientos; stock insuficiente bloquea decrementos salvo excepción autorizada. Reversas guardan un movimiento opuesto.
 - Adjuntos combinan Storage y PostgreSQL sin transacción distribuida; hay compensación al fallar metadata, pero no garantía de limpieza frente a cualquier fallo externo.
 - Perfil laboral: mutaciones con bloqueo asesor por empleado, lecturas `RepeatableRead`, versiones para fecha/jornada, auditado con `AuditEvent` sin entidad de pagos. Nóminas con Storage separado y retirada lógica. No une turnos de caja con asistencia ni añade módulo comercial.
-- Publicación de cuadrante: lock semanal `(6432105, hashtext(lunes))`, revisión esperada y locks de empleados en orden estable. Publicar no acredita asistencia; confirmarla en un festivo exige POST independiente bajo el mismo lock semanal/empleado. Los empleados se filtran en consultas servidor, no descargando equipo completo.
+- Publicación de cuadrante: único equipo/lunes con revisión y festivos propios, lock `(6432105, hashtext(clave))` (`lunes` en Cafetería, `BAKERY:lunes` en Obrador), revisión esperada y locks de empleados en orden estable. Publicar no acredita asistencia ni sustituye el otro equipo; confirmarla en un festivo exige POST independiente bajo el mismo lock equipo/semana/empleado. Roles del equipo y acceso activo se comprueban bajo locks de cuenta. Los trabajadores se filtran en consultas servidor, no descargando equipo completo. Nueva migración de equipos aplicada/verificada con autorización el 31-12-2026, código aún local; no usar código antiguo para publicar tras crear semanas de Obrador.
 - No generalizar estas garantías a todos los CRUD: hay comprobaciones previas fuera de transacción y errores no homogéneos.
 
 ## Errores y límites

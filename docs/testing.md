@@ -2,6 +2,31 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Obrador: perfil completo y calendarios independientes
+
+**31-12-2026, verificación local:** **1.596 pruebas aprobadas en 174 archivos, 0 fallos/pendientes**, incluidas 78 regresiones netas nuevas respecto a la entrega anterior. TypeScript, ESLint, validación Prisma y build correctos. DB local inoperante y Storage vacío; suite completa posterior al build:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/employee_teams_disabled DIRECT_URL=postgresql://localhost:1/employee_teams_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/employee_teams_disabled DIRECT_URL=postgresql://localhost:1/employee_teams_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/employee_teams_disabled DIRECT_URL=postgresql://localhost:1/employee_teams_disabled pnpm exec prisma validate
+```
+
+- [Equipos](../src/lib/__tests__/employee-team.test.ts), [permisos/perfil](../src/lib/__tests__/employee-profile.test.ts), [servicio](../src/lib/__tests__/employee-profile-service.test.ts) y [RRHH](../src/lib/__tests__/payroll-access.test.ts): roles/aliases y rechazo de no laborales, perfil completo de Obrador, consulta propia, alta/jornadas/vacaciones y auditoría, sin convertir un trabajador allowlisted en gestor de nóminas.
+- [Calendario servidor](../src/lib/__tests__/employee-schedule-service.test.ts): filtros por equipo/identidad/actividad en las consultas de personas/bloques/ausencias, rol persistido de perfil seleccionado, rechazo de equipo incompatible o compañero, claves de semana/lock independientes, revisión/festivos independientes el mismo lunes, sustitución solo de la semana elegida, históricos inactivos conservados y festivo idempotente.
+- [APIs de perfil/nóminas](../src/app/api/empleados/__tests__/routes.test.ts) y [horarios](../src/app/api/empleados/horarios/__tests__/route.test.ts): directorios separados, propio/ajeno, prohibición de todas las escrituras de Obrador, subida privada para un perfil BAKERY autorizado por RRHH, selectores inválidos y 503 ante columna ausente. Prisma/Storage simulados.
+- [Composición real de equipos](../src/components/employees/__tests__/employee-teams.test.tsx): edición de ambos calendarios y conservación de borradores al alternar, publicación solo del equipo y revisión elegidos, selector individual sin mezclar plantillas y confirmación de festivo con equipo explícito.
+- [Perfil/página](../src/components/employees/__tests__/employee-area.test.tsx), [navegación](../src/components/__tests__/app-header.test.tsx) y [proxy](../src/test/proxy.test.ts): nueva ruta propia, menú móvil/escritorio, lectura de los cuatro apartados sin directorio, sin gestión/caja ni acceso anónimo.
+- [Contrato estático de migración](../src/lib/__tests__/employee-schedule-team-migration.test.ts): default Cafetería, índice equipo/lunes antes de retirar índice anterior, transacción/timeouts y ausencia de modificaciones de filas laborales o debilitamiento de RLS/grants. No ejecuta SQL ni demuestra rollback/concurrencia de PostgreSQL.
+
+Informe privado `employee-teams-vitest.json` en temporal OpenCode. Durante la implementación inicial, diff Prisma entre datamodels sin datasource remoto y migración sin aplicar; sin usuarios/documentos reales, navegador/E2E, cambios de variables, commit/push ni despliegue. La operación autorizada posterior se detalla a continuación. [Activación y límites de reversión](flows/employee-profile.md#ampliación-a-obrador-31-12-2026-aplicada).
+
+**Aplicación y verificación real autorizadas (31-12-2026):** preflight en conexiones CLI/runtime verifica mismo destino que Next/Storage, 44 migraciones completas con checksums coincidentes y única pendiente la de equipos. `pnpm exec prisma migrate deploy` 7.10.0 aplica solo `20261231010000_add_employee_schedule_teams`. Postflight por ambas conexiones: 45 completas, 0 pendientes/fallidas y checksums correctos; enum de dos equipos, columna no nula/default Cafetería, índice equipo/lunes válido y listo, índice anterior retirado; constraints/FKs conservados, seis tablas laborales con RLS sin políticas/grants PUBLIC/anon/authenticated y permisos servidor correctos.
+
+SELECT conjunto sobre semana/bloques con `LIMIT 0` verifica columnas/consulta sin leer filas laborales. No se crean semanas/perfiles/nóminas de prueba ni se modifica ningún registro laboral; solo DDL e historial Prisma. Informe privado `employee-teams-migration-verification.json` en temporal OpenCode. No equivale a prueba de publicación/consulta HTTP, SQL concurrente ni despliegue; código aún local y sin commit/push.
+
 ## Detalles de factura al vincular en Gestoría
 
 **31-12-2026, verificación local:** **1.518 pruebas aprobadas en 171 archivos, 0 fallos/pendientes**; TypeScript, ESLint y build correctos. Suite completa después del build y de generar Prisma, con DB local inoperante y Storage vacío:

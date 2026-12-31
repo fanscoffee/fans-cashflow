@@ -9,7 +9,7 @@ Fuente: [roles.ts](../src/lib/roles.ts), [database-enums.ts](../src/lib/database
 | `ADMIN` | Admin | Gestión de usuarios; respaldo de funciones de pago |
 | `PARTNER` | SOCIO | Dashboard y gestión; único rol de reapertura de turno |
 | `EMPLOYEE` | EMPLEADO | Turno propio, registrar recepciones, encargos y verificar cupones |
-| `BAKERY` | OBRADOR | Encargos/cupones; no operaciones de turnos ni producción |
+| `BAKERY` | OBRADOR | Encargos/cupones y perfil laboral propio; no operaciones de turnos ni producción |
 
 No existe una matriz universal de permisos: las lecturas de catálogo son más amplias que sus escrituras. El borrado de producto/proveedor acepta ADMIN o un PARTNER cuyo nombre coincide con un literal de negocio en `canDeleteInventoryItems`; se omite deliberadamente ese nombre en documentación.
 
@@ -123,7 +123,7 @@ El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Alta d
 
 [Reglas](../src/lib/employee-profile.ts), [servicio](../src/lib/employee-profile-service.ts), [flujo y decisiones](flows/employee-profile.md).
 
-- ADMIN/PARTNER registran la información y consultan PDFs; EMPLOYEE solo consulta su perfil, sin solicitudes ni escrituras. BAKERY no está incluido en esta versión.
+- ADMIN/PARTNER registran la información laboral de Cafetería (EMPLOYEE) y Obrador (BAKERY); nóminas además respetan la política RRHH existente. EMPLOYEE/BAKERY y sus aliases solo consultan su perfil y PDFs propios, sin solicitudes ni escrituras ni gestión de compañeros.
 - Fecha de entrada explícita; devengo anual = suma de `2,5 × días de alta del mes hasta corte / días reales del mes`, máximo 30 naturales. Incluye alta/corte, redondeo final a dos decimales; años bisiestos sin incremento de cupo.
 - Compensación: 1 día libre por festivo realmente trabajado (`worked && holiday`), desde el alta y hasta hoy en el año consultado, fuera del tope ordinario de 30. Se suma al generado y a la previsión; los periodos registrados consumen el saldo conjunto. Recalcular desde fechas únicas evita duplicados; corregir la jornada revierte su aportación. Sin festivos futuros.
 - Acumulación desde 2026: vacaciones y compensaciones pendientes de años anteriores se arrastran sin caducidad automática ni tope sobre el saldo acumulado. Se restan sus vacaciones activas, incluidas reservas, una sola vez; se conservan déficits. No se incorporan saldos anteriores a 2026. Recalcular desde el histórico, no incrementar contadores persistidos.
@@ -131,7 +131,7 @@ El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Alta d
 - Jornada trabajada/festivo se registran manualmente y no se infieren del horario o de un Shift. Horario libre, no fichaje/horas acreditadas ni cálculo de pluses.
 - Mutaciones bajo lock por empleado, versión requerida para corregir fecha/jornada existentes; no solapar vacaciones con otras activas o trabajo registrado. Anulación/retirada conserva auditoría.
 - Nóminas PDF privadas hasta 6 MiB, propietario/gestor comprobado en cada descarga; no generan facturas ni pagos.
-- Calendario semanal: ADMIN/PARTNER planifican el equipo con acceso activo (`authVersion >= 0`); EMPLOYEE solo ve sus bloques publicados. Revocados excluidos de roster/bloques/vacaciones y del selector de Perfiles y nóminas, sin borrar historial; servidor rechaza asignarles o confirmarles turnos incluso con payload obsoleto. Publicar conserva bloques ocultos de inactivos. No es una fecha de baja laboral; consultar históricos por ID sigue sujeto a permiso gestor.
+- Calendario semanal: ADMIN/PARTNER planifican por equipo Cafetería/Obrador con acceso activo (`authVersion >= 0`), misma franja 06:30–21:30; EMPLOYEE/BAKERY solo ven sus bloques publicados. Plantilla, bloques, cobertura, festivos y revisiones independientes; publicar un equipo nunca sustituye el otro. Servidor rechaza asignar o confirmar personal de otro equipo. Revocados excluidos de roster/bloques/vacaciones y del selector de Perfiles y nóminas, sin borrar historial; servidor rechaza asignarles o confirmarles turnos incluso con payload obsoleto. Publicar conserva bloques ocultos de inactivos. No es una fecha de baja laboral; consultar históricos por ID sigue sujeto a permiso gestor.
 - Publicación atómica/versionada; borrador local no persistente, sin inferir asistencia de bloques o festivos previstos. Admite turnos partidos, no solapados por persona ni durante vacaciones/prealta. Alta no puede moverse después de bloques publicados.
 - Mi horario del perfil es consulta del calendario publicado de esa persona, también para gestores; no mezcla tablas/formularios de jornadas. Asistencia y festivos quedan en su apartado. Selector `userId` de API autorizado por rol/propiedad y filtrado servidor; gestores pueden consultar el histórico individual de cuentas revocadas sin devolverlas al cuadrante activo.
 - Festivo previsto y trabajado se confirman por separado: POST explícito del responsable sobre semana vigente, una vez por persona/fecha. No se duplica por tener varios bloques ni se revierte al mover/borrar el plan. Registrar vacaciones después de publicar señala conflicto al recargar, sin borrar horarios automáticamente.

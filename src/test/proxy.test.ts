@@ -15,7 +15,7 @@ function visit(path: string, role?: string) {
 
 it.each([
   "/admin", "/socio/inventario", "/empleado", "/gestoria/tickets", "/encargos", "/cupones", "/admin/gastos", "/socio/gastos",
-  "/empleado/perfil", "/admin/equipo", "/socio/equipo",
+  "/empleado/perfil", "/admin/equipo", "/socio/equipo", "/obrador/perfil",
 ])("redirects an anonymous visitor from %s to sign-in", async (path) => {
   const result = await visit(path)
   expect(result?.status).toBe(307)
@@ -37,6 +37,8 @@ it.each([
   ["/socio/gastos", "BAKERY", "/encargos"],
   ["/gestoria", "BAKERY", "/encargos"],
   ["/admin/equipo", "EMPLOYEE", "/empleado"], ["/socio/equipo", "EMPLEADO", "/empleado"], ["/empleado/perfil", "BAKERY", "/encargos"],
+  ["/obrador/perfil", "EMPLOYEE", "/empleado"], ["/obrador/perfil-extra", "BAKERY", "/encargos"],
+  ["/empleado", "OBRADOR", "/encargos"], ["/socio/equipo", "OBRADOR", "/encargos"],
 ])("redirects %s to the allowed landing page for %s", async (path, role, target) => {
   const result = await visit(path, role)
   expect(result?.status).toBe(307)
@@ -48,6 +50,7 @@ it.each([
   ["/empleado/recepciones", "EMPLEADO"], ["/encargos", "BAKERY"], ["/cupones", "EMPLOYEE"],
   ["/admin/gastos", "ADMIN"], ["/socio/gastos", "SOCIO"],
   ["/empleado/perfil", "EMPLEADO"], ["/admin/equipo", "ADMIN"], ["/socio/equipo", "SOCIO"],
+  ["/obrador/perfil", "BAKERY"], ["/obrador/perfil", "OBRADOR"],
 ])("allows the expected session to open %s", async (path, role) => {
   const result = await visit(path, role)
   expect(result?.headers.get("x-middleware-next")).toBe("1")

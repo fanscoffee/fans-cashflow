@@ -14,7 +14,7 @@ Solo nombres y finalidad; no se ha leído `.env` ni se copian valores de ejemplo
 | `AUTH_RATE_LIMIT_BACKEND` | `memory` predeterminado; `postgres` reutiliza Prisma/Supabase, exige migración propia y falla cerrado ante error. No activado automáticamente; Redis retirado |
 | `PASSKEY_BROWSER_BINDING` | `off` predeterminado conserva login; `required` exige cookie privada en verificación/canje de passkey, incluido proveedor Auth.js. Probar navegadores antes de activar |
 | `PAYROLL_ACCESS_MODE` | `legacy` predeterminado conserva ADMIN/PARTNER; `restricted` exige responsables confirmados. Cualquier otro valor falla cerrado |
-| `PAYROLL_MANAGER_USER_IDS` | IDs nominativos ADMIN/PARTNER separados por comas, solo servidor. No concede gestión a EMPLOYEE ni sustituye propiedad |
+| `PAYROLL_MANAGER_USER_IDS` | IDs nominativos ADMIN/PARTNER separados por comas, solo servidor. No concede gestión a EMPLOYEE/BAKERY ni sustituye propiedad |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto para Storage y helpers SSR/browser |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave pública de helpers Supabase, no usada por la autenticación principal Auth.js |
 | `SUPABASE_SERVICE_ROLE_KEY` | Credencial **solo servidor** para archivos privados; jamás prefijar NEXT_PUBLIC ni pasarla a cliente |

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 import { employeeDateSchema, employeeToday } from "@/lib/employee-profile"
+import { employeeTeamLabels, type EmployeeTeam } from "@/lib/employee-team"
 import {
   publishScheduleSchema, resizeScheduleBlock, scheduleAddDays, scheduleLanes, scheduleMinutes, scheduleSegments,
   scheduleClosingMinute, scheduleMonday, scheduleOpeningMinute, scheduleResizeStep, scheduleTime,
@@ -14,7 +15,7 @@ type Editor = { id: string | null; userId: string; date: string; start: string; 
 type Resize = { original: ScheduleBlock; preview: ScheduleBlock; edge: ScheduleResizeEdge; startY: number; pointerId: number }
 const minuteScale = 0.45
 
-export default function EmployeeWeeklySchedule({ manage: requestedManage = false, userId }: { manage?: boolean; userId?: string }) {
+export default function EmployeeWeeklySchedule({ manage: requestedManage = false, userId, team }: { manage?: boolean; userId?: string; team?: EmployeeTeam }) {
   const manage = requestedManage && !userId
   const [week, setWeek] = useState(() => scheduleMonday(employeeToday()))
   const [data, setData] = useState<EmployeeSchedulePayload | null>(null)
@@ -38,7 +39,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     setLoading(true); setData(null); setError(""); setEditor(null)
     void (async () => {
       try {
-        const response = await fetch(`/api/empleados/horarios?week=${week}${userId ? `&userId=${encodeURIComponent(userId)}` : ""}`, { cache: "no-store", signal: controller.signal })
+        const response = await fetch(`/api/empleados/horarios?week=${week}${userId ? `&userId=${encodeURIComponent(userId)}` : manage && team ? `&team=${team}` : ""}`, { cache: "no-store", signal: controller.signal })
         const result = await response.json()
         if (controller.signal.aborted) return
         if (!response.ok) throw new Error(result.error || "No se pudo cargar la semana")
@@ -49,7 +50,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
       finally { if (!controller.signal.aborted) setLoading(false) }
     })()
     return () => controller.abort()
-  }, [week, revision, userId])
+  }, [week, revision, userId, manage, team])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
@@ -140,7 +141,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     try {
       const response = await fetch("/api/empleados/horarios", {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ startsOn: week, expectedRevision: data.revision, holidayDates: holidays, blocks: blocks.map(({ userId, date, startsAt, endsAt }) => ({ userId, date, startsAt, endsAt })) }),
+        body: JSON.stringify({ team: team ?? data.team ?? "COFFEE_SHOP", startsOn: week, expectedRevision: data.revision, holidayDates: holidays, blocks: blocks.map(({ userId, date, startsAt, endsAt }) => ({ userId, date, startsAt, endsAt })) }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "No se pudo publicar la semana")
@@ -155,7 +156,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
     try {
       const response = await fetch("/api/empleados/horarios", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ startsOn: week, expectedRevision: data.revision, userId, date }),
+        body: JSON.stringify({ team: team ?? data.team ?? "COFFEE_SHOP", startsOn: week, expectedRevision: data.revision, userId, date }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "No se pudo confirmar el festivo")
@@ -175,7 +176,7 @@ export default function EmployeeWeeklySchedule({ manage: requestedManage = false
 
   return <section className="ui-panel space-y-4" aria-label={manage ? "Planificador semanal del equipo" : "Mi horario semanal"}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-xl font-semibold">{manage ? "Cuadrante semanal" : "Mi horario publicado"}</h2>
+      <div><h2 className="text-xl font-semibold">{manage ? `Cuadrante semanal${team ? ` — ${employeeTeamLabels[team]}` : ""}` : "Mi horario publicado"}</h2>
         <p className="text-sm text-gray-600">{dateLabel(week)} — {dateLabel(days[6])}</p></div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="ui-button" disabled={saving || !!resizing} onClick={() => navigate(scheduleAddDays(week, -7))}>Semana anterior</button>

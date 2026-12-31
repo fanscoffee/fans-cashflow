@@ -1,6 +1,6 @@
 # Páginas: inventario completo
 
-**24 rutas UI**, sin parámetros dinámicos. `(auth)` y `(dashboard)` no forman parte de la URL. Cada ficha identifica carga, controles, permisos y flujo; los controles de paneles compartidos se detallan en su componente enlazado, sin duplicar formularios.
+**25 rutas UI**, sin parámetros dinámicos. `(auth)` y `(dashboard)` no forman parte de la URL. Cada ficha identifica carga, controles, permisos y flujo; los controles de paneles compartidos se detallan en su componente enlazado, sin duplicar formularios.
 
 | URL | Ficha | Implementación |
 |---|---|---|
@@ -15,6 +15,7 @@
 | `/empleado` | [Turnos](employee.md) | `src/app/(dashboard)/empleado/page.tsx` |
 | `/empleado/recepciones` | [Recepciones empleado](employee-receipts.md) | `src/app/(dashboard)/empleado/recepciones/page.tsx` |
 | `/empleado/perfil` | [Perfil laboral](employee-profile.md) | `src/app/(dashboard)/empleado/perfil/page.tsx` |
+| `/obrador/perfil` | [Perfil de Obrador](bakery-profile.md) | `src/app/(dashboard)/obrador/perfil/page.tsx` |
 | `/socio` | [Dashboard](partner.md) | `src/app/(dashboard)/socio/page.tsx` |
 | `/socio/fondo` | [Fondo](fund.md) | `src/app/(dashboard)/socio/fondo/page.tsx` |
 | `/socio/historial-turnos` | [Historial](shift-history.md) | `src/app/(dashboard)/socio/historial-turnos/page.tsx` |

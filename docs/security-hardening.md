@@ -89,7 +89,7 @@ El email opcional de opciones se normaliza como el login y su respuesta satisfac
 4. Probar con dos responsables y un gestor de horarios no autorizado: propio/ajeno, listado, subida, retirada y descarga. Comprobar también acceso del empleado a sus PDFs.
 5. Desplegar y comprobar sin nóminas reales de ejemplo. No activar con lista vacía por error: en modo restringido nadie es gestor por defecto, ni ADMIN.
 
-Solo cuentas ADMIN/PARTNER nominadas son gestores de nóminas; incluir un EMPLOYEE en la lista no le concede lectura de compañeros. El empleado conserva consulta propia. Modo desconocido falla cerrado. Por defecto `legacy` mantiene ADMIN/PARTNER hasta la aprobación expresa de la lista; **tener el código no significa haber aplicado la restricción**.
+Solo cuentas ADMIN/PARTNER nominadas son gestores de nóminas; incluir un EMPLOYEE o BAKERY en la lista no le concede lectura de compañeros. Ambos roles conservan consulta propia. La incorporación completa de Obrador no cambia responsables ni activa esta restricción. Modo desconocido falla cerrado. Por defecto `legacy` mantiene ADMIN/PARTNER hasta la aprobación expresa de la lista; **tener el código no significa haber aplicado la restricción**.
 
 GET del perfil devuelve `payrollAccess: {read, manage}`. Si `read=false`, el servicio no consulta las nóminas; no descarga datos de todos para ocultarlos en el navegador. Horarios/jornadas/vacaciones mantienen su autorización existente.
 
