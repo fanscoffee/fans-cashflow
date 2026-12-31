@@ -34,6 +34,8 @@ La selección inicial consulta por NIF, proveedor guardado o coincidencia única
 
 Cambiar proveedor consulta de nuevo las sugerencias con `supplierId`, limpia la selección de albaranes y el motivo de excepción anteriores, y cancela respuestas obsoletas. «Actualizar sugerencias» conserva el proveedor elegido. La consulta explícita de un proveedor no persiste su elección; el vínculo sigue exigiendo comprobación del NIF o motivo de excepción. Si no se puede resolver proveedor, se solicita seleccionarlo en vez de afirmar que no hay albaranes.
 
+El panel muestra **Detalles de la factura capturada**, solo consulta, usando los campos que ya devuelve sugerencias: fecha de factura/registro, concepto, entidad original, tipo, origen OCR/manual, forma de pago documental, desglose de bases/cuotas (exenta, IVA estándar y otros tipos), IRPF y totales guardados. Los importes no se recalculan a partir de albaranes ni se corrigen las cuotas OCR al mostrarlas. Cambiar selección/transporte/entidad no altera esos datos; la entidad original se distingue del selector de la nueva factura operativa. Respuestas antiguas incompletas no se presentan como ceros o fechas inventados. No se añaden peticiones ni escrituras; el GET conserva sus efectos auxiliares previos. [Componente](../components/accounting-capture-details.md).
+
 ## Captura + albaranes → nueva factura
 
 Seleccionar proveedor/albaranes/entidad/transporte y motivo de excepción fiscal cuando proceda → confirmar → POST vincular.

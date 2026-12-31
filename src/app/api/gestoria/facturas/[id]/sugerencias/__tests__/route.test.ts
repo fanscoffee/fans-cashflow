@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({ auth: vi.fn() }))
 import { GET } from "../route"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { Prisma } from "@/generated/prisma/client"
 
 const context = { params: Promise.resolve({ id: "capture-1" }) }
 const request = new Request("http://localhost/api/gestoria/facturas/capture-1/sugerencias") as unknown as NextRequest
@@ -176,6 +177,27 @@ describe("GET /api/gestoria/facturas/[id]/sugerencias", () => {
     expect(response.status).toBe(200)
     expect((await response.json()).deliveryNotes).toEqual([])
     expect(prisma.receipt.findMany).not.toHaveBeenCalled()
+    expect(prisma.accountingInvoice.updateMany).not.toHaveBeenCalled()
+  })
+
+  it("already returns the stored invoice details for display without another query or a new write", async () => {
+    const stored = {
+      ...capture, concept: "Mercancía y portes", source: "OCR", entity: "COFFEE_SHOP",
+      createdAt: new Date("2026-08-03T10:00:00.000Z"),
+      base21: new Prisma.Decimal("10"), vat21: new Prisma.Decimal("2.09"),
+      withholdingTax: new Prisma.Decimal("1"), invoiceTotal: new Prisma.Decimal("11.09"),
+      otherVatTaxes: [{ percentage: 5.5, taxableBase: 10, taxAmount: 0.55 }],
+    }
+    vi.mocked(prisma.accountingInvoice.findUnique).mockResolvedValue(stored as any)
+    const response = await GET(new Request(`${request.url}?supplierId=${supplier.id}`) as NextRequest, context)
+    expect(response.status).toBe(200)
+    expect((await response.json()).capture).toMatchObject({
+      date: "2026-08-01T00:00:00.000Z", concept: "Mercancía y portes", source: "OCR", entity: "COFFEE_SHOP",
+      createdAt: "2026-08-03T10:00:00.000Z", paymentMethod: "TRANSFERENCIA",
+      base21: 10, vat21: 2.09, withholdingTax: 1, invoiceTotal: 11.09,
+      otherVatTaxes: [{ percentage: 5.5, taxableBase: 10, taxAmount: 0.55 }],
+    })
+    expect(prisma.accountingInvoice.findUnique).toHaveBeenCalledOnce()
     expect(prisma.accountingInvoice.updateMany).not.toHaveBeenCalled()
   })
 })

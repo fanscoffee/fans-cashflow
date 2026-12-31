@@ -2,6 +2,24 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Detalles de factura al vincular en Gestoría
+
+**31-12-2026, verificación local:** **1.518 pruebas aprobadas en 171 archivos, 0 fallos/pendientes**; TypeScript, ESLint y build correctos. Suite completa después del build y de generar Prisma, con DB local inoperante y Storage vacío:
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/accounting_details_disabled DIRECT_URL=postgresql://localhost:1/accounting_details_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+env DATABASE_URL=postgresql://localhost:1/accounting_details_disabled DIRECT_URL=postgresql://localhost:1/accounting_details_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+- [Detalles](../src/components/accounting/__tests__/accounting-capture-details.test.tsx): fechas distintas, información documental guardada, exenta/IVA estándar/otros tipos e IRPF, cuotas/totales sin recalcular, aliases, datos ausentes frente a cero real, valores inválidos y HTML como texto; sin campos editables.
+- [Conciliación](../src/components/accounting/__tests__/accounting-reconciliation-panel.test.tsx): resumen invariable al seleccionar albaranes/transporte/entidad destino, cancelación sin escritura/peticiones adicionales y visibilidad en estados vinculada/gasto.
+- [Panel integrado](../src/components/accounting/__tests__/accounting-panel.test.tsx): comparación de importes identificada por nombre accesible, distinguida de la nueva tabla fiscal.
+- [API sugerencias](../src/app/api/gestoria/facturas/[id]/sugerencias/__tests__/route.test.ts): serialización de campos ya devueltos, sin consultas ni escrituras añadidas; Prisma simulado.
+
+Informe privado `accounting-capture-details-vitest.json` en temporal OpenCode. Sin navegador/E2E, servicios ni datos reales, migraciones/seeds, cambios de variables, commit/push o despliegue. El GET mantiene sus efectos auxiliares previos; la nueva sección no convierte el flujo completo en lectura pura. [Alcance](components/accounting-capture-details.md).
+
 ## Validación documental desde el detalle
 
 **31-12-2026, verificación local:** **1.506 pruebas aprobadas en 170 archivos, 0 fallos/pendientes**. TypeScript, ESLint, validación Prisma y build correctos. Suite completa después de generar Prisma durante build, con DB local inoperante y Storage vacío:
