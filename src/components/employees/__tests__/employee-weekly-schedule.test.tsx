@@ -56,7 +56,7 @@ describe("weekly schedule UI", () => {
     await screen.findByText(/Semana publicada\. Cada empleado/)
     const call = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT")!
     expect(JSON.parse(String(call[1]?.body))).toEqual({
-      startsOn: week, expectedRevision: 1, holidayDates: [week],
+      team: "COFFEE_SHOP", startsOn: week, expectedRevision: 1, holidayDates: [week],
       blocks: [{ userId: "a", date: week, startsAt: 480, endsAt: 1020 }],
     })
   })
@@ -141,7 +141,7 @@ describe("weekly schedule UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar festivo trabajado: Persona A" }))
     await screen.findByText(/Festivo trabajado confirmado/)
     const call = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "POST")!
-    expect(JSON.parse(String(call[1]?.body))).toEqual({ startsOn: week, expectedRevision: 1, userId: "a", date: week })
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ team: "COFFEE_SHOP", startsOn: week, expectedRevision: 1, userId: "a", date: week })
   })
   it("ignores an obsolete week response and can retry a failed load", async () => {
     let resolve!: (response: Response) => void

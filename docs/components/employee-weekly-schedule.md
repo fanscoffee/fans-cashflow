@@ -1,6 +1,8 @@
 # EmployeeWeeklySchedule
 
-Fuente: [`employees/employee-weekly-schedule.tsx`](../../src/components/employees/employee-weekly-schedule.tsx). Cliente; `manage=false`, `userId?:string`. Con `userId` siempre fuerza modo consulta de esa persona, aunque el caller pase `manage`; la API comprueba propiedad/rol, no confía en props.
+Fuente: [`employees/employee-weekly-schedule.tsx`](../../src/components/employees/employee-weekly-schedule.tsx). Cliente; `manage=false`, `userId?:string`, `team?:COFFEE_SHOP|BAKERY`. Con `userId` siempre fuerza modo consulta de esa persona, aunque el caller pase `manage`; la API comprueba propiedad/rol, no confía en props.
+
+En gestión, el equipo determina plantilla, bloques, cobertura, ausencias, festivos y revisión independientes. GET envía `team`; PUT/POST lo incluyen explícitamente (predeterminado Cafetería para consumidores anteriores). El perfil individual no envía equipo del gestor: lo resuelve el servidor para esa persona. Obrador usa el mismo formulario, arrastre/tiradores y franja 06:30–21:30. Equipo conserva una instancia por equipo visitado, sin descartar borradores al alternar; solo publica la instancia seleccionada.
 
 - Gestores: calendario lunes–domingo con empleados de acceso activo (`authVersion >= 0`), selección de semana, paleta de personas, bloques por día y hora, colores/columnas para simultáneos, totales por persona y día. Las cuentas revocadas no aparecen en paleta, bloques, cobertura ni indicadores de vacaciones.
 - Arrastrar una persona crea un bloque de hasta cuatro horas, limitado por el cierre de las 21:30; arrastrar el centro conserva la duración y ajusta la posición a 15 minutos dentro de 06:30–21:30. El formulario sigue disponible para persona/fecha/horas y eliminar, sin arrastrar.
@@ -11,7 +13,7 @@ Fuente: [`employees/employee-weekly-schedule.tsx`](../../src/components/employee
 - Cobertura exacta por cambios de entrada/salida: verde con personas asignadas, gris sin bloques, contador de simultáneos. Franja del local definida, pero sin dotación mínima; no clasifica automáticamente una franja sin personal como incumplimiento.
 - Vacaciones aparecen por día; asignaciones incompatibles se señalan y no cuentan como cobertura disponible. Publicar las rechaza. Si se registran vacaciones después de publicar, recargar muestra el conflicto.
 - Festivos: una marca por fecha para el local/semana. Planificar no acredita asistencia. En festivos publicados ya transcurridos se ofrece «Confirmar festivo trabajado» por persona/fecha, no por bloque; requiere confirmación y no duplica días. Los cambios de calendario no revierten trabajo confirmado.
-- Empleado: misma vista con sus bloques e identidad/ausencias exclusivamente, sin paleta, edición, publicación ni asistencia; los compañeros se filtran en la consulta del servidor.
+- Empleado/Obrador: misma vista con sus bloques e identidad/ausencias exclusivamente, sin paleta, edición, publicación ni asistencia; los compañeros y el otro equipo se filtran en la consulta del servidor.
 - Perfil individual de un gestor: usa `userId` de la persona seleccionada, no el ID del socio ni el equipo completo. No ofrece controles de gestión; para editar se usa el calendario conjunto. Si no tiene bloques publicados, muestra un estado vacío explícito, sin sustituirlos por jornadas antiguas.
 
 GET `/api/empleados/horarios?week=YYYY-MM-DD`, más `userId` si se consulta un perfil, con `no-store` y AbortController. Respuestas antiguas/abortadas no sustituyen otra semana/persona. Estado de carga/error y reintento; semanas inexistentes se muestran como no publicadas sin escribir.

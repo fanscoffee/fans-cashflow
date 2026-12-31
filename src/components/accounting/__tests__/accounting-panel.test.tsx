@@ -83,7 +83,8 @@ describe("AccountingPanel reconciliation navigation", () => {
     expect(screen.getByText("Selecciona y confirma manualmente")).toBeInTheDocument()
     const receipt = screen.getByRole("checkbox", { name: /ALB-1/ })
     expect(receipt).toHaveAccessibleName(/Base 10\.00 € IVA 2\.10 € Total 12\.10 €/)
-    const vatRow = within(screen.getByRole("row", { name: /^IVA/ }))
+    const comparison = within(screen.getByRole("table", { name: "Comparación de factura y albaranes" }))
+    const vatRow = within(comparison.getByRole("row", { name: /^IVA/ }))
     expect(vatRow.getAllByRole("cell", { name: "2.10 €" })).toHaveLength(2)
 
     fireEvent.click(receipt)

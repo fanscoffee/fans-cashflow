@@ -76,7 +76,7 @@ describe("schedule publication and privacy", () => {
     vi.mocked(prisma.user.findMany).mockResolvedValue([])
     await expect(readEmployeeSchedule(manager, input.startsOn, "missing")).rejects.toMatchObject({ status: 404 })
   })
-  it.each(["BAKERY", "GESTORIA", ""])("denies reads for unsupported role %s", async (role) => {
+  it.each(["GESTORIA", ""])("denies reads for unsupported role %s", async (role) => {
     await expect(readEmployeeSchedule({ id: "x", role }, input.startsOn)).rejects.toMatchObject({ status: 403 })
     expect(prisma.$transaction).not.toHaveBeenCalled()
   })
@@ -199,5 +199,121 @@ describe("explicit worked holiday confirmation", () => {
     await expect(confirmScheduleHoliday(manager, confirmation)).rejects.toMatchObject({ status: 409 })
     expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
     expect(prisma.auditEvent.create).not.toHaveBeenCalled()
+  })
+})
+
+describe("independent Cafetería and Obrador schedules", () => {
+  const baker = { id: "worker", role: "OBRADOR" }
+  const bakeryInput = { ...input, team: "BAKERY" }
+  const bakeryWhere = { team_startsOn: { team: "BAKERY", startsOn: week.startsOn } }
+
+  it.each(["BAKERY", "OBRADOR"])("reads only the %s owner's bakery blocks, identity and absences at query level", async (role) => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
+    const result = await readEmployeeSchedule({ ...baker, role }, input.startsOn)
+    const account = { role: "BAKERY", authVersion: { gte: 0 } }
+    expect(result).toMatchObject({ team: "BAKERY", revision: 1 })
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: bakeryWhere, select: expect.objectContaining({ blocks: expect.objectContaining({ where: { profile: { userId: "worker", user: account } } }) }),
+    }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { ...account, id: "worker" } }))
+    expect(prisma.employeeVacation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: { userId: "worker", user: account } }) }))
+    expect(prisma.$executeRaw).not.toHaveBeenCalled()
+  })
+
+  it("allows managers to select only active bakery users while preserving the coffee default", async () => {
+    await readEmployeeSchedule(manager, input.startsOn, undefined, "BAKERY")
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenLastCalledWith(expect.objectContaining({ where: bakeryWhere }))
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { role: "BAKERY", authVersion: { gte: 0 } } }))
+    expect(prisma.employeeVacation.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ profile: { user: { role: "BAKERY", authVersion: { gte: 0 } } } }) }))
+    await readEmployeeSchedule(manager, input.startsOn)
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { team_startsOn: { team: "COFFEE_SHOP", startsOn: week.startsOn } },
+    }))
+  })
+
+  it("resolves a manager's individual bakery profile from its stored role, not the current UI team", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ role: "BAKERY" } as any)
+    await readEmployeeSchedule(manager, input.startsOn, "worker")
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: bakeryWhere }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "worker", role: "BAKERY" } }))
+    expect(vi.mocked(prisma.user.findMany).mock.calls[0][0]?.where).not.toHaveProperty("authVersion")
+  })
+
+  it("rejects foreign users and forged team selectors before querying weekly records", async () => {
+    await expect(readEmployeeSchedule(baker, input.startsOn, "colleague")).rejects.toMatchObject({ status: 403 })
+    await expect(readEmployeeSchedule(baker, input.startsOn, undefined, "COFFEE_SHOP")).rejects.toMatchObject({ status: 403 })
+    await expect(readEmployeeSchedule(worker, input.startsOn, undefined, "BAKERY")).rejects.toMatchObject({ status: 403 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+    expect(prisma.employeeScheduleWeek.findUnique).not.toHaveBeenCalled()
+  })
+
+  it("rejects a mismatched manager target/team and unsupported targets rather than showing the whole team", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ role: "BAKERY" } as any).mockResolvedValueOnce({ role: "ADMIN" } as any)
+    await expect(readEmployeeSchedule(manager, input.startsOn, "worker", "COFFEE_SHOP")).rejects.toMatchObject({ status: 403 })
+    await expect(readEmployeeSchedule(manager, input.startsOn, "admin")).rejects.toMatchObject({ status: 404 })
+    expect(prisma.employeeScheduleWeek.findUnique).not.toHaveBeenCalled()
+  })
+
+  it.each(["BAKERY", "OBRADOR"])("never grants %s publication or attendance rights", async (role) => {
+    await expect(publishEmployeeSchedule({ ...baker, role }, bakeryInput)).rejects.toMatchObject({ status: 403 })
+    await expect(confirmScheduleHoliday({ ...baker, role }, { ...confirmation, team: "BAKERY" })).rejects.toMatchObject({ status: 403 })
+    expect(prisma.$transaction).not.toHaveBeenCalled()
+  })
+
+  it("creates a bakery week with its own lock, holidays and revision, without replacing the coffee week", async () => {
+    await publishEmployeeSchedule(manager, bakeryInput)
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: bakeryWhere }))
+    expect(prisma.employeeScheduleWeek.create).toHaveBeenCalledWith({ data: expect.objectContaining({ team: "BAKERY", startsOn: week.startsOn, revision: 1, holidayDates: input.holidayDates }) })
+    expect(prisma.user.findMany).toHaveBeenCalledWith({ where: { role: "BAKERY", authVersion: { gte: 0 }, id: { in: ["worker"] } }, select: { id: true } })
+    const lock = vi.mocked(prisma.$executeRaw).mock.calls[0][0] as { values: unknown[] }
+    expect(lock.values).toEqual(["BAKERY:2026-06-01"])
+    expect(prisma.employeeScheduleWeek.update).not.toHaveBeenCalled()
+    expect(prisma.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ after: expect.objectContaining({ team: "BAKERY" }) }) }))
+  })
+
+  it("keeps revisions and holiday dates independent for the same Monday", async () => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockImplementation((args) => Promise.resolve(
+      args.where.team_startsOn?.team === "COFFEE_SHOP" ? week : { ...week, id: "bakery-week", revision: 4, holidayDates: [] }
+    ) as any)
+    expect(await readEmployeeSchedule(manager, input.startsOn)).toMatchObject({ team: "COFFEE_SHOP", revision: 1, holidayDates: ["2026-06-01"] })
+    expect(await readEmployeeSchedule(manager, input.startsOn, undefined, "BAKERY")).toMatchObject({ team: "BAKERY", revision: 4, holidayDates: [] })
+    await expect(publishEmployeeSchedule(manager, { ...bakeryInput, expectedRevision: 1 })).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeScheduleBlock.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it.each(["BAKERY", "COFFEE_SHOP"] as const)("rejects an active person from the wrong team when publishing %s", async (team) => {
+    vi.mocked(prisma.user.findMany).mockResolvedValue([])
+    await expect(publishEmployeeSchedule(manager, { ...input, team })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("otro equipo") })
+    expect(prisma.employeeScheduleWeek.create).not.toHaveBeenCalled()
+    expect(prisma.employeeScheduleBlock.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it("retains inactive bakery blocks while only replacing the selected bakery week's active roster", async () => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue({ ...week, id: "bakery-week" } as any)
+    vi.mocked(prisma.employeeScheduleWeek.update).mockResolvedValue({ ...week, id: "bakery-week", revision: 2 } as any)
+    await publishEmployeeSchedule(manager, { ...bakeryInput, expectedRevision: 1 })
+    expect(prisma.employeeScheduleWeek.update).toHaveBeenCalledWith({ where: { id: "bakery-week" }, data: expect.objectContaining({ revision: 2 }) })
+    expect(prisma.employeeScheduleBlock.deleteMany).toHaveBeenCalledWith({ where: { weekId: "bakery-week", profile: { userId: { in: ["worker"] } } } })
+    expect(prisma.employeeScheduleBlock.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ weekId: "bakery-week" })] })
+  })
+
+  it("confirms bakery attendance against only the published bakery week and remains idempotent", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "worker", role: "BAKERY" } as any)
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
+    expect(await confirmScheduleHoliday(manager, { ...confirmation, team: "BAKERY" })).toEqual({ ok: true, alreadyConfirmed: false })
+    expect(prisma.employeeScheduleWeek.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: bakeryWhere }))
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ role: "BAKERY" }) }))
+    expect(prisma.employeeDay.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: { worked: true, holiday: true } }))
+    vi.mocked(prisma.employeeDay.upsert).mockClear()
+    vi.mocked(prisma.employeeDay.findUnique).mockResolvedValue({ worked: true, holiday: true } as any)
+    expect(await confirmScheduleHoliday(manager, { ...confirmation, team: "BAKERY" })).toEqual({ ok: true, alreadyConfirmed: true })
+    expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
+  })
+
+  it("rejects an inactive/foreign bakery attendee even when a historical block is present", async () => {
+    vi.mocked(prisma.employeeScheduleWeek.findUnique).mockResolvedValue(week as any)
+    vi.mocked(prisma.user.findMany).mockResolvedValue([])
+    await expect(confirmScheduleHoliday(manager, { ...confirmation, team: "BAKERY" })).rejects.toMatchObject({ status: 409 })
+    expect(prisma.employeeDay.upsert).not.toHaveBeenCalled()
   })
 })

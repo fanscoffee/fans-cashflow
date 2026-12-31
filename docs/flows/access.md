@@ -24,7 +24,9 @@ PasskeyManager desde empleado/socio: GET register genera desafío de registro �
 
 ## Sesión y salida
 
-Proxy redirige pantallas por rol; `withAuth` en API exige user.id y rechaza escrituras cross-site. JWT vuelve a contrastar User/authVersion; no asumir permisos perpetuos. Las sesiones nuevas tienen duración y corte absoluto de 8 horas desde login; refrescar no amplía ese instante. Tokens antiguos sin timestamp reciben una ventana transitoria persistida al renovar cookie, sin cierre masivo ni exención perpetua; hasta renovar siguen sujetos a su expiración original. Cabecera llama signOut; `useAutoLogout` se activa para EMPLOYEE en `/empleado` y `/empleado/perfil`, 2 minutos sin actividad del navegador, no cierre global por inactividad en servidor.
+Proxy redirige pantallas por rol; `withAuth` en API exige user.id y rechaza escrituras cross-site. JWT vuelve a contrastar User/authVersion; no asumir permisos perpetuos. Las sesiones nuevas tienen duración y corte absoluto de 8 horas desde login; refrescar no amplía ese instante. Tokens antiguos sin timestamp reciben una ventana transitoria persistida al renovar cookie, sin cierre masivo ni exención perpetua; hasta renovar siguen sujetos a su expiración original. Cabecera llama signOut; `useAutoLogout` se activa para EMPLOYEE en `/empleado` y `/empleado/perfil` y para BAKERY en `/obrador/perfil`, 2 minutos sin actividad del navegador, no cierre global por inactividad en servidor.
+
+Obrador conserva `/encargos` como destino inicial y añade Perfil en `/obrador/perfil`. Proxy habilita ese destino exacto, no el turno del empleado ni gestión de Equipo. EMPLOYEE/BAKERY solo leen su perfil/nóminas/horario; los permisos se verifican también en servidor, aunque un cliente altere rutas, equipo o `userId`. [Perfil de Obrador](../pages/bakery-profile.md).
 
 ## Administración
 

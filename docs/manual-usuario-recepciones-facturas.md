@@ -195,6 +195,13 @@ En la fila de la captura, abrir la acción de conciliación o vinculación. Se
 mostrarán proveedor, candidatos, coincidencias de NIF/nombre, albaranes libres,
 puntuaciones, importes, transporte y alertas.
 
+El bloque **Detalles de la factura capturada** permite consultar fecha de factura
+y registro, concepto, entidad original, tipo, origen OCR/manual, forma de pago del
+documento, bases/cuotas de IVA, retención IRPF y total guardado. No son campos
+editables: seleccionar albaranes o cambiar la entidad de destino no modifica la
+captura ni sus importes. La forma de pago es información del documento, no un pago
+registrado. «No informado» indica que el dato no está disponible; no equivale a cero.
+
 Las sugerencias no crean vínculos automáticamente. Al consultarlas, el servidor
 puede guardar el proveedor sugerido y el estado de conciliación; volver sin
 confirmar no revierte esos cambios auxiliares.

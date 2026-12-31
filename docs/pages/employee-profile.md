@@ -2,7 +2,7 @@
 
 Fuente: [`empleado/perfil/page.tsx`](../../src/app/(dashboard)/empleado/perfil/page.tsx). Página servidor que compone [EmployeeAreaPage](../components/employee-area-page.md), cliente; cabecera con entrada Perfil tanto móvil como escritorio.
 
-Sesión EMPLOYEE requerida en UI; la API vuelve a comprobar propiedad y rol. Consulta datos del ID autenticado, no carga el directorio. El empleado únicamente consulta nóminas, horarios, días trabajados/festivos y vacaciones por año, y descarga sus PDFs.
+Sesión EMPLOYEE requerida por la navegación; el componente compartido admite también Obrador desde [su ruta propia](bakery-profile.md). La API vuelve a comprobar propiedad y rol. Consulta datos del ID autenticado, no carga el directorio. El empleado únicamente consulta nóminas, horarios, días trabajados/festivos y vacaciones por año, y descarga sus PDFs.
 
 Sin fecha de alta muestra configuración pendiente; error/carga/reintento explícitos. No muestra formularios de gestión ni solicitudes de vacaciones. Aplica cierre por inactividad de dos minutos como la pantalla principal del empleado.
 

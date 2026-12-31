@@ -2,6 +2,8 @@
 
 Fuente: [`employees/employee-profile-panel.tsx`](../../src/components/employees/employee-profile-panel.tsx). Cliente; `userId:string`, `manage=false`. El flag UI no es autoridad: APIs validan siempre.
 
+Se reutiliza completo para Cafetería (EMPLOYEE) y Obrador (BAKERY), sin duplicar formularios ni reglas de devengo/asistencia/documentos. Consulta propia desde sus rutas Perfil y gestión ADMIN/PARTNER desde el equipo seleccionado. El calendario individual resuelve equipo en servidor por la persona; la política RRHH sigue separada y no se activa modo restringido por esta ampliación.
+
 GET perfil/año con `no-store` y AbortController. Estados: payload, año, apartado, carga, guardado, error/éxito, revisión de recarga y formulario de jornada. Respuestas abortadas no sustituyen otro empleado/año. Error inicial oculta datos anteriores y permite reintentar.
 
 Muestra identidad, fecha de entrada y resumen de vacaciones; si falta alta no inventa saldo. Cuatro botones de apartado con `aria-pressed`:

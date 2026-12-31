@@ -101,6 +101,7 @@ function getNavigation(role?: string): HeaderNavigation {
     return {
       primary: [
         { href: "/encargos", label: "Encargos" },
+        { href: "/obrador/perfil", label: "Perfil" },
         { href: "/cupones", label: "Cupones" },
       ],
       groups: [],

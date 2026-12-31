@@ -4,6 +4,7 @@ vi.mock("@/lib/auth", () => ({ auth: vi.fn() }))
 vi.mock("@/lib/prisma", () => ({ prisma: {} }))
 vi.mock("@/lib/employee-schedule-service", () => ({ readEmployeeSchedule: vi.fn(), publishEmployeeSchedule: vi.fn(), confirmScheduleHoliday: vi.fn() }))
 import { auth } from "@/lib/auth"
+import { Prisma } from "@/generated/prisma/client"
 import { EmployeeProfileError } from "@/lib/employee-profile-service"
 import { readEmployeeSchedule, publishEmployeeSchedule, confirmScheduleHoliday } from "@/lib/employee-schedule-service"
 import { GET, POST, PUT } from "../route"
@@ -23,7 +24,8 @@ describe("schedule API", () => {
     }
     expect(readEmployeeSchedule).not.toHaveBeenCalled()
   })
-  it("rejects an employee attempting to read another user's schedule", async () => {
+  it.each(["EMPLEADO", "BAKERY", "OBRADOR"])("rejects %s attempting to read another user's schedule", async (role) => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "worker", role } } as any)
     const response = await GET(new Request("http://localhost/?week=2026-06-01&userId=other") as NextRequest)
     expect(response.status).toBe(403)
     expect(readEmployeeSchedule).not.toHaveBeenCalled()
@@ -51,7 +53,8 @@ describe("schedule API", () => {
     for (const week of ["oops", "2026-06-02"]) expect((await GET(request("GET", undefined, week))).status).toBe(400)
     expect(readEmployeeSchedule).not.toHaveBeenCalled()
   })
-  it("forbids employees from publishing or confirming attendance", async () => {
+  it.each(["EMPLOYEE", "BAKERY", "OBRADOR"])("forbids %s from publishing or confirming attendance", async (role) => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "worker", role } } as any)
     expect((await PUT(request("PUT", {}))).status).toBe(403)
     expect((await POST(request("POST", {}))).status).toBe(403)
     expect(publishEmployeeSchedule).not.toHaveBeenCalled()
@@ -77,5 +80,26 @@ describe("schedule API", () => {
     expect((await POST(request("POST", { text: "x".repeat(2001) }))).status).toBe(413)
     expect(publishEmployeeSchedule).not.toHaveBeenCalled()
     expect(confirmScheduleHoliday).not.toHaveBeenCalled()
+  })
+  it("passes the explicitly selected team to the service, using authenticated actor identity", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "manager", role: "ADMIN" } } as any)
+    expect((await GET(new Request("http://localhost/?week=2026-06-01&team=BAKERY") as NextRequest)).status).toBe(200)
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "manager", role: "ADMIN" }, "2026-06-01", undefined, "BAKERY")
+  })
+  it.each(["", "ADMIN", "OBRADOR"])("rejects invalid weekly team selector %s before the service", async (team) => {
+    expect((await GET(new Request(`http://localhost/?week=2026-06-01&team=${team}`) as NextRequest)).status).toBe(400)
+    expect(readEmployeeSchedule).not.toHaveBeenCalled()
+  })
+  it("lets the bakery self-view resolve its own team without requiring a team from the browser", async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { id: "baker", role: "OBRADOR" } } as any)
+    expect((await GET(new Request("http://localhost/?week=2026-06-01&userId=baker") as NextRequest)).status).toBe(200)
+    expect(readEmployeeSchedule).toHaveBeenCalledWith({ id: "baker", role: "OBRADOR" }, "2026-06-01", "baker")
+  })
+  it("returns a safe migration-required response when the new team column is missing", async () => {
+    vi.mocked(readEmployeeSchedule).mockRejectedValue(new Prisma.PrismaClientKnownRequestError("missing team", { code: "P2022", clientVersion: "test" }))
+    const response = await GET(request())
+    expect(response.status).toBe(503)
+    expect(response.headers.get("cache-control")).toContain("no-store")
+    expect(await response.json()).toEqual({ error: "El apartado de empleados requiere aplicar su migración de base de datos" })
   })
 })

@@ -1,6 +1,5 @@
 import { canManageEmployees } from "@/lib/employee-profile"
-import { isRole } from "@/lib/roles"
-import { UserRole } from "@/lib/database-enums"
+import { hasEmployeeProfile } from "@/lib/employee-team"
 
 type Actor = { id: string; role: string }
 
@@ -16,5 +15,5 @@ export function canManagePayroll(actor: Actor) {
 }
 
 export function canReadPayroll(actor: Actor, userId: string) {
-  return (isRole(actor.role, UserRole.EMPLOYEE) && actor.id === userId) || canManagePayroll(actor)
+  return (hasEmployeeProfile(actor.role) && actor.id === userId) || canManagePayroll(actor)
 }

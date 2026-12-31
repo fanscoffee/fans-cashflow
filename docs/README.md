@@ -18,6 +18,8 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 
 ## Índice
 
+**31-12-2026, Obrador (código local):** perfil completo, consulta propia en `/obrador/perfil` y selector Cafetería/Obrador en Equipo, con semanas/festivos/revisiones/publicaciones independientes y franja compartida 06:30–21:30. Nueva migración **aplicada y verificada por autorización posterior**, 45 al día, conserva semanas anteriores como Cafetería; código pendiente de commit/push y despliegue coordinado. [Flujo](flows/employee-profile.md#ampliación-a-obrador-31-12-2026-aplicada).
+
 **31-12-2026, cambio local posterior:** registro de pagos de facturas retirado por petición expresa, no su conformidad ni sus documentos. Bloqueo UI/API, historial conservado, sin migración ni despliegue en esta entrega. Gastos/anticipos mantienen sus circuitos. [Alcance y compatibilidad](flows/payments.md#pagos-de-facturas-retirados).
 
 **Validación documental desde detalle (31-12-2026, código local):** botón «Validar factura» también para vinculadas, adjunto/revisión/confirmación y permisos; usuario/fecha/auditoría reales, sin editar totales ni crear pagos. Conflicto de versión obliga recargar. Sin migración, datos reales ni despliegue. [Flujo](flows/invoices.md#validar-desde-el-detalle-sin-editar-la-factura).
@@ -36,7 +38,7 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 | [Pruebas](testing.md) | Inventario, alcance observado y resultado de verificación |
 | [Glosario](glossary.md) | Vocabulario y equivalencias de identificadores |
 | [Mantenimiento](maintenance.md) | Revisión, cobertura contrastada, inconsistencias y actualización |
-| [Páginas](pages/README.md) | Las 24 páginas, layouts y archivos especiales; índice de cada ficha |
+| [Páginas](pages/README.md) | Las 25 páginas, layouts y archivos especiales; índice de cada ficha |
 | [Componentes](components/README.md) | 72 componentes fuera de páginas/layouts, incluidos auxiliares; índice de cada ficha |
 | [Flujos](flows/README.md) | Procesos transversales con handlers, datos y efectos |
 | [API](api/README.md) | Las 98 rutas HTTP, incluidas las dinámicas, agrupadas por dominio |
