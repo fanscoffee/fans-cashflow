@@ -10,6 +10,7 @@ import { useSession } from "next-auth/react"
 import EmployeeAreaPage from "../employee-area-page"
 import EmployeeProfilePanel from "../employee-profile-panel"
 import { vacationBalance, type EmployeeProfilePayload } from "@/lib/employee-profile"
+import BakeryProfilePage from "@/app/(dashboard)/obrador/perfil/page"
 
 const payload: EmployeeProfilePayload = {
   user: { id: "worker", name: "Empleado Uno", email: "worker@example.test" },
@@ -196,6 +197,18 @@ describe("employee profile UI", () => {
 })
 
 describe("employee and management pages", () => {
+  it.each(["BAKERY", "OBRADOR"])("opens %s's complete private profile from the new bakery page without directory/management calls", async (role) => {
+    vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "worker", role } } } as any)
+    render(<BakeryProfilePage />)
+    await screen.findByRole("heading", { name: "Empleado Uno" })
+    expect(screen.getByRole("link", { name: /Descargar/ })).toHaveAttribute("href", "/api/empleados/nominas/slip")
+    fireEvent.click(screen.getByRole("button", { name: "Mi horario" }))
+    expect(screen.getByLabelText("Calendario semanal de prueba")).toHaveAttribute("data-user-id", "worker")
+    fireEvent.click(screen.getByRole("button", { name: "Vacaciones" }))
+    expect(screen.getByRole("heading", { name: "Mis vacaciones" })).toBeInTheDocument()
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).startsWith("/api/empleados/worker?year="))).toBe(true)
+    expect(screen.queryByRole("button", { name: /Guardar|Publicar|Retirar|Anular|Registrar/ })).not.toBeInTheDocument()
+  })
   it("uses the signed-in employee id and never loads the staff directory", async () => {
     render(<EmployeeAreaPage />)
     await screen.findByRole("heading", { name: "Empleado Uno" })
@@ -210,7 +223,8 @@ describe("employee and management pages", () => {
     expect(await screen.findByLabelText("Empleado")).toHaveValue("worker")
     await screen.findByRole("button", { name: "Guardar fecha de entrada" })
   })
-  it("denies employees the management screen without fetching private records", () => {
+  it.each(["EMPLOYEE", "BAKERY", "OBRADOR"])("denies %s the management screen without fetching private records", (role) => {
+    vi.mocked(useSession).mockReturnValue({ status: "authenticated", data: { user: { id: "worker", role } } } as any)
     render(<EmployeeAreaPage manage />)
     expect(screen.getByRole("alert")).toHaveTextContent("No tienes acceso")
     expect(fetch).not.toHaveBeenCalled()

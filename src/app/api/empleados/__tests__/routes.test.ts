@@ -48,8 +48,8 @@ describe("employee API privacy and payroll", () => {
     expect((await download(req(), payslipContext)).status).toBe(401)
     expect(readEmployeeProfile).not.toHaveBeenCalled()
   })
-  it("lets a worker read only their own profile, with private cache headers", async () => {
-    as("EMPLEADO", "worker")
+  it.each(["EMPLOYEE", "EMPLEADO", "BAKERY", "OBRADOR"])("lets %s read only their own profile, with private cache headers", async (role) => {
+    as(role, "worker")
     const response = await profile(req(), context)
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toContain("no-store")
@@ -102,13 +102,13 @@ describe("employee API privacy and payroll", () => {
     vi.mocked(prisma.user.findMany).mockResolvedValueOnce([])
     expect(await (await list(req())).json()).toEqual({ employees: [] })
   })
-  it("does not disclose or fetch another worker's payslip", async () => {
-    as("EMPLOYEE", "another-worker")
+  it.each(["EMPLOYEE", "BAKERY", "OBRADOR"])("does not disclose or fetch another worker's payslip to %s", async (role) => {
+    as(role, "another-worker")
     expect((await download(req(), payslipContext)).status).toBe(404)
     expect(getEmployeeStorage).not.toHaveBeenCalled()
   })
-  it("proxies an authorized PDF with no reusable signed URL or public caching", async () => {
-    as("EMPLOYEE", "worker")
+  it.each(["EMPLOYEE", "BAKERY", "OBRADOR"])("proxies %s's authorized PDF with no reusable signed URL or public caching", async (role) => {
+    as(role, "worker")
     const response = await download(req(), payslipContext)
     expect(response.status).toBe(200)
     expect(response.headers.get("content-disposition")).toContain("attachment")
@@ -180,6 +180,29 @@ describe("employee API privacy and payroll", () => {
     expect((await upload(request, context)).status).toBe(400)
     const invalidPeriod = { formData: async () => new Map([["year", "2026"], ["month", "13"]]) } as unknown as NextRequest
     expect((await upload(invalidPeriod, context)).status).toBe(400)
+    expect(getEmployeeStorage).not.toHaveBeenCalled()
+  })
+  it("selects only active bakery users for the bakery directory, without broadening the default", async () => {
+    expect((await list(new Request("http://localhost/api/empleados?team=BAKERY") as NextRequest)).status).toBe(200)
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith({
+      where: { role: "BAKERY", authVersion: { gte: 0 } }, select: { id: true, name: true, email: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
+    })
+    await list(req())
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { role: "EMPLOYEE", authVersion: { gte: 0 } } }))
+  })
+  it.each(["", "ADMIN", "OBRADOR"])("rejects invalid directory teams (%s) before querying", async (team) => {
+    expect((await list(new Request(`http://localhost/api/empleados?team=${team}`) as NextRequest)).status).toBe(400)
+    expect(prisma.user.findMany).not.toHaveBeenCalled()
+  })
+  it("allows an HR-authorized manager to publish a bakery payslip using the same private PDF storage", async () => {
+    vi.mocked(prisma.employeeProfile.findUnique).mockResolvedValue({ id: "bakery-profile", user: { role: "BAKERY" } } as any)
+    expect((await upload(uploadRequest(), context)).status).toBe(201)
+    expect(prisma.employeePayslip.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ profileId: "bakery-profile", uploadedById: "manager" }) }))
+    expect(auditEmployee).toHaveBeenCalledWith(prisma, "manager", "worker", "EMPLOYEE_PAYSLIP_UPLOADED", expect.any(Object))
+  })
+  it("does not infer payroll eligibility from a configured non-worker profile", async () => {
+    vi.mocked(prisma.employeeProfile.findUnique).mockResolvedValue({ id: "profile", user: { role: "PARTNER" } } as any)
+    expect((await upload(uploadRequest(), context)).status).toBe(409)
     expect(getEmployeeStorage).not.toHaveBeenCalled()
   })
 })

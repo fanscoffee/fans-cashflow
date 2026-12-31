@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { employeeDateSchema } from "@/lib/employee-profile"
+import { employeeTeamSchema, type EmployeeTeam } from "@/lib/employee-team"
 
 export function scheduleAddDays(date: string, days: number) {
   const value = new Date(`${date}T00:00:00Z`)
@@ -26,6 +27,7 @@ export const scheduleBlockSchema = z.object({
 }).refine((value) => value.endsAt > value.startsAt, "La hora de salida debe ser posterior a la entrada")
 
 export const publishScheduleSchema = z.object({
+  team: employeeTeamSchema.default("COFFEE_SHOP"),
   startsOn: scheduleWeekSchema,
   expectedRevision: z.number().int().nonnegative(),
   holidayDates: z.array(employeeDateSchema).max(7).default([]),
@@ -45,6 +47,7 @@ export const publishScheduleSchema = z.object({
 })
 
 export const confirmScheduleHolidaySchema = z.object({
+  team: employeeTeamSchema.default("COFFEE_SHOP"),
   startsOn: scheduleWeekSchema,
   expectedRevision: z.number().int().positive(),
   userId: z.string().min(1).max(100),
@@ -72,6 +75,7 @@ export function resizeScheduleBlock(block: ScheduleBlock, edge: ScheduleResizeEd
 }
 
 export interface EmployeeSchedulePayload {
+  team?: EmployeeTeam
   startsOn: string
   revision: number
   publishedAt: string | null

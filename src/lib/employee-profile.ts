@@ -1,13 +1,14 @@
 import { z } from "zod"
 import { UserRole } from "@/lib/database-enums"
-import { hasAnyRole, isRole } from "@/lib/roles"
+import { hasAnyRole } from "@/lib/roles"
+import { hasEmployeeProfile } from "@/lib/employee-team"
 
 export function canManageEmployees(role?: string) {
   return hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])
 }
 
 export function canReadEmployee(actor: { id: string; role: string }, userId: string) {
-  return canManageEmployees(actor.role) || (isRole(actor.role, UserRole.EMPLOYEE) && actor.id === userId)
+  return canManageEmployees(actor.role) || (hasEmployeeProfile(actor.role) && actor.id === userId)
 }
 
 export function employeeToday(now = new Date()) {

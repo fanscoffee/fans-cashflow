@@ -273,13 +273,21 @@ model EmployeeProfile {
   scheduleBlocks EmployeeScheduleBlock[]
 }
 
+enum EmployeeTeam {
+  COFFEE_SHOP
+  BAKERY
+}
+
 model EmployeeScheduleWeek {
   id           String   @id @default(cuid())
-  startsOn     DateTime @unique @db.Date
+  team         EmployeeTeam @default(COFFEE_SHOP)
+  startsOn     DateTime @db.Date
   revision     Int      @default(1)
   holidayDates String[] @default([])
   publishedAt  DateTime @default(now())
   blocks       EmployeeScheduleBlock[]
+
+  @@unique([team, startsOn])
 }
 
 model EmployeeScheduleBlock {

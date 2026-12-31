@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import AccountingReconciliationPanel from "../accounting-reconciliation-panel"
 
@@ -181,5 +181,47 @@ describe("AccountingReconciliationPanel linking", () => {
     await act(async () => { resolveOld(Response.json(data)) })
     expect(screen.getByText("Factura NEW")).toBeInTheDocument()
     expect(fetchSuggestions.mock.calls[0][1].signal.aborted).toBe(true)
+  })
+
+  it("keeps the original invoice details visible while selecting receipts and a different target entity, without new requests", async () => {
+    const recordedCapture = {
+      ...capture, date: "2026-10-04T00:00:00.000Z", createdAt: "2026-10-05T00:00:00.000Z",
+      concept: "Harinas y portes", entity: "BAKERY", source: "OCR", paymentMethod: "Transferencia",
+      base21: 100, vat21: 21, totalBase: 100, totalVat: 21, withholdingTax: 5, invoiceTotal: 116,
+    }
+    const fetchSuggestions = vi.fn().mockResolvedValueOnce(Response.json({ ...data, capture: recordedCapture }))
+    vi.stubGlobal("fetch", fetchSuggestions)
+    vi.stubGlobal("confirm", vi.fn().mockReturnValue(false))
+    const onComplete = renderPanel()
+    const details = await screen.findByRole("region", { name: "Detalles de la factura capturada" })
+    expect(within(details).getByText("Harinas y portes")).toBeInTheDocument()
+    expect(within(details).getByText("4/10/2026")).toBeInTheDocument()
+    expect(within(details).getByText("116.00 €")).toBeInTheDocument()
+    expect(within(details).getByText("5.00 €")).toBeInTheDocument()
+    const before = details.textContent
+    fireEvent.click(screen.getByRole("checkbox", { name: /ALB-001/ }))
+    fireEvent.change(screen.getByLabelText("Entidad de la factura vinculada"), { target: { value: "COFFEE_SHOP" } })
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorporar transporte como línea de cargo" }))
+    expect(details.textContent).toBe(before)
+    expect(within(details).getByText("Obrador")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar vinculación" }))
+    expect(fetchSuggestions).toHaveBeenCalledTimes(1)
+    expect(onComplete).not.toHaveBeenCalled()
+    expect(within(details).queryByRole("textbox")).not.toBeInTheDocument()
+  })
+
+  it.each(["linked", "expense"])("also shows the saved capture details in the %s state without offering new links", async (state) => {
+    const body = {
+      ...data,
+      capture: { ...capture, concept: "Concepto guardado", documentType: state === "expense" ? "EXPENSE" : capture.documentType },
+      linkedInvoice: state === "linked" ? { id: "invoice-1", series: "A", number: "42", totalAmount: 121, workflowStatus: "DRAFT", deliveryNotes: [] } : null,
+    }
+    const fetchSuggestions = vi.fn().mockResolvedValueOnce(Response.json(body))
+    vi.stubGlobal("fetch", fetchSuggestions)
+    renderPanel()
+    const details = await screen.findByRole("region", { name: "Detalles de la factura capturada" })
+    expect(within(details).getByText("Concepto guardado")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Confirmar vinculación" })).not.toBeInTheDocument()
+    expect(fetchSuggestions).toHaveBeenCalledTimes(1)
   })
 })

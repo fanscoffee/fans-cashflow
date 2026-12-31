@@ -54,6 +54,7 @@ Inventario: **50 archivos en `src/components` + Providers + orders-client = 52 m
 | [accounting-invoice-form](accounting-invoice-form.md) | AccountingInvoiceForm, Input |
 | [accounting-invoice-actions](accounting-invoice-actions.md) | AccountingInvoiceActions |
 | [accounting-reconciliation-panel](accounting-reconciliation-panel.md) | AccountingReconciliationPanel |
+| [accounting-capture-details](accounting-capture-details.md) | AccountingCaptureDetails |
 | [accounting-capture-link-panel](accounting-capture-link-panel.md) | AccountingCaptureLinkPanel |
 | [shift-tickets-panel](shift-tickets-panel.md) | ShiftTicketsPanel |
 | [order-form](order-form.md) | OrderForm |

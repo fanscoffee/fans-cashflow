@@ -162,12 +162,12 @@ describe("employee profile rules", () => {
     expect(canManageEmployees(role)).toBe(true)
     expect(canReadEmployee({ id: "manager", role }, "someone-else")).toBe(true)
   })
-  it.each(["EMPLOYEE", "EMPLEADO"])("restricts %s to their own profile", (role) => {
+  it.each(["EMPLOYEE", "EMPLEADO", "BAKERY", "OBRADOR"])("restricts %s to their own profile", (role) => {
     expect(canManageEmployees(role)).toBe(false)
     expect(canReadEmployee({ id: "me", role }, "me")).toBe(true)
     expect(canReadEmployee({ id: "me", role }, "another")).toBe(false)
   })
-  it.each(["BAKERY", "OBRADOR", "unknown"])("does not grant employee access just for having a session: %s", (role) => {
+  it.each(["unknown", "GESTORIA", ""])("does not grant employee access just for having a session: %s", (role) => {
     expect(canReadEmployee({ id: "me", role }, "me")).toBe(false)
   })
 })

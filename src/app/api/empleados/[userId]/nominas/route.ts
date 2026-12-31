@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/with-auth"
 import { prisma } from "@/lib/prisma"
 import { payslipPeriodSchema } from "@/lib/employee-profile"
+import { hasEmployeeProfile } from "@/lib/employee-team"
 import { canManagePayroll } from "@/lib/payroll-access"
 import { auditEmployee, EmployeeProfileError, lockEmployee } from "@/lib/employee-profile-service"
 import { employeeErrorResponse, employeePrivateHeaders } from "@/lib/employee-profile-http"
@@ -21,7 +22,7 @@ export const POST = withAuth(async (request, session, context) => {
     const bytes = Buffer.from(await file.arrayBuffer())
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new EmployeeProfileError("El archivo no contiene un PDF válido")
     const target = await prisma.employeeProfile.findUnique({ where: { userId }, select: { id: true, user: { select: { role: true } } } })
-    if (!target || target.user.role !== "EMPLOYEE") throw new EmployeeProfileError("Configura primero el perfil de un empleado", 409)
+    if (!target || !hasEmployeeProfile(target.user.role)) throw new EmployeeProfileError("Configura primero el perfil de un empleado", 409)
     const storage = await getEmployeeStorage()
     const storageKey = `${userId}/${period.year}/${randomUUID()}.pdf`
     const upload = await storage.upload(storageKey, bytes, { contentType: "application/pdf", upsert: false })

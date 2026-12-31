@@ -1,6 +1,6 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { UserRole } from "@/lib/database-enums"
+import { hasEmployeeProfile } from "@/lib/employee-team"
 import { dateOnly, employeeCarryoverStartYear, employeeChangeSchema, employeeToday, vacationBalance } from "@/lib/employee-profile"
 
 export class EmployeeProfileError extends Error {
@@ -10,7 +10,7 @@ export class EmployeeProfileError extends Error {
 export async function lockEmployee(tx: Prisma.TransactionClient, userId: string) {
   await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432104, hashtext(${userId}))`)
   const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true } })
-  if (!user || user.role !== UserRole.EMPLOYEE) throw new EmployeeProfileError("Empleado no encontrado", 404)
+  if (!user || !hasEmployeeProfile(user.role)) throw new EmployeeProfileError("Empleado no encontrado", 404)
 }
 
 export async function auditEmployee(tx: Prisma.TransactionClient, actorId: string, userId: string, action: string, after: object) {
@@ -25,7 +25,7 @@ export async function readEmployeeProfile(userId: string, year: number, includeP
     const user = await tx.user.findUnique({
       where: { id: userId }, select: { id: true, name: true, email: true, role: true },
     })
-    if (!user || user.role !== UserRole.EMPLOYEE) throw new EmployeeProfileError("Empleado no encontrado", 404)
+    if (!user || !hasEmployeeProfile(user.role)) throw new EmployeeProfileError("Empleado no encontrado", 404)
     const profile = await tx.employeeProfile.findUnique({ where: { userId } })
     const today = employeeToday()
     if (!profile) return { user: { id: user.id, name: user.name, email: user.email }, profile: null, days: [], vacations: [], payslips: [], balance: null, year, today }

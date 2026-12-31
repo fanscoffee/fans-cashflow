@@ -62,10 +62,12 @@ La cardinalidad del diagrama representa uso habitual; la nulabilidad y las restr
 | `EmployeeDay` | Único perfil/fecha; horario previsto como texto, trabajado, festivo/nombre y notas visibles. No referencia turnos de caja ni calcula horas |
 | `EmployeeVacation` | Periodo inclusivo, notas y anulación lógica `cancelledAt`; CHECK fin ≥ inicio. Solapamientos/trabajo incompatibles se comprueban con bloqueo por empleado |
 | `EmployeePayslip` | Perfil, mes/año, nombre/clave aleatoria privada, tamaño, responsable de subida y retirada lógica; clave única, índices por perfil/periodo, CHECK periodo/tamaño |
-| `EmployeeScheduleWeek` | Lunes DATE único, revisión positiva, fechas festivas (hasta 7), publicación; CHECK lunes. No guarda borradores compartidos |
+| `EmployeeScheduleWeek` | Equipo `EmployeeTeam` (COFFEE_SHOP/BAKERY), único equipo/lunes DATE, revisión positiva, fechas festivas (hasta 7), publicación; CHECK lunes. No guarda borradores compartidos |
 | `EmployeeScheduleBlock` | Semana/perfil/fecha, entrada/salida como minutos de reloj local. CHECK `0 ≤ entrada < salida ≤ 1440`; único semana/perfil/fecha/entrada, índice perfil/fecha. No prueba asistencia |
 
 Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authenticated` donde existen esos roles. Bloques de la semana actual se sustituyen al publicar; `AuditEvent` conserva antes/después con actor. Solapamientos/fechas de semana/ausencias se validan en aplicación bajo locks compartidos; no son exclusiones SQL para escritores externos. No se añade entidad/contabilidad de pagos. [Flujo](flows/employee-profile.md).
+
+**Ampliación del 31-12-2026:** perfil completo admite roles EMPLOYEE y BAKERY sin cambiar las tablas de perfiles/jornadas/vacaciones/nóminas. Migración `20261231010000_add_employee_schedule_teams` **aplicada y verificada con autorización posterior en la base configurada**: añade enum/columna de equipo con default Cafetería, conserva semanas/bloques/IDs/revisiones y sustituye el índice único por `(team, startsOn)`. No hay SQL de modificación de filas laborales ni grants/políticas nuevos. Las 45 migraciones versionadas están completas, sin pendientes/fallidas y con checksums correctos; índice/default/constraints y RLS/permisos comprobados por ambas conexiones, SELECT `LIMIT 0` sin filas laborales. No acredita despliegue ni publicación real de horarios.
 
 ### Catálogo, compras y contabilidad
 

@@ -21,4 +21,11 @@ describe("payroll access rollout", () => {
     vi.stubEnv("PAYROLL_MANAGER_USER_IDS", "")
     expect(canManagePayroll({ id: "admin", role: "ADMIN" })).toBe(false)
   })
+  it.each(["BAKERY", "OBRADOR"])("lets %s read only their own payroll, never manage even when allowlisted", (role) => {
+    vi.stubEnv("PAYROLL_ACCESS_MODE", "restricted")
+    vi.stubEnv("PAYROLL_MANAGER_USER_IDS", "baker")
+    expect(canReadPayroll({ id: "baker", role }, "baker")).toBe(true)
+    expect(canReadPayroll({ id: "baker", role }, "worker")).toBe(false)
+    expect(canManagePayroll({ id: "baker", role })).toBe(false)
+  })
 })

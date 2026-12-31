@@ -8,7 +8,7 @@ export default auth((req) => {
   const session = req.auth
 
   const isLoginPage = pathname === "/" || pathname === "/login"
-  const isDashboardPage = pathname.startsWith("/admin") || pathname.startsWith("/socio") || pathname.startsWith("/empleado")
+  const isDashboardPage = pathname.startsWith("/admin") || pathname.startsWith("/socio") || pathname.startsWith("/empleado") || pathname.startsWith("/obrador")
   const isAccountingPage = pathname.startsWith("/gestoria")
   const isOrdersPage = pathname.startsWith("/encargos")
   const isCouponsPage = pathname.startsWith("/cupones")
@@ -31,6 +31,7 @@ export default auth((req) => {
     if (hasAnyRole(role, [UserRole.ADMIN, UserRole.PARTNER])) return NextResponse.next()
 
     if (isRole(role, UserRole.BAKERY)) {
+      if (pathname === "/obrador/perfil") return NextResponse.next()
       return NextResponse.redirect(new URL("/encargos", req.url))
     }
 
@@ -46,5 +47,5 @@ export default auth((req) => {
 })
 
 export const config = {
-  matcher: ["/", "/login", "/admin/:path*", "/socio/:path*", "/empleado/:path*", "/gestoria/:path*", "/encargos/:path*", "/cupones/:path*"],
+  matcher: ["/", "/login", "/admin/:path*", "/socio/:path*", "/empleado/:path*", "/obrador/:path*", "/gestoria/:path*", "/encargos/:path*", "/cupones/:path*"],
 }

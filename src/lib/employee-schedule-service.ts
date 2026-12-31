@@ -1,45 +1,55 @@
 import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
-import { UserRole } from "@/lib/database-enums"
-import { isRole } from "@/lib/roles"
 import { FIRST_ACTIVE_AUTH_VERSION } from "@/lib/user-access"
 import { canManageEmployees, dateOnly, employeeToday } from "@/lib/employee-profile"
+import { employeeTeamForRole, employeeTeamRole, employeeTeamSchema, hasEmployeeProfile, type EmployeeTeam } from "@/lib/employee-team"
 import { auditEmployee, EmployeeProfileError, lockEmployee } from "@/lib/employee-profile-service"
 import { confirmScheduleHolidaySchema, publishScheduleSchema, scheduleAddDays, scheduleTime, scheduleUserIdSchema, scheduleWeekSchema, type EmployeeSchedulePayload } from "@/lib/employee-schedule"
 
 type Actor = { id: string; role: string }
-const activeScheduleUser = { role: UserRole.EMPLOYEE, authVersion: { gte: FIRST_ACTIVE_AUTH_VERSION } } satisfies Prisma.UserWhereInput
+const activeScheduleUser = (team: EmployeeTeam) => ({ role: employeeTeamRole(team), authVersion: { gte: FIRST_ACTIVE_AUTH_VERSION } }) satisfies Prisma.UserWhereInput
+// Conserva el lock histórico de Cafetería; Obrador publica su propia semana.
+const weekLockKey = (team: EmployeeTeam, startsOn: string) => team === "COFFEE_SHOP" ? startsOn : `${team}:${startsOn}`
 
-async function lockActiveScheduleUsers(tx: Prisma.TransactionClient, userIds: string[]) {
+async function lockActiveScheduleUsers(tx: Prisma.TransactionClient, userIds: string[], team: EmployeeTeam) {
   if (!userIds.length) return []
   // La revocación modifica User sin tomar el lock laboral. FOR SHARE impide
   // que cambie el acceso entre la comprobación y la escritura del cuadrante.
   await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" IN (${Prisma.join(userIds)}) ORDER BY "id" FOR SHARE`)
-  const users = await tx.user.findMany({ where: { ...activeScheduleUser, id: { in: userIds } }, select: { id: true } })
+  const users = await tx.user.findMany({ where: { ...activeScheduleUser(team), id: { in: userIds } }, select: { id: true } })
   return users.map((user) => user.id)
 }
 
 function access(actor: Actor) {
-  if (!canManageEmployees(actor.role) && !isRole(actor.role, UserRole.EMPLOYEE)) throw new EmployeeProfileError("No autorizado", 403)
+  if (!canManageEmployees(actor.role) && !hasEmployeeProfile(actor.role)) throw new EmployeeProfileError("No autorizado", 403)
 }
 
-export async function readEmployeeSchedule(actor: Actor, startsOn: string, requestedUserId?: string): Promise<EmployeeSchedulePayload> {
+export async function readEmployeeSchedule(actor: Actor, startsOn: string, requestedUserId?: string, requestedTeam?: EmployeeTeam): Promise<EmployeeSchedulePayload> {
   access(actor)
   scheduleWeekSchema.parse(startsOn)
   const manage = canManageEmployees(actor.role)
   const target = scheduleUserIdSchema.optional().parse(requestedUserId)
+  const selectedTeam = employeeTeamSchema.optional().parse(requestedTeam)
   if (!manage && target && target !== actor.id) throw new EmployeeProfileError("No autorizado", 403)
+  if (!manage && selectedTeam && selectedTeam !== employeeTeamForRole(actor.role)) throw new EmployeeProfileError("No autorizado", 403)
   const userId = target ?? (!manage ? actor.id : undefined)
   // El perfil individual del gestor permite consultar históricos de bajas,
   // sin volver a incluirlos en el cuadrante conjunto ni permitir asignaciones.
-  const accountFilter = manage && target ? { role: UserRole.EMPLOYEE } : activeScheduleUser
-  const visibleProfile = { user: accountFilter, ...(userId ? { userId } : {}) }
   const from = new Date(`${startsOn}T00:00:00Z`)
   const to = new Date(`${scheduleAddDays(startsOn, 6)}T00:00:00Z`)
   return prisma.$transaction(async (tx) => {
+    // El perfil individual se resuelve en servidor: no depende del equipo
+    // que el navegador tuviera seleccionado ni permite consultar a compañeros.
+    const targetUser = manage && target ? await tx.user.findUnique({ where: { id: target }, select: { role: true } }) : null
+    const personalTeam = manage && target ? employeeTeamForRole(targetUser?.role) : employeeTeamForRole(actor.role)
+    if (manage && target && !personalTeam) throw new EmployeeProfileError("Empleado no encontrado", 404)
+    if (personalTeam && selectedTeam && selectedTeam !== personalTeam) throw new EmployeeProfileError("El perfil no pertenece al equipo seleccionado", 403)
+    const team = personalTeam ?? selectedTeam ?? "COFFEE_SHOP"
+    const accountFilter = manage && target ? { role: employeeTeamRole(team) } : activeScheduleUser(team)
+    const visibleProfile = { user: accountFilter, ...(userId ? { userId } : {}) }
     const [week, users, vacations] = await Promise.all([
       tx.employeeScheduleWeek.findUnique({
-        where: { startsOn: from },
+        where: { team_startsOn: { team, startsOn: from } },
         select: {
           revision: true, publishedAt: true, holidayDates: true,
           blocks: {
@@ -61,7 +71,7 @@ export async function readEmployeeSchedule(actor: Actor, startsOn: string, reque
     ])
     if (userId && !users.length) throw new EmployeeProfileError("Empleado no encontrado", 404)
     return {
-      startsOn, revision: week?.revision ?? 0, publishedAt: week?.publishedAt.toISOString() ?? null,
+      team, startsOn, revision: week?.revision ?? 0, publishedAt: week?.publishedAt.toISOString() ?? null,
       holidayDates: week?.holidayDates ?? [],
       employees: users.map((user) => ({ id: user.id, name: user.name, startDate: user.employeeProfile ? dateOnly(user.employeeProfile.startDate) : null })),
       blocks: (week?.blocks ?? []).map((block) => ({ id: block.id, startsAt: block.startsAt, endsAt: block.endsAt, userId: block.profile.userId, date: dateOnly(block.date) })),
@@ -74,17 +84,17 @@ export async function publishEmployeeSchedule(actor: Actor, body: unknown) {
   if (!canManageEmployees(actor.role)) throw new EmployeeProfileError("No autorizado", 403)
   const input = publishScheduleSchema.parse(body)
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432105, hashtext(${input.startsOn}))`)
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432105, hashtext(${weekLockKey(input.team, input.startsOn)}))`)
     const startsOn = new Date(`${input.startsOn}T00:00:00Z`)
-    const previous = await tx.employeeScheduleWeek.findUnique({ where: { startsOn }, include: { blocks: { include: { profile: { select: { userId: true } } } } } })
+    const previous = await tx.employeeScheduleWeek.findUnique({ where: { team_startsOn: { team: input.team, startsOn } }, include: { blocks: { include: { profile: { select: { userId: true } } } } } })
     if ((previous?.revision ?? 0) !== input.expectedRevision) throw new EmployeeProfileError("Otro responsable ha cambiado esta semana. Recarga antes de publicar; tus cambios siguen en pantalla.", 409)
     const userIds = [...new Set(input.blocks.map((block) => block.userId))].sort()
     const knownUserIds = [...new Set([...userIds, ...(previous?.blocks ?? []).map((block) => block.profile.userId)])].sort()
     // Mismo bloqueo que altas/vacaciones; orden estable para evitar interbloqueos.
     for (const userId of knownUserIds) await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432104, hashtext(${userId}))`)
-    const activeUserIds = await lockActiveScheduleUsers(tx, knownUserIds)
+    const activeUserIds = await lockActiveScheduleUsers(tx, knownUserIds, input.team)
     const activeIds = new Set(activeUserIds)
-    if (userIds.some((userId) => !activeIds.has(userId))) throw new EmployeeProfileError("El cuadrante contiene un empleado inactivo o sin acceso. Recarga el equipo antes de publicar.", 409)
+    if (userIds.some((userId) => !activeIds.has(userId))) throw new EmployeeProfileError("El cuadrante contiene un empleado inactivo, sin acceso o de otro equipo. Recarga el equipo antes de publicar.", 409)
     const profiles = await tx.employeeProfile.findMany({ where: { userId: { in: userIds } }, select: { id: true, userId: true, startDate: true } })
     const profileByUser = new Map(profiles.map((profile) => [profile.userId, profile]))
     for (const block of input.blocks) {
@@ -101,7 +111,7 @@ export async function publishEmployeeSchedule(actor: Actor, body: unknown) {
     const values = { revision: input.expectedRevision + 1, holidayDates: [...new Set(input.holidayDates)].sort(), publishedAt: new Date() }
     const week = previous
       ? await tx.employeeScheduleWeek.update({ where: { id: previous.id }, data: values })
-      : await tx.employeeScheduleWeek.create({ data: { startsOn, ...values } })
+      : await tx.employeeScheduleWeek.create({ data: { team: input.team, startsOn, ...values } })
     // Los bloques ocultos de cuentas inactivas forman parte del histórico;
     // publicar el equipo activo no debe borrarlos por no venir en el formulario.
     await tx.employeeScheduleBlock.deleteMany({ where: { weekId: week.id, profile: { userId: { in: activeUserIds } } } })
@@ -123,15 +133,15 @@ export async function confirmScheduleHoliday(actor: Actor, body: unknown) {
   const input = confirmScheduleHolidaySchema.parse(body)
   if (input.date > employeeToday()) throw new EmployeeProfileError("No se puede confirmar trabajo futuro")
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432105, hashtext(${input.startsOn}))`)
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(6432105, hashtext(${weekLockKey(input.team, input.startsOn)}))`)
     const week = await tx.employeeScheduleWeek.findUnique({
-      where: { startsOn: new Date(`${input.startsOn}T00:00:00Z`) },
+      where: { team_startsOn: { team: input.team, startsOn: new Date(`${input.startsOn}T00:00:00Z`) } },
       include: { blocks: { where: { profile: { userId: input.userId }, date: new Date(`${input.date}T00:00:00Z`) }, orderBy: { startsAt: "asc" } } },
     })
     if (!week || week.revision !== input.expectedRevision) throw new EmployeeProfileError("La semana ha cambiado. Recarga antes de confirmar asistencia.", 409)
     if (!week.holidayDates.includes(input.date) || !week.blocks.length) throw new EmployeeProfileError("No hay trabajo previsto en ese festivo publicado")
     await lockEmployee(tx, input.userId)
-    if (!(await lockActiveScheduleUsers(tx, [input.userId])).includes(input.userId)) throw new EmployeeProfileError("No se puede confirmar un turno del cuadrante para un empleado inactivo o sin acceso", 409)
+    if (!(await lockActiveScheduleUsers(tx, [input.userId], input.team)).includes(input.userId)) throw new EmployeeProfileError("No se puede confirmar un turno del cuadrante para un empleado inactivo, sin acceso o de otro equipo", 409)
     const profile = await tx.employeeProfile.findUnique({ where: { userId: input.userId } })
     if (!profile || input.date < dateOnly(profile.startDate)) throw new EmployeeProfileError("Fecha anterior al alta")
     const date = new Date(`${input.date}T00:00:00Z`)
