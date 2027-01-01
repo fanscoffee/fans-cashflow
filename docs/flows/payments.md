@@ -69,6 +69,8 @@ Cierre mensual RECONCILE: entidad/periodo, bloquea salidas pendientes de extract
 
 ADMINISTER mantiene cuentas/medios/categorías/reglas/asignaciones. Cambio de últimos 4 bancarios requiere segunda persona AUTHORIZE/canal declarado. No se almacenan claves bancarias.
 
+Revisión de tablas prioritarias (31-12-2026): `PaymentApproval`, `AuthorizationParameter` y `RecurringContract` estaban vacías, sin gastos vinculados a contratos. **Las tres tablas y modelos siguen presentes.** Desde la primera fase local del 01-01-2027 el GET de detalle conserva `approvals: []` sin consultar PaymentApproval; sesión/EXECUTE, históricos de Payment y anulación permanecen intactos. Antes de desplegar debe revalidarse vaciedad/consumidores para no ocultar evidencias posteriores. Parámetros/reglas y contractId aún no cambian. [Plan gradual y puntos de parada](../audits/table-retirement-rollout-2027-01-01.md); [diagnóstico previo](../audits/priority-table-retirement-2026-12-31.md).
+
 Adjuntos solo facturas, REGISTER; gastos corrientes no aceptan archivo. Original/metadata y eliminación tienen límites de consistencia Storage-DB en [integraciones](../integrations.md).
 
 ## Activación del estado Registrado

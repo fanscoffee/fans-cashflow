@@ -40,12 +40,70 @@ beforeEach(() => {
 
 it("returns the payment detail only to a user with execution access", async () => {
   expect(await (await GET(new NextRequest(url), context)).json()).toMatchObject({
-    id: payment.id, number: 42, applications: expect.arrayContaining([{ invoiceId: "invoice-1" }]),
+    id: payment.id, number: 42, approvals: [], applications: expect.arrayContaining([{ invoiceId: "invoice-1" }]),
   })
   auth.mockResolvedValueOnce({ user: { id: "employee-1", role: "EMPLOYEE" } })
   expect((await GET(new NextRequest(url), context)).status).toBe(403)
   db.payment.findUnique.mockResolvedValueOnce(null)
   expect((await GET(new NextRequest(url), context)).status).toBe(404)
+})
+
+it.each(["ORDERED", "VOID", "CLOSED"])("keeps the %s payment detail compatible without querying legacy approvals", async (status) => {
+  const detail = {
+    ...payment,
+    status,
+    excessAuthorizedById: "legacy-authorizer",
+    excessReason: "Motivo histórico conservado",
+    creditor: { id: "creditor-1", name: "Acreedor de prueba" },
+    paymentMethod: { id: "method-1", type: "BANK_TRANSFER" },
+    fundsAccount: { id: "bank", description: "Cuenta de prueba" },
+    executedBy: { id: "employee-1", name: "Ejecutor de prueba", email: "executor@example.test" },
+    statementMovement: { id: "statement-1" },
+  }
+  // Simula un adaptador que no puede resolver la relación retirada; no prueba SQL real.
+  db.payment.findUnique.mockImplementationOnce(async (args) => {
+    if (args?.include?.approvals) throw new Error("La relación de aprobaciones ya no está disponible")
+    return detail
+  })
+
+  const response = await GET(new NextRequest(url), context)
+
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ ...JSON.parse(JSON.stringify(detail)), approvals: [] })
+  expect(db.payment.findUnique).toHaveBeenCalledExactlyOnceWith({
+    where: { id: payment.id },
+    include: {
+      creditor: true,
+      paymentMethod: true,
+      fundsAccount: true,
+      executedBy: { select: { id: true, name: true, email: true } },
+      applications: { include: { invoice: true, expense: true, advance: true } },
+      fundsMovement: true,
+      statementMovement: true,
+    },
+  })
+  expect(db.$transaction).not.toHaveBeenCalled()
+  expect(db.payment.updateMany).not.toHaveBeenCalled()
+  expect(db.auditEvent.create).not.toHaveBeenCalled()
+})
+
+it("does not consult payment details without a session", async () => {
+  auth.mockResolvedValueOnce(null)
+
+  const response = await GET(new NextRequest(url), context)
+
+  expect(response.status).toBe(401)
+  expect(db.payment.findUnique).not.toHaveBeenCalled()
+})
+
+it("does not hide payment database errors behind an empty approvals response", async () => {
+  db.payment.findUnique.mockRejectedValueOnce(new Error("Fallo de lectura"))
+
+  const response = await GET(new NextRequest(url), context)
+
+  expect(response.status).toBe(500)
+  expect(await response.json()).toMatchObject({ code: "PAYMENT_ERROR" })
+  expect(db.$transaction).not.toHaveBeenCalled()
 })
 
 it.each([

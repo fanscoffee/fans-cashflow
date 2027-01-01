@@ -20,14 +20,14 @@ export const GET = withAuth(async (_req, session, context) => {
         fundsAccount: true,
         executedBy: { select: { id: true, name: true, email: true } },
         applications: { include: { invoice: true, expense: true, advance: true } },
-        approvals: { include: { user: { select: { id: true, name: true, email: true } } } },
         fundsMovement: true,
         statementMovement: true,
       },
     })
     if (!payment) return NextResponse.json({ error: "Pago no encontrado" }, { status: 404 })
     await requirePaymentFunction(session.user.id, PaymentFunction.EXECUTE, payment.entity, session.user.role)
-    return NextResponse.json(payment)
+    // Compatibilidad de la primera fase: no consultar PaymentApproval; la tabla aún se conserva.
+    return NextResponse.json({ ...payment, approvals: [] })
   } catch (error) {
     return paymentErrorResponse(error)
   }
