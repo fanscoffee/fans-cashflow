@@ -1,13 +1,15 @@
-# PaymentApproval — paquete preparado, NO activo
+# PaymentApproval — retirada versionada, aplicación pendiente
 
-`retire.sql` **no pertenece a `prisma/migrations`** y no se ejecuta con el despliegue o `prisma migrate deploy`. El esquema principal aún conserva el modelo y sus relaciones.
+`retire.sql` es la fuente ensayada, idéntica a la nueva [migración protegida](../../migrations/20270101000000_retire_payment_approval/migration.sql). El esquema principal tiene **65 modelos**, sin PaymentApproval ni sus dos relaciones. Las 47 migraciones anteriores no se modifican.
 
-La versión A1 `d850dc5` está incluida en **main `8926c01`**, cuyo deployment figura **Production/success** en GitHub. Se ha comprobado el código remoto, no sesiones/operativa ni drenaje de procesos anteriores; el [plan](../../../docs/audits/table-retirement-rollout-2027-01-01.md) registra el detalle y límites de la integración. **No copiar a migraciones activas ni ejecutar en Supabase**: confirmar main no autoriza el borrado. Preflight/copia reales y TypeScript candidato se verifican en el seguimiento siguiente; falta autorización separada.
+El usuario **autoriza expresamente preparar/publicar en `juan` y aplicar solo esta retirada cuando se verifiquen las condiciones previas**. La autorización no sustituye esas condiciones. A1 está en main `8926c01`, con deployment etiquetado Production/success; falta contrastar el alias efectivo y versiones antiguas. **No se ha aplicado esta migración en Supabase**. [Estado y bloqueo operativo](../../../docs/audits/table-retirement-rollout-2027-01-01.md#retirada-definitiva-autorizada-y-bloqueo-de-aplicación).
+
+**Atención:** ahora sí está en la ruta de migraciones. `build`/`postinstall` solo generan cliente, pero `prisma migrate deploy` intentará aplicarla. Sin la marca explícita abortará; Prisma puede registrar el intento como fallido aunque el DDL revierta. No ejecutar como comprobación ni añadir la marca a variables permanentes del despliegue. Ante fallo, inspeccionar estado e historial antes de decidir una reparación; no editar migraciones aplicadas ni usar `db push`.
 
 ## Contenido preparado
 
 - `retire.sql`: retirada protegida de una sola tabla, con habilitación explícita.
-- `schema-change.mjs`: genera en memoria el candidato de 65 modelos, retirando solo el modelo y las dos relaciones de PaymentApproval; no modifica el esquema principal.
+- `schema-change.mjs`: genera en memoria el esquema posterior desde el anterior; se mantiene para verificar el contrato del cambio. La fixture histórica vive solo en pruebas.
 - `recovery-migration.mjs`: prepara una migración compensatoria desde una copia **schema-only de confianza**, obtenida del destino antes de retirar una tabla comprobada vacía. No es un validador/sanitizador general de SQL.
 - Pruebas mínimas y [ensayo completo de migración/recuperación](../../../tests/postgres/payment-approval-migration-package.test.ts).
 
@@ -33,7 +35,7 @@ Resultado 01-01-2027: **32 pruebas SQL correctas** en PostgreSQL 17.12 —18 de 
 
 El ensayo completo crea otra base desechable dentro del mismo contenedor, reproduce con Prisma las **47 migraciones originales** y añade solo datos sintéticos. Obtiene una copia `pg_dump --schema-only`, su huella SHA-256 y metadatos/ACL; comprueba el detalle completo antes/después, restaura con `psql --single-transaction` y verifica la igualdad del catálogo y los permisos.
 
-En una **copia privada** de la carpeta de migraciones ensaya además `20270101000000_retire_payment_approval` como migración 48 y una compensatoria como 49. Ambas se registran normalmente con Prisma y checksums; no se reescriben las 47 anteriores. No existen esas migraciones en la carpeta activa del repositorio.
+En una **copia privada** de la carpeta de migraciones ensaya la migración versionada como 48 y una compensatoria como 49. Ambas se registran normalmente con Prisma y checksums; no se reescriben las 47 anteriores. Solo la retirada 48 está versionada en la carpeta activa; la recuperación se prepara desde la copia real revisada cuando sea necesaria, no se deja pendiente para ejecutarse junto a la retirada.
 
 Para registrar la retirada, la conexión del ensayo habilita la marca de sesión mediante `options=-c fans.retire_payment_approval=approved-after-a2`; la recuperación exige su marca separada. Son controles de ejecución, no autorizaciones ni prueba del destino. La compensatoria convierte los SET del dump a SET LOCAL y no permite que el search_path vacío de pg_dump impida a Prisma registrar el resultado después del COMMIT.
 
@@ -43,10 +45,12 @@ Si la tabla ya existe, la recuperación aborta sin sobreescribirla. Si tiene reg
 
 El 01-01-2027 se renueva el preflight READ ONLY/TLS (0 filas, 47 migraciones correctas), se obtiene copia **real schema-only** de esta tabla vacía y se restaura con psql y SQL compensatorio en PostgreSQL local sin red/puertos: catálogo, propietario/grants/RLS/constraints/índices coinciden. Contenedor tmpfs retirado. Se genera además cliente candidato 65 modelos y TypeScript pasa en copia privada de aplicación/fixtures, sin tocar esquema/cliente principales. [Evidencia y límites](../../../docs/audits/table-retirement-rollout-2027-01-01.md#preflight-renovado-copia-real-y-cliente-candidato).
 
-La copia real está únicamente en almacenamiento local temporal privado, no en este paquete ni en Git; no equivale a backup remoto duradero. Verificar disponibilidad/huellas/vigencia antes de aplicar. Los artefactos de las suites reproducibles siguen siendo sintéticos y nunca sustituyen la copia del destino.
+En la continuación autorizada se repiten preflight/copia/restauración y se conserva la copia real en **`~/.local/share/fans-cashflow/recovery/PaymentApproval-20270101-*`**, directorio 0700 y archivos 0600, fuera del repositorio. La ubicación exacta queda en el informe privado. Es almacenamiento local persistente, **no backup remoto**. Verificar disponibilidad/huellas/vigencia antes de aplicar. Los artefactos de las suites reproducibles siguen siendo sintéticos y nunca sustituyen la copia del destino.
+
+Con el esquema principal de 65 modelos y su cliente regenerado pasan **1.732 pruebas habituales, 32 SQL, TypeScript, ESLint y build**. Las pruebas SQL reconstruyen únicamente el contrato legacy como fixture, reproducen las 47 migraciones originales y aplican/recuperan la retirada versionada en bases locales desechables.
 
 ## Qué NO acredita
 
-No acredita versión activa en producción, desaparición de procesos antiguos, copia remota disponible, lectura con sesiones reales o autorización de retirada real. La copia y los artefactos generados por las pruebas **solo contienen el estado local sintético** y nunca deben aplicarse en Supabase.
+Las pruebas no acreditan el alias efectivo de producción, desaparición de procesos antiguos, copia remota o lectura del detalle con sesiones reales. El listado de Obrador fue comprobado visualmente por el usuario, sin registros. La autorización condicionada ya existe, pero **el bloqueo operativo continúa**. Las copias generadas por las suites son sintéticas y nunca deben aplicarse en Supabase.
 
-La recuperación **después de COMMIT** queda ensayada en local, además del rollback transaccional anterior. Antes de ejecutar de verdad siguen siendo obligatorios: comprobar operativa/destino efectivo y servidores antiguos, revalidar vaciedad/dependencias y vigencia/disponibilidad de la copia real con sus propietarios/grants/RLS y autorizar explícitamente la aplicación. Mantener el paquete inactivo hasta entonces.
+La recuperación **después de COMMIT** queda ensayada en local, además del rollback transaccional anterior. Antes de ejecutar de verdad siguen siendo obligatorios: cerrar el bloqueo de despliegue/procesos antiguos, revalidar destino/vaciedad/dependencias y disponibilidad/vigencia de la copia real. Mantener la migración sin aplicar hasta entonces.

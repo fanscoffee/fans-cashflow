@@ -1,6 +1,6 @@
 # Retirada gradual de tablas — plan de ejecución
 
-**01-01-2027 · A1 incluida en main `8926c01`; deployment Production success según GitHub.** Paquete de retirada y recuperación preparado/probado localmente **fuera de migraciones activas**, sin aplicación autorizada. Continúa la [revisión de candidatas](priority-table-retirement-2026-12-31.md); no reemplaza sus condiciones de conservación.
+**01-01-2027 · Retirada definitiva autorizada condicionalmente y preparada: 65 modelos/48 migraciones versionadas.** Supabase sigue con la tabla y 47 migraciones aplicadas; falta cerrar comprobación operativa del despliegue antes de aplicar. A1 incluida en main `8926c01`, Production/success según GitHub. Continúa la [revisión de candidatas](priority-table-retirement-2026-12-31.md); no reemplaza sus condiciones de conservación. Las secciones anteriores de «paquete inactivo» son evidencia histórica.
 
 ## Alcance actual
 
@@ -9,8 +9,8 @@ Se empieza exclusivamente por **`PaymentApproval`**, sin modificar las otras can
 - [GET de detalle](../../src/app/api/pagos/[id]/route.ts) deja de incluir la relación de aprobaciones y entrega **`approvals: []`** explícitamente.
 - Conserva todas las demás propiedades y relaciones consultadas, campos históricos de exceso y controles de sesión/EXECUTE por entidad.
 - No cambia PATCH de anulación, pagos, aplicaciones, movimientos, saldos, auditoría o reglas de anticipos.
-- Se retiran dos mocks de escritura de aprobaciones que ya no tenían consumidor. Modelo, relaciones de Prisma y tabla **siguen presentes**.
-- No hay SQL de borrado en migraciones activas. Build genera el cliente, no aplica una retirada.
+- Se retiran dos mocks de escritura de aprobaciones que ya no tenían consumidor. La fase definitiva posterior retira modelo y relaciones de Prisma; **la tabla real sigue presente hasta aplicar**.
+- La retirada protegida ya está versionada como migración 48. Build genera el cliente, no la aplica; `migrate deploy` sí intentaría hacerlo y requiere habilitación explícita.
 
 **No desplegar suponiendo que la tabla sigue vacía.** El cero del 31-12-2026 es una instantánea. Antes de activar la respuesta vacía hay que confirmar de nuevo, con autorización, que no hay aprobaciones ni escritores/consumidores externos. Si aparecen registros, **detener la retirada y preservar su consulta**; no ocultarlos con la nueva respuesta.
 
@@ -22,8 +22,8 @@ Esta primera entrega no incluye nueva consulta de Supabase, autorización de des
 |---|---|---|---|
 | A1 | Quitar lectura runtime de PaymentApproval, respuesta compatible y regresiones | **Publicada a origin/juan en `d850dc5`** | Verificar despliegue, no deducirlo del push |
 | A2 | Revalidar vaciedad, identificar consumidores y desplegar A1 sin DDL | **Código en main y deployment Production success; sin prueba autenticada de operativa** | Confirmar destino/versión efectiva y procesos antiguos; renovar preflight y copia antes de ejecutar |
-| A3 | Preparar modelo/migración protegida y recuperación; ensayo SQL local | **Paquete ensayado; copia real restaurada localmente y TypeScript con cliente candidato correctos** | Cerrar A2 antes de cambiar esquema/migraciones activas; mantener intactos los 66 modelos/47 migraciones actuales |
-| A4 | Aplicar solo retirada de PaymentApproval y verificar | **Pendiente, autorización separada** | Backup/recuperación, cero bajo bloqueo, ningún servidor antiguo ni dependencia inesperada |
+| A3 | Preparar modelo/migración protegida y recuperación; ensayo SQL local | **Definitiva preparada con autorización expresa: 65 modelos/48 migraciones, cliente/tests/build correctos** | Publicación a juan autorizada, sin inferir main/producción ni aplicación |
+| A4 | Aplicar solo retirada de PaymentApproval y verificar | **Autorizada condicionalmente, sin ejecutar: bloqueo operativo de despliegue** | Cerrar alias/versión efectiva y procesos antiguos; revalidar backup/destino y cero bajo bloqueo |
 | B | AuthorizationParameter: retirar PARAMETRO conservando GET/POST REGLA y matriz de anticipos | **Pendiente** | Compatibilidad y ensayos propios antes de su DDL |
 | C | RecurringContract y contractId, conservando el justificante «Contrato» | **Pendiente de decisión funcional** | Confirmar descarte de recurrencia, compatibilidad de altas/lecturas y ausencia de vínculos |
 
@@ -76,7 +76,7 @@ Que esté en main/desplegado **no autoriza una migración ni el DROP**. El paque
 
 ### A3/A4 · Preparar y aplicar la retirada física
 
-Mientras A2 sigue sin cerrar, se permite solo un **ensayo local inactivo**, no promover ni aplicar el cambio. El siguiente incremento de retirada formal deberá:
+La fase inicial permitió solo un **ensayo local inactivo** mientras A2 no estaba cerrada. La autorización posterior permite preparar/publicar la retirada definitiva, **no aplicarla antes de cerrar las condiciones operativas**. El incremento formal debe:
 
 1. Retirar `PaymentApproval`, `Payment.approvals` y `User.paymentApprovals` del esquema local; regenerar cliente. No retirar campos de exceso de `Payment`.
 2. Crear una migración nueva; conservar inmutables las 47 anteriores. No dejar un DROP pendiente de aplicación automática en esta fase A1.
@@ -132,6 +132,21 @@ Artefactos privados en temporal aprobado: `payment-approval-final-preflight-priv
 **Comprobación visual posterior aportada por el usuario:** confirma «Carga, pero no hay pagos» y comparte captura de `/admin/pagos` en el dominio habitual, entidad **Obrador** seleccionada: interfaz renderizada, 0 gastos pendientes/0 pagos recientes y estado «No hay documentos pendientes de pago», sin error visible. Es evidencia visual parcial de la pantalla/listado de esa entidad, no una prueba del detalle de pago, de las demás entidades, de ausencia global de registros, de permisos denegados ni de la versión SHA/procesos antiguos. No se crean pagos de prueba ni se deduce autorización de borrado de la captura.
 
 **Publicación separada autorizada:** el usuario elige **«Sí, guardar y subir»** para commit/push del paquete inactivo/pruebas/documentación a `juan`, informado de posible despliegue automático y de que no aplicará SQL ni borrará nada. La copia real y sus artefactos privados quedan fuera de Git. Antes de publicar: **1.732 pruebas habituales en 181 archivos y 32 SQL en 3 archivos correctas**, TypeScript/ESLint correctos; contenedor sintético retirado. Esquema/cliente principales y las 47 migraciones intactos, sin build nuevo. Autorización no equivale a push/deployment realizado ni amplía A4; comprobar resultados por separado.
+
+### Retirada definitiva autorizada y bloqueo de aplicación
+
+El paquete inactivo se publicó efectivamente en **`b8b601e3ee2dbd6fd13b15b7eddc710b0b68befb`**, remoto `juan` coincidente y árbol limpio. Al continuar, GitHub/Vercel confirman **Preview/success** (deployment `9005837841`); main sigue en `8926c01`, Production/success. No se ha fusionado main ni cambiado la base con ese push.
+
+Tras explicar el alcance, el usuario elige **«Sí, autorizar esta retirada»**: preparar/publicar en `juan` el código y migración definitiva y aplicar **solo PaymentApproval cuando se hayan verificado las condiciones previas**, parando ante bloqueos. No incluye las otras candidatas ni cambios incidentales de permisos.
+
+- Preflight renovado **13:46:36 UTC**: 0 filas por runtime/CLI READ ONLY/TLS, mismo destino configurado, 47 migraciones correctas, ninguna pendiente y sin dependencias externas localizadas.
+- Copia real renovada **13:46:49 UTC**, vaciedad/catálogo estables y restauración local de dump/compensatoria correctas. Copia adicional privada persistente en `~/.local/share/fans-cashflow/recovery/PaymentApproval-20270101-*`, directorio 0700/archivos 0600; ubicación exacta privada en `payment-approval-persistent-backup-location.json`. No remoto, no Git, no contraseñas ni filas de negocio. La copia anterior temporal no es el único soporte.
+- Cambio definitivo: elimina únicamente el modelo/dos relaciones, regenera cliente (**65 modelos**) y añade `20270101000000_retire_payment_approval` como **48.ª migración versionada**, idéntica a la fuente protegida. Las 47 anteriores intactas. El GET solo actualiza su comentario; sigue `approvals: []`, sin cambio de contrato/permisos/históricos.
+- Regresiones adaptadas al esquema sin modelo: fixture legacy solo de pruebas, reproducción de las 47 migraciones originales, detalle completo con cliente actual antes/después, retirada versionada 48 y recuperación compensatoria 49 solo local. **32 SQL/3 archivos, 1.732 habituales/181**, TypeScript/ESLint y **build Next 16.5.3 correctos** con DB local inoperante/Storage vacío. Sin SQL remoto aplicado. Informes `postgres-security-QBqB0f/vitest.json` y `payment-approval-active-vitest.json`.
+
+**Bloqueo de aplicación:** `/login` en el dominio habitual responde HTTP 200; el deployment inmutable etiquetado Production redirige a protección SSO. Sin intentar eludirla. No hay CLI, token o conexión de gestión Vercel configurados en este entorno: no se certifica alias→deployment/SHA ni drenaje/versiones antiguas con los datos públicos disponibles. La captura del listado de Obrador no verifica el detalle ni esa relación. **No se ejecuta `migrate deploy` en Supabase mientras falte esta comprobación**, aunque la retirada ya esté autorizada condicionalmente.
+
+La migración ya está en la ruta activa: un `migrate deploy` sin la marca fallará y puede dejar registro fallido en Prisma aunque la transacción DDL revierta. No usarlo como preflight, no configurar la marca permanentemente ni alterar historial para ocultar fallos. `build`/`postinstall` no aplican SQL. Revisar la evidencia de Vercel (alias actual/versiones antiguas), renovar vaciedad/copia si procede y solo entonces aplicar/verificar 48 sin SQL manual desde Studio.
 
 ## Reversión
 

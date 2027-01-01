@@ -1,5 +1,5 @@
--- BORRADOR INACTIVO: Prisma no ejecuta este directorio.
--- No promover a migrations ni ejecutar en Supabase antes de cerrar A2 y autorizar A4.
+-- FUENTE ENSAYADA: copia exacta de 20270101000000_retire_payment_approval/migration.sql.
+-- Ejecutar solo tras cerrar las condiciones operativas y autorizar la retirada del destino.
 -- La sesión debe habilitar fans.retire_payment_approval tras verificar destino,
 -- versión desplegada, consumidores y recuperación. Esta marca no sustituye esas comprobaciones.
 -- READ COMMITTED evita reutilizar un snapshot anterior al bloqueo si la sesión

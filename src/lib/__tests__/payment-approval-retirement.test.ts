@@ -3,27 +3,37 @@ import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { withoutPaymentApproval } from "../../../prisma/planned-retirements/payment-approval/schema-change.mjs"
 import { recoveryMigration } from "../../../prisma/planned-retirements/payment-approval/recovery-migration.mjs"
+import { withLegacyPaymentApproval } from "../../../tests/postgres/fixtures/payment-approval-schema.mjs"
 
 const root = process.cwd()
 const planned = path.join(root, "prisma/planned-retirements/payment-approval/retire.sql")
 const sql = readFileSync(planned, "utf8")
 
-describe("Borrador de retirada de aprobaciones, contrato estático sin SQL", () => {
-  it("permanece fuera de la ruta de migraciones activas", () => {
+describe("Retirada protegida de aprobaciones, contrato estático sin SQL", () => {
+  it("versiona únicamente la retirada autorizada y conserva la fuente ensayada", () => {
     expect(readFileSync(path.join(root, "prisma.config.ts"), "utf8")).toContain('path: "prisma/migrations"')
+    const retirementName = "20270101000000_retire_payment_approval"
     for (const entry of readdirSync(path.join(root, "prisma/migrations"), { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
       const migration = readFileSync(path.join(root, "prisma/migrations", entry.name, "migration.sql"), "utf8")
+      if (entry.name === retirementName) {
+        expect(migration).toBe(sql)
+        continue
+      }
       expect(migration).not.toMatch(/DROP\s+TABLE\s+(?:public\.)?"PaymentApproval"/i)
     }
+    expect(readFileSync(path.join(root, "prisma/migrations", retirementName, "migration.sql"), "utf8")).toBe(sql)
+    expect(sql).toContain("PAYMENT_APPROVAL_RETIREMENT_NOT_APPROVED")
     expect(planned).not.toContain(`${path.sep}migrations${path.sep}`)
   })
 
-  it("mantiene el modelo y las relaciones hasta cerrar el despliegue y promover la retirada", () => {
+  it("retira únicamente el modelo y sus dos relaciones del esquema aplicativo", () => {
     const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")
-    expect(schema).toContain("model PaymentApproval {")
-    expect(schema).toMatch(/paymentApprovals\s+PaymentApproval\[\]/)
-    expect(schema).toMatch(/approvals\s+PaymentApproval\[\]/)
+    expect(schema).not.toContain("PaymentApproval")
+    expect(schema.match(/^model /gm)).toHaveLength(65)
+    expect(schema).toContain("model Payment {")
+    expect(schema).toContain("model AuthorizationParameter {")
+    expect(schema).toContain("model RecurringContract {")
   })
 
   it("exige habilitación y bloquea antes de comprobar filas y borrar con RESTRICT", () => {
@@ -42,7 +52,8 @@ describe("Borrador de retirada de aprobaciones, contrato estático sin SQL", () 
   })
 
   it("prepara un candidato de 65 modelos sin cambiar el esquema principal ni los campos históricos", () => {
-    const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")
+    const current = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")
+    const schema = withLegacyPaymentApproval(current)
     const candidate = withoutPaymentApproval(schema)
     expect(candidate.match(/^model /gm)).toHaveLength(65)
     expect(candidate).not.toContain("PaymentApproval")
@@ -50,11 +61,12 @@ describe("Borrador de retirada de aprobaciones, contrato estático sin SQL", () 
     expect(candidate).toContain("excessReason")
     expect(candidate).toContain("model AuthorizationParameter {")
     expect(candidate).toContain("model RecurringContract {")
-    expect(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")).toBe(schema)
+    expect(candidate).toBe(current)
+    expect(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")).toBe(current)
   })
 
   it("rechaza un candidato obsoleto o una relación inesperada, en vez de eliminarla silenciosamente", () => {
-    const schema = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")
+    const schema = withLegacyPaymentApproval(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8"))
     expect(() => withoutPaymentApproval(withoutPaymentApproval(schema))).toThrow("El esquema cambió")
     expect(() => withoutPaymentApproval(`${schema}\n// PaymentApproval: revisar otro consumidor`)).toThrow("Quedan dependencias")
   })

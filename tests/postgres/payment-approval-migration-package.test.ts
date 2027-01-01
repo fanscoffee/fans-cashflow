@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PrismaClient } from "@/generated/prisma/client"
 import { withoutPaymentApproval } from "../../prisma/planned-retirements/payment-approval/schema-change.mjs"
 import { recoveryMigration } from "../../prisma/planned-retirements/payment-approval/recovery-migration.mjs"
+import { withLegacyPaymentApproval } from "./fixtures/payment-approval-schema.mjs"
 
 const primaryUrl = new URL(process.env.AUTH_RATE_LIMIT_TEST_DATABASE_URL!)
 const childName = `fans_auth_security_test_${randomBytes(8).toString("hex")}`
@@ -26,6 +27,8 @@ let created = false
 let directory = ""
 let configFile = ""
 let candidateFile = ""
+let beforeFile = ""
+let baselineMigrations = ""
 let backup = ""
 let stagedMigrations = ""
 let originalCatalog: unknown
@@ -103,6 +106,10 @@ async function detail() {
   return { ...payment, approvals: [] }
 }
 
+async function approvalCount() {
+  return Number((await pool.query('SELECT COUNT(*) AS count FROM public."PaymentApproval"')).rows[0].count)
+}
+
 describe("Paquete de retirada y recuperación, esquema completo en base local aislada", () => {
   beforeAll(async () => {
     if (primaryUrl.protocol !== "postgresql:" || primaryUrl.hostname !== "127.0.0.1" || !primaryUrl.port ||
@@ -122,8 +129,21 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
     directory = mkdtempSync(path.join(tmpdir(), "opencode/payment-approval-package-"))
     configFile = path.join(directory, "prisma.config.mjs")
     candidateFile = path.join(directory, "schema.after.prisma")
-    configure(path.join(root, "prisma/schema.prisma"), path.join(root, "prisma/migrations"))
-    writeFileSync(candidateFile, withoutPaymentApproval(readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")), { mode: 0o600 })
+    beforeFile = path.join(directory, "schema.before.prisma")
+    baselineMigrations = path.join(directory, "baseline-migrations")
+    mkdirSync(baselineMigrations)
+    const originalNames = readdirSync(path.join(root, "prisma/migrations"), { withFileTypes: true })
+      .filter(e => e.isDirectory() && e.name !== retirementName).map(e => e.name)
+    if (originalNames.length !== 47) throw new Error("Revisar el historial de referencia del ensayo de retirada")
+    for (const name of [...originalNames, "migration_lock.toml"]) {
+      cpSync(path.join(root, "prisma/migrations", name), path.join(baselineMigrations, name), { recursive: true })
+    }
+    const current = readFileSync(path.join(root, "prisma/schema.prisma"), "utf8")
+    const legacy = withLegacyPaymentApproval(current)
+    expect(withoutPaymentApproval(legacy)).toBe(current)
+    writeFileSync(beforeFile, legacy, { mode: 0o600 })
+    writeFileSync(candidateFile, current, { mode: 0o600 })
+    configure(beforeFile, baselineMigrations)
     const migrationLog = prisma(["migrate", "deploy"])
     writeFileSync(path.join(directory, "migration-log.txt"), migrationLog, { mode: 0o600 })
 
@@ -173,7 +193,7 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
 
   it("reproduce las migraciones reales y prepara un diff que solo retira PaymentApproval", async () => {
     const history = (await pool.query('SELECT migration_name,checksum,finished_at,rolled_back_at FROM public."_prisma_migrations"')).rows
-    const migrations = readdirSync(path.join(root, "prisma/migrations"), { withFileTypes: true }).filter(e => e.isDirectory())
+    const migrations = readdirSync(baselineMigrations, { withFileTypes: true }).filter(e => e.isDirectory())
     expect(history).toHaveLength(migrations.length)
     for (const row of history) {
       expect(row.finished_at).not.toBeNull()
@@ -182,7 +202,7 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
         readFileSync(path.join(root, "prisma/migrations", row.migration_name, "migration.sql")),
       ).digest("hex"))
     }
-    const diff = prisma(["migrate", "diff", "--from-schema", path.join(root, "prisma/schema.prisma"), "--to-schema", candidateFile, "--script"])
+    const diff = prisma(["migrate", "diff", "--from-schema", beforeFile, "--to-schema", candidateFile, "--script"])
     writeFileSync(path.join(directory, "schema-change.sql"), diff, { mode: 0o600 })
     const statements = diff.replace(/--[^\n]*/g, "").split(";").map(s => s.trim()).filter(Boolean)
     expect(statements.filter(s => /^DROP TABLE/.test(s))).toHaveLength(1)
@@ -207,7 +227,7 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
     docker("psql", ["--no-psqlrc", "--set=ON_ERROR_STOP=1", "--single-transaction"], backup)
     expect(await catalog()).toEqual(beforeCatalog)
     expect(await detail()).toEqual(beforeDetail)
-    expect(await db.paymentApproval.count()).toBe(0)
+    expect(await approvalCount()).toBe(0)
     expect(await db.paymentApplication.count()).toBe(1)
     expect(await db.fundsMovement.count()).toBe(1)
     writeFileSync(path.join(directory, "recovery-result.json"), JSON.stringify({
@@ -219,10 +239,12 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
   it("aplica el SQL protegido como migración 48 solo en la copia local, sin tocar las 47 anteriores", async () => {
     const before = await detail()
     stagedMigrations = path.join(directory, "migrations")
-    cpSync(path.join(root, "prisma/migrations"), stagedMigrations, { recursive: true })
+    cpSync(baselineMigrations, stagedMigrations, { recursive: true })
     const target = path.join(stagedMigrations, retirementName)
     mkdirSync(target)
-    writeFileSync(path.join(target, "migration.sql"), retirement, { mode: 0o600 })
+    const versioned = readFileSync(path.join(root, "prisma/migrations", retirementName, "migration.sql"), "utf8")
+    expect(versioned).toBe(retirement)
+    writeFileSync(path.join(target, "migration.sql"), versioned, { mode: 0o600 })
     const approvedUrl = new URL(childUrl)
     approvedUrl.searchParams.set("options", "-c fans.retire_payment_approval=approved-after-a2")
     configure(candidateFile, stagedMigrations, approvedUrl)
@@ -249,12 +271,12 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
     writeFileSync(path.join(target, "migration.sql"), recoverySql, { mode: 0o600 })
     const recoveryUrl = new URL(childUrl)
     recoveryUrl.searchParams.set("options", "-c fans.restore_payment_approval=approved-recovery")
-    configure(path.join(root, "prisma/schema.prisma"), stagedMigrations, recoveryUrl)
+    configure(beforeFile, stagedMigrations, recoveryUrl)
     prisma(["migrate", "deploy"])
 
     expect(await catalog()).toEqual(originalCatalog)
     expect(await detail()).toEqual(before)
-    expect(await db.paymentApproval.count()).toBe(0)
+    expect(await approvalCount()).toBe(0)
     expect((await pool.query('SELECT COUNT(*) AS count FROM public."_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count).toBe("49")
     expect((await pool.query(`SELECT COUNT(*) AS count FROM public."_prisma_migrations"
       WHERE migration_name=$1 AND finished_at IS NOT NULL AND rolled_back_at IS NULL`, [retirementName])).rows[0].count).toBe("1")
@@ -265,12 +287,11 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
   }, 60000)
 
   it("rehúsa restaurar sobre una tabla existente y conserva sus filas", async () => {
-    await db.paymentApproval.create({ data: {
-      id: "package-evidence", paymentId: "package-payment", userId: "package-user", type: "LEGACY", reason: "Evidencia sintética",
-    } })
+    await pool.query(`INSERT INTO public."PaymentApproval" ("id","paymentId","userId","type","reason")
+      VALUES ('package-evidence','package-payment','package-user','LEGACY','Evidencia sintética')`)
     expect(() => docker("psql", ["--no-psqlrc", "--set=ON_ERROR_STOP=1", "--single-transaction"], backup)).toThrow()
-    expect(await db.paymentApproval.count()).toBe(1)
+    expect(await approvalCount()).toBe(1)
     await expect(retire()).rejects.toMatchObject({ message: "PAYMENT_APPROVAL_NOT_EMPTY" })
-    expect(await db.paymentApproval.count()).toBe(1)
+    expect(await approvalCount()).toBe(1)
   })
 })

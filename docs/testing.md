@@ -2,6 +2,14 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Retirada definitiva versionada — cliente actual sin modelo
+
+**01-01-2027: 1.732 habituales en 181 archivos y 32 SQL en 3 archivos**, todas correctas; generación Prisma, TypeScript, ESLint y **build Next 16.5.3 correctos** con esquema principal de 65 modelos. Suite habitual/build con DB local inoperante, Storage vacío y controles de prueba; build carga configuración normal de Next con destinos reales anulados por variables de entorno. Sin SQL remoto aplicado.
+
+El ensayo SQL reconstruye el contrato anterior con [fixture exclusivamente de pruebas](../tests/postgres/fixtures/payment-approval-schema.mjs), verifica su reducción exacta al esquema actual, reproduce las 47 migraciones originales e incorpora **el archivo real versionado** como 48. Recupera mediante migración compensatoria 49 solo en copia local. Cliente actual sin PaymentApproval lee detalle completo antes/después; conteos/inserciones legacy de prueba usan SQL explícito en la base desechable. Se mantienen casos de filas/dependencias/locks/RLS/rollback y recuperación tras COMMIT. Contenedor/red/tmpfs retirados.
+
+Informes privados `payment-approval-active-vitest.json` y `postgres-security-QBqB0f/vitest.json`. Copia **real** renovada de tabla vacía restaurada localmente y guardada también en almacenamiento privado persistente fuera de Git; no es backup remoto. El resultado no certifica alias efectivo/SHA/procesos antiguos en Vercel ni detalle con sesión real; bloqueo operativo impide aplicar la migración autorizada condicionalmente. **Migrate deploy ya intentaría la 48 y falla sin habilitación**, no usarlo como prueba inocua. [Estado y límites](audits/table-retirement-rollout-2027-01-01.md#retirada-definitiva-autorizada-y-bloqueo-de-aplicación).
+
 ## Copia real y cliente candidato — verificación adicional
 
 Antes de la publicación autorizada del paquete inactivo se repiten **1.732 habituales/181 archivos y 32 SQL/3 archivos**, sin fallos/pendientes; TypeScript/ESLint correctos. Informes privados `payment-approval-publication-vitest.json` y `postgres-security-jze6GE/vitest.json`. Contenedor sintético retirado, sin escrituras Supabase ni build nuevo. Esto actualiza la nota de «no se repiten» del momento anterior descrito a continuación.

@@ -228,7 +228,6 @@ model User {
   executedPayments             Payment[]                @relation("PaymentExecutor")
   excessAuthorizedPayments     Payment[]                @relation("ExcessPaymentAuthorizer")
   voidedPayments               Payment[]                @relation("PaymentVoider")
-  paymentApprovals             PaymentApproval[]        @relation("ApprovalUser")
   fundsMovements               FundsMovement[]          @relation("MovementCreator")
   reconciledStatementMovements StatementMovement[]      @relation("MovementReconciler")
   statementImports             StatementImport[]
@@ -1423,7 +1422,6 @@ model Payment {
   excessAuthorizedBy User?                @relation("ExcessPaymentAuthorizer", fields: [excessAuthorizedById], references: [id])
   voidedBy           User?                @relation("PaymentVoider", fields: [voidedById], references: [id])
   applications       PaymentApplication[]
-  approvals          PaymentApproval[]
   fundsMovement      FundsMovement?
   statementMovement  StatementMovement?
 
@@ -1450,20 +1448,6 @@ model PaymentApplication {
   @@index([invoiceId])
   @@index([currentExpenseId])
   @@index([advanceId])
-}
-
-model PaymentApproval {
-  id        String   @id @default(cuid())
-  paymentId String
-  userId    String
-  type      String
-  reason    String
-  createdAt DateTime @default(now())
-
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  user    User    @relation("ApprovalUser", fields: [userId], references: [id])
-
-  @@index([paymentId, type])
 }
 
 model FundsMovement {

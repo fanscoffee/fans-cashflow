@@ -1,6 +1,6 @@
 # Modelo de datos y persistencia
 
-Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **66 modelos**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). Rectificaciones del fondo: tabla aplicada/verificada con autorización posterior el 31-12-2026, **47 migraciones completas sin pendientes/fallidas y checksums correctos**. Otras aplicaciones autorizadas: perfil laboral 28-12, calendario 29-12, REGISTERED/contador 30-12 y equipos/pertenencias 31-12-2026. Backend del contador apagado por defecto. Otros destinos requieren comprobación propia. [Mantenimiento](maintenance.md).
+Fuente contractual: [schema.prisma](../prisma/schema.prisma) y las [migraciones](../prisma/migrations), **65 modelos y 48 migraciones versionadas**. Lo descrito es el esquema versionado, no una introspección general de producción. Cliente generado en `src/generated/prisma`; acceso con [PrismaPg](../src/lib/prisma.ts). **PaymentApproval retirado del esquema aplicativo; migración 48 protegida aún sin aplicar en Supabase**, donde las 47 anteriores están completas y la tabla sigue presente. [Estado y bloqueo](audits/table-retirement-rollout-2027-01-01.md#retirada-definitiva-autorizada-y-bloqueo-de-aplicación). Otras aplicaciones autorizadas: perfil laboral 28-12, calendario 29-12, REGISTERED/contador 30-12 y equipos/pertenencias/rectificaciones del fondo 31-12-2026. Backend del contador apagado por defecto. Otros destinos requieren comprobación propia. [Mantenimiento](maintenance.md).
 
 ## Relaciones por dominio
 
@@ -125,7 +125,6 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 | `PaymentSequence` | Contador por entidad, usado para número de pago |
 | `Payment` | Entidad/número únicos; fecha/acreedor/medio/cuenta, importe total, ejecutor, estado/conciliación/anulación y autorización excepcional |
 | `PaymentApplication` | Un destino lógico factura/gasto/anticipo e importe positivo; cascade de pago. CHECK SQL exactamente una FK no nula |
-| `PaymentApproval` | Pago/usuario/tipo y evidencia; cascade de pago. Modelo/tabla conservados; primera fase local entrega approvals vacío sin lectura runtime, condicionada a vaciedad/consumidores antes de desplegar |
 | `FundsMovement` | Cuenta/entidad/tipo/importe firmado, creador/referencia, paymentId único opcional |
 | `StatementImport` | Cuenta, nombre/hash/rango fechas y autor; SQL único cuenta/hash |
 | `StatementMovement` | Importación/cuenta/fecha/descr./referencia/dirección/importe, estado y reconciliador; paymentId único opcional; cascade de importación |
@@ -141,7 +140,7 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 
 **Pagos de facturas retirados (sin cambio de esquema):** Invoice conserva fecha/importe/estado de pago y relaciones con PaymentApplication para historia; no borrar columnas, enum INVOICE ni FKs. Nuevos pagos solo de gastos/anticipos; altas documentales dejan fecha/importe nulos y editar no escribe campos históricos. P1c `null` en nuevos indicadores/cierres; CloseMetric ya admite nulos, sin reescribir métricas anteriores. [Flujo](flows/payments.md#pagos-de-facturas-retirados).
 
-**Retirada gradual, fase A1 local (01-01-2027):** solo cambia el lector de detalle de pago y su compatibilidad JSON. Se conservan **66 modelos y 47 migraciones**, sin DROP ni modificación de relaciones/columnas en Prisma. Los ceros remotos del día anterior no se han vuelto a consultar en esta fase; revalidarlos antes de desplegar o retirar. [Plan de ejecución](audits/table-retirement-rollout-2027-01-01.md).
+**Retirada gradual (01-01-2027):** A1 elimina la lectura runtime de `PaymentApproval` y conserva `approvals: []`. La fase definitiva autorizada retira el modelo y sus dos relaciones: 65 modelos/48 migraciones versionadas. La tabla real se conserva hasta cerrar el bloqueo operativo y aplicar la migración protegida; últimos preflight/copia confirman cero, no garantizan escrituras futuras. Se conservan campos históricos de exceso y pagos/aplicaciones/movimientos/auditorías. `AuthorizationParameter`, `AuthorizationRule` y `RecurringContract` no cambian. [Plan de ejecución](audits/table-retirement-rollout-2027-01-01.md).
 
 ## Precisión, JSON y traducción de esquema
 
