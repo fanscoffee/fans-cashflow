@@ -76,16 +76,22 @@ describe("payment workflow routes", () => {
     await expect(forbidden.json()).resolves.toEqual({ error: "No autorizado", code: "PAYMENT_FORBIDDEN" })
   })
 
-  it("validates and creates payments", async () => {
+  it("rejects all new payments without parsing, authorizing execution or calling the writer", async () => {
     const invalid = await postPayment(request("http://localhost/api/pagos", "POST", { entity: "OBRADOR" }))
-    expect(invalid.status).toBe(400)
+    expect(invalid.status).toBe(410)
     expect(createPayment).not.toHaveBeenCalled()
 
-    vi.mocked(createPayment).mockResolvedValue({ id: "payment-1", status: "ORDENADO" } as any)
     const response = await postPayment(request("http://localhost/api/pagos", "POST", validPayment))
-    expect(response.status).toBe(201)
-    await expect(response.json()).resolves.toEqual({ id: "payment-1", status: "ORDENADO" })
-    expect(createPayment).toHaveBeenCalledWith({ id: "admin-1", role: "ADMIN" }, validPayment)
+    expect(response.status).toBe(410)
+    await expect(response.json()).resolves.toMatchObject({ code: "PAYMENTS_MODULE_REMOVED" })
+    expect(createPayment).not.toHaveBeenCalled()
+    expect(requirePaymentFunction).not.toHaveBeenCalled()
+    const malformed = new Request("http://localhost/api/pagos", {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{",
+    }) as NextRequest
+    const readBody = vi.spyOn(malformed, "json")
+    expect((await postPayment(malformed)).status).toBe(410)
+    expect(readBody).not.toHaveBeenCalled()
   })
 
   it("validates indicator periods and returns indicators", async () => {
@@ -101,15 +107,14 @@ describe("payment workflow routes", () => {
     expect((await getIndicatorsRoute(request("http://localhost/api/pagos/indicadores"))).status).toBe(403)
   })
 
-  it.each(["INVOICE", "FACTURA"])("returns 410 for old %s requests, including mixed payments, through the real service", async (destinationType) => {
-    const actual = await vi.importActual<typeof import("@/lib/payments")>("@/lib/payments")
-    createPayment.mockImplementationOnce(actual.createPayment)
+  it.each(["INVOICE", "FACTURA", "EXPENSE", "GASTO", "ADVANCE", "ANTICIPO"])("returns the retired-module response for old %s requests, including mixed payments", async (destinationType) => {
     const response = await postPayment(request("http://localhost/api/pagos", "POST", {
       ...validPayment,
       applications: [...validPayment.applications, { destinationType, destinationId: "invoice-1", appliedAmount: 20 }],
     }))
     expect(response.status).toBe(410)
-    await expect(response.json()).resolves.toMatchObject({ code: "INVOICE_PAYMENTS_REMOVED" })
+    await expect(response.json()).resolves.toMatchObject({ code: "PAYMENTS_MODULE_REMOVED" })
+    expect(createPayment).not.toHaveBeenCalled()
     expect(prisma.invoice.findMany).not.toHaveBeenCalled()
     expect(prisma.currentExpense.findMany).not.toHaveBeenCalled()
   })
@@ -120,6 +125,16 @@ describe("payment workflow routes", () => {
     expect((await postPayment(request("http://localhost/api/pagos", "POST", {
       ...validPayment, applications: [{ destinationType: "INVOICE", destinationId: "invoice-1", appliedAmount: 10 }],
     }))).status).toBe(401)
+    expect(createPayment).not.toHaveBeenCalled()
+  })
+
+  it("keeps origin protection in front of the retired payment endpoint", async () => {
+    const response = await postPayment(new Request("http://localhost/api/pagos", {
+      method: "POST",
+      headers: { origin: "https://untrusted.example", "content-type": "application/json" },
+      body: JSON.stringify(validPayment),
+    }) as NextRequest)
+    expect(response.status).toBe(403)
     expect(createPayment).not.toHaveBeenCalled()
   })
 
@@ -159,19 +174,14 @@ describe("payment workflow routes", () => {
     expect((await patchAuthorizeExpense(request("http://localhost/api/pagos/gastos/expense-1", "PATCH", {}), context)).status).toBe(401)
   })
 
-  it("lists registered and formerly pending expenses as payable documents, preserving execution access", async () => {
+  it("does not turn already recorded expenses into outstanding payable documents, preserving access checks", async () => {
     vi.mocked(prisma.invoice.findMany).mockResolvedValue([])
     vi.mocked(prisma.currentExpense.findMany).mockResolvedValue([{ id: "registered", status: "REGISTERED" }] as any)
     const response = await getDocuments(request("http://localhost/api/pagos/documentos?entity=BAKERY"))
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ invoices: [], expenses: [{ id: "registered" }] })
+    expect(await response.json()).toMatchObject({ invoices: [], expenses: [] })
     expect(prisma.invoice.findMany).not.toHaveBeenCalled()
     expect(requirePaymentFunction).toHaveBeenCalledWith("admin-1", "EXECUTE", "BAKERY", "ADMIN")
-    expect(prisma.currentExpense.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { entity: "BAKERY", status: { in: ["REGISTERED", "PENDING_AUTHORIZATION", "AUTHORIZED"] } },
-      include: expect.objectContaining({
-        applications: { where: { payment: { status: { not: "VOID" } } }, select: { appliedAmount: true } },
-      }),
-    }))
+    expect(prisma.currentExpense.findMany).not.toHaveBeenCalled()
   })
 })

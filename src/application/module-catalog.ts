@@ -9,7 +9,6 @@ export const moduleCatalog = {
   production: { requires: ["catalog"], capabilities: ["production.access"], migrated: false },
   invoices: { requires: ["catalog"], capabilities: ["invoices.access"], migrated: false },
   accounting: { requires: [], capabilities: ["accounting.access"], migrated: false },
-  payments: { requires: [], capabilities: ["payments.access"], migrated: false },
   orders: { requires: [], capabilities: ["orders.access"], migrated: false },
   coupons: {
     requires: ["orders"],

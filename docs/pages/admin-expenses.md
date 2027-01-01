@@ -6,6 +6,6 @@ Entrada **Gestión → Gastos corrientes** para administrador. Espera la sesión
 
 Controles del panel: buscar, filtrar por mes, paginar, registrar gasto extra, editar gastos permitidos y anular con confirmación. Incluye tanto gastos de turno como extra sin turno. Los formularios y peticiones son los existentes; no hay traslado de datos ni endpoints nuevos.
 
-La página aclara que los gastos se registran **sin autorización previa**; el registro de pagos sigue en **Pagos**. Gastos de turno y extra usan REGISTERED y los pendientes/autorizados históricos se muestran como registrados. No se paga automáticamente ni se borran históricos. Facturas operativas conservan su circuito por separado en [Facturas](admin-invoices.md). [Migración de activación](../flows/payments.md#activación-del-estado-registrado).
+La página aclara que registra **gastos ya pagados**, sin autorización previa ni segundo registro de pago. Pagos se retira de la navegación y `/admin/pagos` redirige aquí. Turno y extra mantienen REGISTERED y la compatibilidad de estados históricos, sin reescribirlos a PAID ni crear Payment/ledger automáticos. Gastos conserva formulario, edición/anulación, permisos y cálculo del fondo; los listados de Pagos ya no los ofrecen como deuda. [Facturas](admin-invoices.md) conserva su circuito separado. [Activación previa del enum](../flows/payments.md#activación-del-estado-registrado).
 
 Estados: loading de sesión en página; carga, vacío, errores y formularios pertenecen al panel. [Flujo de gastos y pagos](../flows/payments.md).

@@ -103,16 +103,16 @@ Fuente: [API turnos](../src/app/api/shifts/route.ts), [PATCH](../src/app/api/shi
 
 [payments.ts](../src/lib/payments.ts), [current-expenses.ts](../src/lib/current-expenses.ts), [API pagos](api/payments.md).
 
-El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Alta de turno se mantiene en empleado; el registro de pagos sigue en Pagos. Por decisión expresa, los gastos corrientes se registran sin aprobación/rechazo, no las facturas ni los anticipos.
+El seguimiento vive en `/admin/gastos` y `/socio/gastos`, no en Facturas. Alta de turno se mantiene en empleado. **Decisión del 01-01-2027:** anotar un gasto recoge una salida ya pagada; no requiere un segundo «Pagar». Se retiran pantalla/menú/capability Pagos y nuevas altas de Payment, no los servicios compartidos ni el histórico. Gastos sigue sin aprobación/rechazo, sin modificar los controles propios de facturas/anticipos.
 
 - Gasto nuevo → REGISTERED, sin autorizar ni atribuir aprobador. En turno se fuerza COFFEE_SHOP + NO_RECEIPT, incluso si cliente enviara otra intención; sin turno exige REQUEST y concepto con más de una palabra.
 - Categoría, acreedor y origen se validan; proveedores de mercancía no admiten gastos ni anticipos de este circuito. Compra menor `MEN` puede crear acreedor genérico; `OTR` ya no exige AUTHORIZE al crear/reclasificar.
 - Estados editables definidos por `isEditableExpenseStatus`; no se permiten aplicaciones existentes. Edición efectiva deja REGISTERED, limpia aprobador/fecha/rechazo antiguos y audita antes/después, sin nueva autorización. Sin cambios no crea auditoría.
 - Empleado solo edita gasto solicitado por él en turno propio abierto. Gestor puede corregir históricos sujeto a periodos. Borrado es VOID auditable, no eliminación física.
 - Pendientes/autorizados históricos se tratan como registrados sin reescribirlos; REJECTED sigue histórico y no es pagable automáticamente. DRAFT/VOID/CLOSED tampoco se reactivan. Endpoint antiguo de autorización da 410 autenticado, sin escrituras. Anticipos conservan su aprobación/matriz.
-- Pago tiene ≥1 aplicación, destinos únicos, misma entidad/acreedor, gasto registrado/anticipo autorizado y pendiente suficiente. Total se calcula con Decimal desde aplicaciones. Nuevos destinos INVOICE/FACTURA retirados: 410 para toda la operación, también mezclada, sin DB ni escrituras.
-- No se acepta exceso mediante campos de autorización en petición: el código los rechaza. Compra menor solo caja chica; efectivo solo caja/caja chica con saldo suficiente; se respeta límite de medio.
-- Ejecutor no puede ser autorizador de anticipo; en gastos no hay ese bloqueo. Pago ORDERED crea salida negativa en `FundsMovement` y decrementa cuenta; actualiza saldo pagado de documentos vigentes. Gasto parcial o revertido con saldo pendiente queda REGISTERED, completo PAID; registrar el gasto no crea pago.
+- POST `/api/pagos` y `createPayment` rechazan **toda alta**, también EXPENSE/ADVANCE/INVOICE y mezclas, con 410 `PAYMENTS_MODULE_REMOVED`, sin DB/secuencia/ledger/auditoría ni validar cuerpo. HTTP conserva sesión y comprobación de origen.
+- GET dashboard y documentos conservan claves vacías de gastos/facturas; no consultan CurrentExpense para ofrecer deudas pendientes. Histórico de Payment y sus permisos se conserva.
+- Registrar gasto mantiene REGISTERED y el efecto actual en el fondo, **sin crear pagos ficticios ni convertir masivamente a PAID**. Las aplicaciones/estados/saldos históricos no se reescriben.
 - Conciliador distinto del ejecutor; movimiento saliente con cuenta, entidad e importe exactos; ambas fechas en periodos abiertos. Conciliado/cerrado es inmutable para anulación.
 - Anulación por otro autorizador crea compensación positiva y recalcula documentos, conserva aplicaciones históricas excluidas de sumas por estado VOID.
 - Arqueo: custodio distinto de verificador, responsable de caja; diferencia = efectivo contado + justificantes − fondo fijo. Cero VALIDATED, resto ISSUE.

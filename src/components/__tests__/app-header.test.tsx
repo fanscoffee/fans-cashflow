@@ -67,7 +67,7 @@ describe("AppHeader", () => {
     expect(screen.getByRole("link", { name: "Facturas" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Gestoría" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Tickets de turnos" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Pagos" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Pagos" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Encargos" })).toBeInTheDocument()
   })
 
@@ -120,9 +120,21 @@ describe("AppHeader", () => {
     const desktop = within(screen.getByRole("navigation", { name: "Navegación principal" }))
     expect(desktop.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("href", href)
     expect(desktop.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("aria-current", "page")
+    expect(desktop.queryByRole("link", { name: "Pagos" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Menú" }))
     const mobile = within(screen.getByRole("navigation", { name: "Navegación móvil" }))
     expect(mobile.getByRole("link", { name: "Gastos corrientes" })).toHaveAttribute("href", href)
+    expect(mobile.queryByRole("link", { name: "Pagos" })).not.toBeInTheDocument()
+  })
+
+  it("does not restore retired payment links through custom navigation", () => {
+    render(<AppHeader title="Fans Cashflow" links={[
+      { href: "/admin/pagos", label: "Pagos" },
+      { href: "/admin/gastos", label: "Gastos corrientes" },
+    ]} />)
+    fireEvent.click(screen.getByRole("button", { name: "Menú" }))
+    expect(screen.queryByRole("link", { name: "Pagos" })).not.toBeInTheDocument()
+    expect(screen.getAllByRole("link", { name: "Gastos corrientes" })).toHaveLength(2)
   })
 
   it.each(["EMPLOYEE", "EMPLEADO", "BAKERY", "OBRADOR"])("does not offer expense management to %s", (role) => {

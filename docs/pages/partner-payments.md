@@ -1,7 +1,7 @@
 # `/socio/pagos`
 
-Fuente: [`socio/pagos/page.tsx`](../../src/app/(dashboard)/socio/pagos/page.tsx). Cliente; cabecera + [PaymentsPanel](../components/payments-panel.md); sin estado propio.
+Fuente: [`socio/pagos/page.tsx`](../../src/app/(dashboard)/socio/pagos/page.tsx). **Entrada retirada**: servidor, `redirect("/socio/gastos")`, sin panel ni carga de pagos.
 
-Controles: entidad, selección de gasto/importe/medio/cuenta/fecha y registrar pago. Sin autorizar/rechazar gastos corrientes; se ofrecen los registrados con acreedor y saldo pendiente. **Sin registro de pagos de facturas**, bloqueado también en API y sin borrar historial; anticipos conservan sus reglas. Carga y mensajes son del panel. Fallback PARTNER depende de asignaciones activas globales por función; no prometer ejecución universal.
+Por decisión del 01-01-2027 no hay segundo registro de pago para gastos ya pagados. Sin entrada Pagos en Gestión móvil/escritorio ni capability comercial payments. POST pagos/servicio dan 410 autenticado y los listados pagables quedan vacíos, sin consultar gastos como deuda. Históricos, mantenimiento autorizado y servicios compartidos de Gastos corrientes/Facturas se conservan.
 
-No integra banco ni ofrece toda la administración/conciliación de API. [Flujo](../flows/payments.md).
+Sin cambios de datos/esquema/permisos remotos. El proxy sigue protegiendo los prefijos; redirección no concede acceso a gastos. [Flujo](../flows/payments.md).

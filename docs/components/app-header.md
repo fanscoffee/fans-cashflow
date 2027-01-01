@@ -4,6 +4,8 @@ El [piloto de cupones](../modularization/README.md) añade filtrado por disponib
 
 Gestión incluye **Gastos corrientes**, separado de Facturas: `/admin/gastos` para ADMIN y `/socio/gastos` para PARTNER/SOCIO, en menú de escritorio y móvil. No se ofrece a empleado/obrador.
 
+**01-01-2027:** Pagos se retira de Gestión, móvil/escritorio y enlaces explícitos antiguos (`/admin/pagos`, `/socio/pagos`). Es una decisión de producto, no un toggle comercial. Sus URLs redirigen a Gastos; la cabecera no añade permisos ni ejecuta pagos.
+
 Perfil laboral añade **Perfil** (`/empleado/perfil`) al menú del empleado y **Gestión → Equipo** (`/admin/equipo` o `/socio/equipo`) a gestores, móvil/escritorio. Turno permanece activo solo en `/empleado`, no al navegar al perfil. La API sigue verificando propiedad/rol.
 
 Obrador (`BAKERY`/`OBRADOR`) incorpora **Perfil** en `/obrador/perfil`, móvil/escritorio, conservando Encargos/Cupones sin enlaces a Turno, Recepciones o Equipo. La página reutiliza el perfil completo con consulta propia; no amplía gestión ni cambia el destino tras iniciar sesión (`/encargos`).

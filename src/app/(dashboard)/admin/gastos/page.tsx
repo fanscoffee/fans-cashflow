@@ -13,7 +13,7 @@ export default function AdminExpensesPage() {
     <div className="min-h-dvh">
       <AppHeader title="Fans Cashflow" subtitle={`Gastos corrientes — ${session?.user?.name || session?.user?.email || ""}`} />
       <main className="app-container app-content">
-        <p className="text-sm text-gray-600">Los gastos se registran sin autorización previa. El registro de pagos se realiza en Pagos.</p>
+        <p className="text-sm text-gray-600">Registra aquí los gastos ya pagados, sin autorización previa ni un segundo registro de pago.</p>
         <CurrentExpensesTracking canAccess={hasAnyRole(session?.user?.role, [UserRole.ADMIN, UserRole.PARTNER])} />
       </main>
     </div>
