@@ -49,7 +49,6 @@ function getNavigation(role?: string): HeaderNavigation {
         { href: "/socio/gastos", label: "Gastos corrientes" },
         { href: "/gestoria", label: "Gestoría" },
         { href: "/gestoria/tickets", label: "Tickets de turnos" },
-        { href: "/socio/pagos", label: "Pagos" },
         { href: "/socio/equipo", label: "Equipo" },
         { href: "/encargos", label: "Encargos" },
         { href: "/cupones", label: "Cupones" },
@@ -68,11 +67,9 @@ function getNavigation(role?: string): HeaderNavigation {
             ? { ...link, href: "/admin/facturas" }
             : link.href === "/socio/gastos"
               ? { ...link, href: "/admin/gastos" }
-              : link.href === "/socio/pagos"
-                ? { ...link, href: "/admin/pagos" }
-                : link.href === "/socio/equipo"
-                  ? { ...link, href: "/admin/equipo" }
-                  : link),
+              : link.href === "/socio/equipo"
+                ? { ...link, href: "/admin/equipo" }
+                : link),
       })),
       utility: [{ href: "/admin", label: "Admin" }],
     }
@@ -130,7 +127,9 @@ export default function AppHeader({
     ? { primary: links, groups: [], utility: [] }
     : getNavigation(session?.user?.role)
   const couponsEnabled = isCouponCapabilityEnabled()
-  const visibleLink = (link: HeaderLink) => couponsEnabled || !/^\/cupones(?:\/|$)/.test(link.href)
+  const visibleLink = (link: HeaderLink) =>
+    !/^\/(?:admin|socio)\/pagos(?:\/|$)/.test(link.href) &&
+    (couponsEnabled || !/^\/cupones(?:\/|$)/.test(link.href))
   const navigation: HeaderNavigation = {
     primary: unfilteredNavigation.primary.filter(visibleLink),
     groups: unfilteredNavigation.groups

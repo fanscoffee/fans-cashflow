@@ -18,6 +18,8 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 
 ## Índice
 
+**01-01-2027, cambio local:** Pagos operativo retirado por petición del usuario: gasto anotado ya pagado, sin segunda ejecución. Sin menú/panel/capability, redirecciones a Gastos, POST pagos/servicio 410 y sin gastos derivados como pendientes. Gastos/Facturas/servicios compartidos e históricos conservados, sin nuevas migraciones ni consultas remotas. [Alcance](flows/payments.md#retirada-del-módulo-operativo-de-pagos) y [verificación](testing.md#retirada-del-módulo-operativo-de-pagos).
+
 **31-12-2026, Obrador (código local):** perfil completo, consulta propia en `/obrador/perfil` y selector Cafetería/Obrador en Equipo, con semanas/festivos/revisiones/publicaciones independientes y franja compartida 06:30–21:30. Nueva migración **aplicada y verificada por autorización posterior**, 45 al día, conserva semanas anteriores como Cafetería; código pendiente de commit/push y despliegue coordinado. [Flujo](flows/employee-profile.md#ampliación-a-obrador-31-12-2026-aplicada).
 
 **31-12-2026, cambio local posterior:** registro de pagos de facturas retirado por petición expresa, no su conformidad ni sus documentos. Bloqueo UI/API, historial conservado, sin migración ni despliegue en esta entrega. Gastos/anticipos mantienen sus circuitos. [Alcance y compatibilidad](flows/payments.md#pagos-de-facturas-retirados).

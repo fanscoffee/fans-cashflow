@@ -23,4 +23,8 @@ describe("Fans commercial composition", () => {
   it("does not accept an unknown installation customer", () => {
     expect(() => getCustomerCapabilities("untrusted-input")).toThrow("desconocido")
   })
+  it("does not advertise the retired payments module as a commercial capability", () => {
+    expect(moduleCatalog).not.toHaveProperty("payments")
+    expect(getCustomerCapabilities().capabilities).not.toContain("payments.access")
+  })
 })

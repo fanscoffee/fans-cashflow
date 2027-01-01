@@ -1,7 +1,9 @@
 # `/admin/pagos`
 
-Fuente: [`admin/pagos/page.tsx`](../../src/app/(dashboard)/admin/pagos/page.tsx). Cliente sin estado propio, [AppHeader](../components/app-header.md) + [PaymentsPanel](../components/payments-panel.md).
+Fuente: [`admin/pagos/page.tsx`](../../src/app/(dashboard)/admin/pagos/page.tsx). **Entrada retirada**: componente servidor que redirige con `redirect("/admin/gastos")`, sin panel, peticiones ni formulario de pagos.
 
-Selección de entidad, gastos y registro de pago son internos al panel. Sin autorización/rechazo de gastos: los registrados con acreedor y saldo son pagables directamente. **Sin registro de pagos de facturas**, también bloqueado en API; historial conservado. APIs conservan EXECUTE y controles de importes/cuentas/periodos; anticipos mantienen autorización y segregación, no basta ser visitante de `/admin`. No hay aquí pantalla de configuración de cuentas, reglas, arqueos, conciliación o cierre aunque exista API.
+Decisión del 01-01-2027: los gastos registrados son salidas ya pagadas, no documentos que deban «pagarse» otra vez. Se elimina Pagos de navegación móvil/escritorio y del catálogo de módulos; los enlaces antiguos llegan a Gastos corrientes. El proxy conserva sesión/roles.
+
+POST pagos y su servicio devuelven 410 `PAYMENTS_MODULE_REMOVED`; dashboard/documentos ya no derivan gastos pendientes. No se borran históricos ni se generan pagos/ledger ficticios. El cambio no consulta/modifica Supabase ni necesita migración. Consultas y mantenimiento histórico autorizado se conservan; no se elimina `/api/pagos/**` porque incluye gastos, permisos y adjuntos de facturas.
 
 [Pagos](../flows/payments.md) · [API](../api/payments.md).

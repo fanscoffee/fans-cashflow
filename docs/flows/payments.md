@@ -2,9 +2,21 @@
 
 Fuente de reglas: [payments.ts](../../src/lib/payments.ts); contratos HTTP [API pagos](../api/payments.md). No hay conexión bancaria de ejecución.
 
+## Retirada del módulo operativo de Pagos
+
+**01-01-2027, cambio local pendiente de publicación/despliegue:** el usuario confirma que un gasto anotado ya se ha pagado; la segunda pantalla «Pagar» era redundante. Se elimina Pagos de navegación móvil/escritorio y del catálogo/capability comercial; se elimina PaymentsPanel y sus efectos/formulario. `/admin/pagos` y `/socio/pagos` redirigen por servidor a sus pantallas de Gastos corrientes, sin cargar dashboard/pagos.
+
+- Gastos mantiene lista, alta extra/turno, edición/anulación, permisos, periodos y cálculo del fondo existentes. Sigue almacenándose REGISTERED, sin convertir históricos a PAID.
+- POST pagos devuelve **410 PAYMENTS_MODULE_REMOVED** después de sesión/origen, antes de leer cuerpo o acceder al negocio; el servicio también rechaza altas para impedir llamadas internas antiguas. Incluye gastos, anticipos, facturas, aliases y mezclas.
+- Dashboard/documentos de compatibilidad devuelven `expenses: []`, `pendingExpenses: []` donde existía e `invoices: []`, sin consultar gastos como deudas pendientes. Se conserva consulta de Payment histórico.
+- No crear Payment, aplicaciones, movimientos de FundsAccount ni auditorías de pago ficticias al registrar un gasto, ni descontar el fondo otra vez. No se modifican importes/estados reales ni se borran históricos.
+- Se conservan las APIs compartidas de gastos/configuración/acreedores/categorías, adjuntos/conformidad de Facturas y mantenimiento histórico autorizado; anticipos mantienen sus controles propios, pero **no pueden ejecutarse como nuevos pagos**. No eliminar `/api/pagos/**` completo por su nombre.
+
+Sin migración, consulta/mutación remota, nuevo módulo comercial configurable ni activación automática de producción. Esta decisión sustituye la separación anterior «Gastos registra / Pagos ejecuta»; los apartados de mantenimiento histórico siguientes no reintroducen altas nuevas.
+
 ## Registrar y modificar gasto
 
-Pantallas de seguimiento: **Gestión → Gastos corrientes**, `/admin/gastos` o `/socio/gastos`. Facturas se dedica a documentos operativos; Pagos mantiene el registro de pagos. Por decisión expresa del 30-12-2026, los gastos corrientes no pasan por aprobación/rechazo ni por matriz de autorización, incluida la categoría OTR.
+Pantallas de seguimiento: **Gestión → Gastos corrientes**, `/admin/gastos` o `/socio/gastos`. Facturas se dedica a documentos operativos; no existe segundo registro de pago. Por decisión del 30-12-2026, gastos sin aprobación/rechazo/matriz, incluida OTR; la retirada del módulo operativo posterior no cambia sus altas.
 
 - Turno → CurrentExpenseForm → POST turno/gastos, fuerza cafetería/sin justificante, no exige asignación REQUEST genérica para ese camino.
 - Extra desde seguimiento → POST pagos/gastos, REQUEST, periodo abierto, categoría/justificante/acreedor/concepto válido.
@@ -18,30 +30,20 @@ Anular confirma → DELETE lógico VOID, audita/recalcula fondo. No elimina regi
 
 Los gastos existentes PENDING_AUTHORIZATION y AUTHORIZED se tratan como registrados, sin bloqueo de aprobación, tanto en UI como al listar/ejecutar pagos y exportar. No se reescriben estados ni aprobadores históricos en una lectura. REJECTED sigue visible como «Rechazado (histórico)» y no se hace pagable automáticamente; DRAFT/VOID/CLOSED tampoco se reactivan. Un gestor puede corregir gastos editables sin pagos, sujeto a las restricciones habituales, para dejarlos registrados.
 
-PaymentsPanel ya no tiene cola ni botones Autorizar/Rechazar para gastos. PATCH `/api/pagos/gastos/[id]/autorizar` queda retirado: con sesión devuelve **410 EXPENSE_AUTHORIZATION_REMOVED**, sin consultar ni escribir gastos, también para clientes antiguos. `pendingExpenses` se conserva como `[]` en el dashboard por compatibilidad.
+La antigua cola de aprobación y ahora el propio PaymentsPanel están retirados. PATCH `/api/pagos/gastos/[id]/autorizar` conserva **410 EXPENSE_AUTHORIZATION_REMOVED** autenticado, sin consultar/escribir gastos. `pendingExpenses` queda `[]` por compatibilidad.
 
 Anticipos conservan solicitud/autorización por API, matriz de importes y segregación solicitante/autorizador/ejecutor. Las facturas conservan su conformidad. No confundir anticipos con Expense legacy ni retirar globalmente AUTHORIZE.
 
-## Ejecutar pago
+## Ejecutar pago — retirado
 
-Panel selecciona entidad/gasto/medio/cuenta/fecha/importe y envía **una** aplicación; API admite varias de gastos y anticipos, no de facturas:
-
-1. Rechazo completo de cualquier aplicación INVOICE/FACTURA con 410, antes de acceder a DB. Para destinos vigentes: EXECUTE, periodo abierto, cuenta/medio/acreedor activos y compatibles.
-2. Locks de cuenta y documentos; misma entidad/acreedor, gasto registrado o anticipo autorizado, pendiente suficiente, sin duplicados.
-3. Ejecutor distinto de autorizador de anticipo. En gastos no hay autorizador; los metadatos antiguos no bloquean al ejecutor que tiene permiso EXECUTE.
-4. Decimal suma aplicaciones; no exceso; límite de medio; efectivo requiere saldo, compra menor caja chica.
-5. En una transacción: secuencia/número, Payment ORDERED, aplicaciones, FundsMovement negativo, saldo de cuenta, estados pagados y auditoría.
-
-No llama a API bancaria. UI muestra éxito/limpia/recarga o error; cambio de entidad puede conservar selección previa, servidor debe rechazar incompatibilidad. Reintento de POST no es garantía de idempotencia: comprobar registro antes de repetir.
-
-Un gasto registrado no se convierte automáticamente en pagado ni crea movimientos de FundsAccount. El pago parcial deja REGISTERED y el completo PAID; anular un pago completo con saldo restante devuelve REGISTERED. Se mantienen límite de medio, caja chica para MEN, saldo de efectivo y prohibición de sobreaplicar. Si falta acreedor, el gasto puede seguir registrado según sus reglas, pero no se ofrece como pagable hasta tenerlo.
+No hay nueva ejecución: POST y servicio devuelven 410 para todos los destinos. Se retiran el escritor y sus helpers exclusivos de secuencias/targets/salidas; no se retiran los helpers compartidos de permisos, gastos, periodos, agregados históricos o auditoría. REGISTERED significa gasto registrado en la operativa confirmada, no nueva deuda a pagar ni existencia de un Payment. Los estados PAID/aplicaciones anteriores se conservan para interpretar el historial.
 
 ## Pagos de facturas retirados
 
 Decisión expresa posterior, implementada localmente el 31-12-2026: **no registrar pagos de facturas**, no solo quitar su aprobación. Se conserva el documento operativo, su conformidad, líneas, albaranes, adjuntos y vínculo contable; no se transforma en gasto corriente para eludir esta retirada.
 
-- PaymentsPanel no ofrece facturas ni su contador; ignora incluso facturas enviadas por un dashboard antiguo. Dashboard y GET `/api/pagos/documentos` conservan `invoices: []` sin consultar Invoice.
-- POST `/api/pagos` conserva el parser de aliases históricos, pero el servicio devuelve **410 INVOICE_PAYMENTS_REMOVED** si cualquier destino es INVOICE/FACTURA, incluso en un pago mixto. No crea secuencia, pago, aplicación, movimiento, cambio de saldo/documento ni auditoría; tampoco lee DB.
+- La retirada general posterior elimina PaymentsPanel. Dashboard y GET `/api/pagos/documentos` conservan `invoices: []` sin consultar Invoice, ahora también sin derivar gastos pendientes.
+- El rechazo anterior **INVOICE_PAYMENTS_REMOVED** queda englobado por **410 PAYMENTS_MODULE_REMOVED** para toda alta, sin parsear cuerpo en HTTP ni crear secuencia/pago/aplicación/movimiento/cambios de saldo o auditoría.
 - InvoiceForm/OCR no recogen fecha ni importe pagado. POST/PATCH documental rechaza fecha no vacía, importe positivo y estado distinto de PENDIENTE (400); se toleran los defaults antiguos vacíos/cero/null sin registrarlos. Alta guarda fecha/importe nulos. PATCH omite los tres campos financieros, preservando los históricos. «Forma de pago (documento)» sigue siendo metadato del original, no un registro de salida.
 - Lista de facturas sin columna Pago; detalle conserva fecha/importe/estado anteriores bajo «Datos históricos de pago (solo consulta)», no presenta PENDIENTE como deuda actual.
 - No se borran ni anulan pagos existentes ni sus aplicaciones/movimientos/auditorías. Siguen disponibles la consulta, anulación compensada y conciliación con sus permisos y restricciones previas, también para pagos mixtos históricos. Las facturas con pagos siguen protegidas frente al borrado.

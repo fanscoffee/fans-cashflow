@@ -50,7 +50,7 @@ Inventario: **53 archivos TSX en `src/components` sin pruebas + Providers + orde
 | [invoice-validation](invoice-validation.md) | InvoiceValidation |
 | [current-expense-form](current-expense-form.md) | CurrentExpenseForm |
 | [current-expenses-tracking](current-expenses-tracking.md) | CurrentExpensesTracking |
-| [payments-panel](payments-panel.md) | PaymentsPanel |
+| [payments-panel — retirado](payments-panel.md) | Ficha histórica; componente/formulario eliminados, páginas redirigen a Gastos |
 | [accounting-panel](accounting-panel.md) | AccountingPanel |
 | [accounting-invoice-form](accounting-invoice-form.md) | AccountingInvoiceForm, Input |
 | [accounting-invoice-actions](accounting-invoice-actions.md) | AccountingInvoiceActions |
