@@ -2,6 +2,43 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Copia real y cliente candidato — verificación adicional
+
+Antes de la publicación autorizada del paquete inactivo se repiten **1.732 habituales/181 archivos y 32 SQL/3 archivos**, sin fallos/pendientes; TypeScript/ESLint correctos. Informes privados `payment-approval-publication-vitest.json` y `postgres-security-jze6GE/vitest.json`. Contenedor sintético retirado, sin escrituras Supabase ni build nuevo. Esto actualiza la nota de «no se repiten» del momento anterior descrito a continuación.
+
+**01-01-2027:** preflight autorizado de solo lectura confirma 0 PaymentApproval y 47 migraciones correctas. Dump real **schema-only de una tabla vacía**, sin registros de negocio, con propietario/grants y TLS verificado; restauración con psql y SQL compensatorio correctos en PostgreSQL 17.12 local sin red/puertos tras las 47 migraciones. Igualdad de catálogo/owner/RLS/grants/FKs/índices. Contenedor tmpfs retirado; no restauración remota ni migración real aplicada.
+
+En copia privada de aplicación/fixtures sin `.env`, `prisma generate` genera cliente de 65 modelos y **`tsc --noEmit --incremental false` pasa**, sin modificar el esquema/cliente principales. Primer intento omitió fixtures de Cupones; se corrigió la copia, no la aplicación. No se repiten build ni 1.732 pruebas habituales/32 SQL; el arnés SQL legacy fuera de `src` no forma parte del typecheck candidato. No acredita sesiones/operativa productiva o drenaje. Copia real solo privada/temporal; no subir a Git. [Evidencia y artefactos](audits/table-retirement-rollout-2027-01-01.md#preflight-renovado-copia-real-y-cliente-candidato).
+
+## Paquete de migración y recuperación — esquema completo local
+
+**01-01-2027: 1.732 habituales en 181 archivos y 32 SQL reales en 3 archivos**, 0 fallos/pendientes; TypeScript y ESLint correctos. SQL: 18 casos de retirada, 5 nuevos del paquete completo y 9 de seguridad anteriores. Comandos de reproducción iguales a la sección siguiente; runner Docker existente ampliado para transmitir únicamente identidad/endpoint de su contenedor local al ensayo.
+
+[`payment-approval-migration-package.test.ts`](../tests/postgres/payment-approval-migration-package.test.ts) crea una base auxiliar aleatoria en el contenedor desechable, exige destino 127.0.0.1/nombre reservado/daemon Unix y reproduce **las 47 migraciones reales con Prisma**, no con copia simplificada del esquema. Configuración temporal privada sin `.env`, checksums comprobados, datos financieros sintéticos. Solo crea/retira su base/roles de prueba propios; red/contenedor/tmpfs retirados al finalizar.
+
+Prueba esquema candidato generado en memoria (65 modelos), diff limitado a retirada de PaymentApproval/FKs y copia pg_dump schema-only con huella. Demuestra lectura de detalle completo con todas las relaciones reales tras retirar la tabla; restauración psql con owner/RLS/grants/columnas/defaults/índices/FKs y datos relacionados intactos. En una copia privada de migraciones aplica la retirada como 48 y la compensatoria como 49 con Prisma, sin reescribir historial. Restaurar sobre tabla existente y retirar con filas fallan preservando evidencia.
+
+Primer ensayo de compensatoria reveló P1014 por search_path de sesión vacío heredado del dump: generador corregido a SET/set_config locales y límites explícitos; repetición completa correcta. La recuperación tras COMMIT ahora está ensayada localmente, distinta del rollback de un fallo anterior dentro de la transacción.
+
+Informes privados `payment-approval-package-vitest.json`, `postgres-security-VjxS2U/vitest.json` y `payment-approval-package-Iwlc9u/` (config/copia/schema candidato/diff/checksums/logs/resultados). Esquema/cliente principal sin modificar, 66 modelos y 47 migraciones activas; no build nuevo ni cliente candidato compilado/desplegado. Sin nuevas consultas/escrituras Supabase, migración promovida/aplicada, semillas reales, commit/push o despliegue. **Preview exitoso no acredita producción**; antes de ejecutar se necesitan producción verificada, copia/preflight frescos y autorización separada. [Paquete y límites](audits/table-retirement-rollout-2027-01-01.md#paquete-completo-y-recuperación-preparados).
+
+## Borrador inactivo de retirada — ensayo PostgreSQL
+
+**01-01-2027, base `d850dc5`: 1.728 pruebas habituales en 181 archivos** y **27 pruebas SQL reales separadas en 2 archivos** —18 de retirada + 9 de seguridad anteriores—, sin fallos/pendientes; TypeScript y ESLint correctos. No se repite build: no cambia aplicación, esquema principal o cliente. `prisma/planned-retirements/payment-approval/retire.sql` queda fuera de las 47 migraciones activas y se conserva el modelo.
+
+```sh
+pnpm test:postgres:local
+env DATABASE_URL=postgresql://localhost:1/table_retirement_disabled DIRECT_URL=postgresql://localhost:1/table_retirement_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Docker local existente, PostgreSQL 17.12 con datos sintéticos en tmpfs y puerto solo 127.0.0.1; no `.env` en la suite SQL. Suite habitual ejecutada tras retirar el contenedor. Pruebas nuevas: [`tests/postgres/payment-approval-retirement.test.ts`](../tests/postgres/payment-approval-retirement.test.ts), fixture mínima de columnas/relaciones necesarias, no toda la base. Validan retirada solo si vacía/habilitada, conservación de datos relacionados por Prisma real, aborto por filas/dependencias/cambios de contrato/RLS/locks, aislamiento explícito y rollback con fallo inyectado tras DROP. No se confunde cero visible por RLS con cero total.
+
+Cuatro comprobaciones estáticas en [`payment-approval-retirement.test.ts`](../src/lib/__tests__/payment-approval-retirement.test.ts) protegen ubicación inactiva, modelo conservado y orden de bloqueo/vaciedad/RESTRICT; no ejecutan SQL. La regresión de aislamiento instrumenta el SQL para comprobar READ COMMITTED aun con default REPEATABLE READ; primer fallo de reemplazo de `$$` en esa instrumentación corregido, suite final correcta.
+
+Informes privados `payment-approval-rehearsal-vitest.json` y `postgres-security-7dKOXc/vitest.json`. Contenedor/red/datos retirados. Sin nueva consulta/escritura remota, migraciones promovidas/aplicadas, permisos/variables, seeds, commit/push o despliegue. **Pendientes:** A2/verificación de versión activa, recuperación tras COMMIT y ensayo del esquema completo sin modelo; rollback dentro de transacción no demuestra esa recuperación. [Estado y límites](audits/table-retirement-rollout-2027-01-01.md#ensayo-local-del-borrador-inactivo).
+
 ## Retirada gradual — PaymentApproval A1
 
 **01-01-2027, implementación local:** **1.724 pruebas en 180 archivos, 0 fallos/pendientes**, TypeScript, ESLint y build de producción correctos. GET detalle ya no incluye PaymentApproval y conserva `approvals: []`; tabla/modelo/relaciones siguen presentes y no hay migración nueva.
