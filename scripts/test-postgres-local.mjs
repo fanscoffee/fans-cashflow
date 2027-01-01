@@ -59,6 +59,8 @@ try {
   const match = /^127\.0\.0\.1:(\d+)$/.exec(port)
   if (!match) throw new Error("El puerto de pruebas debe estar limitado a 127.0.0.1")
   const target = `postgresql://postgres:${password}@127.0.0.1:${match[1]}/${database}`
+  const container = run([...compose, "ps", "-q", "db"], { env: environment }).trim()
+  if (!/^[a-f0-9]{12,64}$/.test(container)) throw new Error("Contenedor local de pruebas no identificado")
   const version = run([...compose, "exec", "-T", "db", "psql", "-U", "postgres", "-d", database, "-Atc", "SELECT version()"], { env: environment }).trim()
   const image = run([...docker, "image", "inspect", "postgres:17", "--format", "{{index .RepoDigests 0}}"], { env: environment }).trim()
   writeFileSync(join(directory, "postgres-version.txt"), `${version}\n${image}\n`)
@@ -71,6 +73,7 @@ try {
       ...environment, AUTH_RATE_LIMIT_TEST_DATABASE_URL: target,
       DATABASE_URL: target, DIRECT_URL: target,
       SUPABASE_SERVICE_ROLE_KEY: "", NEXT_PUBLIC_SUPABASE_URL: "",
+      TEST_POSTGRES_LOCAL_CONTAINER: container, TEST_POSTGRES_LOCAL_DOCKER_HOST: endpoint,
     },
   })
   if (result.error) throw result.error

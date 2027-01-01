@@ -26,7 +26,7 @@ export const GET = withAuth(async (_req, session, context) => {
     })
     if (!payment) return NextResponse.json({ error: "Pago no encontrado" }, { status: 404 })
     await requirePaymentFunction(session.user.id, PaymentFunction.EXECUTE, payment.entity, session.user.role)
-    // Compatibilidad de la primera fase: no consultar PaymentApproval; la tabla aún se conserva.
+    // Contrato JSON compatible sin consultar la relación retirada de aprobaciones.
     return NextResponse.json({ ...payment, approvals: [] })
   } catch (error) {
     return paymentErrorResponse(error)
