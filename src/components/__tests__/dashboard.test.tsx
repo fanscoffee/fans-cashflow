@@ -174,8 +174,10 @@ describe("Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Turnos")).toBeInTheDocument()
     })
-    const yearSelect = screen.getByDisplayValue(String(new Date().getFullYear()))
-    fireEvent.change(yearSelect, { target: { value: "2024" } })
-    expect((yearSelect as HTMLSelectElement).value).toBe("2024")
+    const currentYear = new Date().getFullYear()
+    const yearSelect = screen.getByDisplayValue(String(currentYear))
+    const targetYear = String(currentYear - 1)
+    fireEvent.change(yearSelect, { target: { value: targetYear } })
+    expect((yearSelect as HTMLSelectElement).value).toBe(targetYear)
   })
 })

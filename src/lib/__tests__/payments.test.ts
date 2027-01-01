@@ -23,7 +23,6 @@ vi.mock("@/lib/prisma", () => ({
     paymentSequence: { upsert: vi.fn() },
     fundsMovement: { create: vi.fn() },
     statementMovement: { count: vi.fn() },
-    paymentApproval: { create: vi.fn() },
     monthlyClose: { findUnique: vi.fn() },
   },
 }))
@@ -109,7 +108,6 @@ function makePaymentTransaction() {
       create: vi.fn().mockResolvedValue({ id: "payment-1", applications: [] }),
     },
     fundsMovement: { create: vi.fn().mockResolvedValue({ id: "movement-1" }) },
-    paymentApproval: { create: vi.fn().mockResolvedValue({ id: "approval-1" }) },
     auditEvent: { create: vi.fn().mockResolvedValue({ id: "audit-1" }) },
   }
 

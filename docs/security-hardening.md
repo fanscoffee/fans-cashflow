@@ -1,5 +1,15 @@
 # Refuerzo de seguridad — despliegue por fases
 
+## Auditoría posterior de catálogo — 31-12-2026
+
+En revisión de solo lectura de `4bb15ca` y de la base configurada se detectan **41 tablas de `public` sin RLS y con grants efectivos a roles cliente**: 40 de aplicación y el historial de Prisma. Otras 15 conservan grants cliente con RLS habilitado; 11 tienen RLS sin esos grants. Las verificaciones anteriores de contadores/perfiles no acreditaban la cobertura de todo el esquema.
+
+**Prioridad alta antes de comercializar:** revisar exposición Data API y consumidores, preparar/ensayar RLS y revocación de grants innecesarios, preservar acceso servidor y pedir autorización separada para aplicar. No se han cambiado permisos ni se han leído filas o probado accesos por HTTP; no se afirma una filtración. Detalle de permisos por tabla fuera de Git. [Auditoría y remediación propuesta](audits/database-and-product-2026-12-31.md#a-01--alta-grants-de-cliente-y-cobertura-rls).
+
+La configuración local de rate limit resuelve `memory` por defecto, pero hay señales acumuladas de escritura en la tabla PostgreSQL. **No se deduce de ello qué despliegue las produjo ni que el backend esté actualmente apagado en producción.** Las notas de activación siguientes conservan la evidencia fechada anterior; confirmar variables por entorno antes de cambiar nada.
+
+## Decisiones anteriores conservadas
+
 Decisión del usuario (30-12-2026): conservar Auth.js y el repositorio público, reforzar primero, preparar responsables nominativos de RRHH **sin retirar accesos hasta confirmarlos**. No migrar automáticamente a Supabase Auth ni imponer MFA antes de preparar dispositivos y recuperación.
 
 **Decisión posterior:** no añadir proveedores ni herramientas externas; usar solo la infraestructura Supabase existente para nuevas capacidades. Se retira el backend Redis preparado en `8907bb2`, que no se había activado, y se prepara PostgreSQL por la conexión Prisma actual. No es una migración de identidad a Supabase Auth. La operativa está en funcionamiento: las nuevas protecciones opcionales permanecen apagadas hasta validar y aprobar su activación.
@@ -14,7 +24,7 @@ Decisión del usuario (30-12-2026): conservar Auth.js y el repositorio público,
 | Contraseñas nuevas | Mínimo 15 caracteres útiles, máximo 72 bytes UTF-8 y rechazo de patrones básicos; validación compartida UI/API | Las contraseñas actuales siguen funcionando. No se consultaron ni rotaron claves reales. Lista local, no comprobación de filtraciones globales |
 | Sesiones | Cookie/JWT de 8 horas y corte absoluto desde login, sin prolongarlo por refrescos | Tokens previos sin timestamp reciben una ventana transitoria al renovar cookie, no una exención perpetua; no se cerraron sesiones masivamente. No es un control de inactividad en servidor |
 | Origen de escrituras | `withAuth` y POST públicos propios de passkeys rechazan Origin ajeno y Sec-Fetch-Site cross-site | Se conserva compatibilidad sin Origin para clientes no navegador. No sustituye SameSite/CSRF de Auth.js |
-| Límites de intentos | Backend PostgreSQL opcional, upsert atómico, expiración e índice; reutiliza Prisma/Supabase y falla cerrado si el backend elegido falla | Por defecto sigue memoria con capacidad acotada. Migración **aplicada/verificada** con autorización en la base configurada; PostgreSQL distribuido no activado |
+| Límites de intentos | Backend PostgreSQL opcional, upsert atómico, expiración e índice; reutiliza Prisma/Supabase y falla cerrado si el backend elegido falla | Por defecto memoria con capacidad acotada. Migración aplicada/verificada; configuración productiva actual no certificada en la auditoría posterior, no inferirla de la local |
 | Vinculación del login con passkey al navegador | Opt-in: challenge aleatorio con MAC y cookie privada, validado en verificación y canje, también dentro del proveedor Auth.js | `PASSKEY_BROWSER_BINDING=off` predeterminado conserva flujo actual. No exige registrar de nuevo credenciales ni modifica sesiones existentes; probar navegadores antes de activar |
 | Nóminas | Permiso RRHH configurable independiente de horarios; sin consulta de metadatos cuando se deniega; descargas autorizadas generan auditoría | Modo por defecto `legacy`: no cambia responsables actuales. Activar `restricted` solo tras confirmar IDs |
 | Auditoría de cuentas | Alta y cambio de contraseña con auditoría en la misma transacción; nunca contraseña/hash en el evento | No hay un panel nuevo de alertas ni se comprobó retención remota de logs |

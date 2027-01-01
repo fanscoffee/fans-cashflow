@@ -45,6 +45,11 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 | [Perfil laboral y equipo](flows/employee-profile.md) | Decisiones, devengo de vacaciones, nóminas privadas y activación pendiente |
 | [Manual operativo conservado y corregido](manual-usuario-recepciones-facturas.md) | Recepciones, facturas, capturas y vinculación para usuarios |
 | [Producto modular](modularization/README.md) | Diagnóstico, catálogo, capacidades por cliente, migración y piloto extraíble de cupones |
+| [Auditoría de tablas y producto, 31-12-2026](audits/database-and-product-2026-12-31.md) | Catálogo Supabase contrastado con código, permisos y decisiones de conservación |
+| [Inventario exhaustivo de tablas](audits/table-inventory-2026-12-31.md) | 66 modelos, uso directo/relacional/reservas y objetos gestionados de Supabase |
+| [Revisión de retirada de tablas prioritarias](audits/priority-table-retirement-2026-12-31.md) | Recuentos exactos, historial y dependencias de contratos, aprobaciones y parámetros; sin borrar |
+| [Retirada gradual: fases y puntos de parada](audits/table-retirement-rollout-2027-01-01.md) | Primera compatibilidad de PaymentApproval local, despliegue condicionado y retiradas físicas pendientes |
+| [Hoja de ruta de producto actualizada](modularization/product-roadmap-2026-12-31.md) | Propiedad de datos, Encargos/Personal siguientes y condiciones por incremento |
 
 ## Cómo encontrar un comportamiento
 
