@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { withAuth } from "@/lib/with-auth"
-import { createPayment, createPaymentSchema, getPaymentDashboard, requirePaymentFunction } from "@/lib/payments"
+import { getPaymentDashboard, paymentsModuleRemovedError, requirePaymentFunction } from "@/lib/payments"
 import { parseEntity, paymentErrorResponse } from "@/lib/payments-http"
 import { PaymentFunction } from "@/lib/database-enums"
 import { getFirstSearchParam } from "@/lib/request-params"
@@ -18,12 +18,5 @@ export const GET = withAuth(async (req, session) => {
   }
 })
 
-export const POST = withAuth(async (req, session) => {
-  try {
-    const input = createPaymentSchema.parse(await req.json())
-    const payment = await createPayment({ id: session.user.id, role: session.user.role }, input)
-    return NextResponse.json(payment, { status: 201 })
-  } catch (error) {
-    return paymentErrorResponse(error)
-  }
-})
+// Conservar sesión/origen, pero rechazar incluso clientes antiguos antes de leer el cuerpo o la base.
+export const POST = withAuth(async () => paymentErrorResponse(paymentsModuleRemovedError()))

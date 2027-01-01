@@ -24,19 +24,18 @@ const pages = [
   { Page: PartnerExpenses, role: "PARTNER", title: "Gastos corrientes", marker: "Seguimiento de gastos corrientes" },
   { Page: AdminInventory, role: "ADMIN", title: "Inventario", marker: "Harina" },
   { Page: PartnerInventory, role: "PARTNER", title: "Inventario", marker: "Harina" },
-  { Page: AdminPayments, role: "ADMIN", title: "Pagos", marker: "Documentos pagables" },
-  { Page: PartnerPayments, role: "PARTNER", title: "Pagos", marker: "Documentos pagables" },
   { Page: Accounting, role: "PARTNER", title: "Gestoría", marker: "Facturas capturadas" },
   { Page: ShiftTickets, role: "PARTNER", title: "Gestoría", marker: "Tickets de cierre por mes" },
 ] as const
+
+const redirect = vi.hoisted(() => vi.fn((destination: string): never => { throw new Error(`REDIRECT:${destination}`) }))
+vi.mock("next/navigation", () => ({ redirect }))
 
 const payloads: Record<string, unknown> = {
   "/api/inventario/facturas": { invoices: [], total: 0 },
   "/api/inventario/productos": { products: [{ id: "flour", code: "MP-001", posDescription: "Harina", status: "Activo", suppliers: [] }], total: 1 },
   "/api/inventario/proveedores": { suppliers: [], total: 0 },
   "/api/pagos/gastos": { expenses: [], page: 1, total: 0, pageSize: 20 },
-  "/api/pagos/configuracion": { accounts: [], paymentMethods: [] },
-  "/api/pagos": { invoices: [], expenses: [], pendingExpenses: [], payments: [] },
   "/api/gestoria/facturas": { invoices: [], total: 0 },
   "/api/gestoria/tickets": { tickets: [] },
 }
@@ -78,6 +77,17 @@ it.each(pages)("opens $marker from the $role entry point", async ({ Page, role, 
   render(<Page />)
   expect(screen.getByRole("banner")).toHaveTextContent(`${title} — Ana`)
   expect(await within(screen.getByRole("main")).findByText(marker)).toBeInTheDocument()
+})
+
+it.each([
+  { Page: AdminPayments, destination: "/admin/gastos" },
+  { Page: PartnerPayments, destination: "/socio/gastos" },
+])("redirects the retired payment page to $destination without fetching payments", ({ Page, destination }) => {
+  setSession("ADMIN")
+  const fetchModules = mockRequests()
+  expect(() => Page()).toThrow(`REDIRECT:${destination}`)
+  expect(redirect).toHaveBeenCalledWith(destination)
+  expect(fetchModules).not.toHaveBeenCalled()
 })
 
 it.each([AdminInventory, PartnerInventory])("passes the user's inventory deletion permission to the product actions", async (Page) => {
@@ -127,7 +137,8 @@ it.each([
   expect(screen.getByRole("button", { name: "+ Gasto extra" })).toBeEnabled()
   expect(screen.queryByRole("heading", { name: "Facturas operativas" })).not.toBeInTheDocument()
   expect(fetchModules.mock.calls.some(([url]) => url.startsWith("/api/inventario/facturas"))).toBe(false)
-  expect(screen.getByText("Los gastos se registran sin autorización previa. El registro de pagos se realiza en Pagos.")).toBeInTheDocument()
+  expect(screen.getByText("Registra aquí los gastos ya pagados, sin autorización previa ni un segundo registro de pago.")).toBeInTheDocument()
+  expect(screen.queryByText(/se realiza en Pagos/)).not.toBeInTheDocument()
 })
 
 it.each([AdminExpenses, PartnerExpenses])("does not fetch expense tracking for an employee", (Page) => {

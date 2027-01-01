@@ -1,18 +1,13 @@
 # PaymentsPanel
 
-Fuente: [`payments/payments-panel.tsx`](../../src/components/payments/payments-panel.tsx). Cliente sin props en pagos admin/socio; sesión/roles/enums.
+**Componente retirado del código el 01-01-2027.** Ficha conservada como referencia histórica; el fichero `src/components/payments/payments-panel.tsx` y sus pruebas de ejecución ya no existen.
 
-Estado entidad, configuración/dashboard, documento seleccionado, loading/saving/mensajes y formulario fecha/medio/cuenta/importe. Efecto carga en paralelo GET configuración + dashboard por entidad.
+El panel convertía gastos registrados en «pendientes de pago» y ofrecía otro registro de salida, redundante con la operativa confirmada: los gastos ya se han pagado al anotarlos. Ya no hay panel, formulario ni efecto que consulte dashboard/configuración desde estas páginas.
 
-| Control | Acción / condición |
-|---|---|
-| Entidad | Recarga cuentas/documentos; **no limpia necesariamente selección/medio anteriores** |
-| Seleccionar documento | Prepara pendiente; solo una aplicación en este formulario |
-| Registrar pago | POST pagos con entidad/fecha/medio/cuenta/acreedor y una aplicación; éxito limpia/recarga |
-| Valores de pago | Importe numérico, cuenta/medio requeridos, pendiente mostrado; servidor valida con Decimal |
+Las rutas [admin](../pages/admin-payments.md)/[socio](../pages/partner-payments.md) redirigen a Gastos corrientes; menú/capability payments retirados. POST pagos y el servicio rechazan altas con 410, incluidos clientes antiguos y peticiones mixtas; dashboard/documentos devuelven gastos vacíos sin derivar deuda.
 
-No hay cola ni botones de autorización/rechazo de gastos. Los documentos pagables incluyen gastos REGISTERED y PENDING_AUTHORIZATION/AUTHORIZED históricos, con acreedor y saldo pendiente; etiqueta «Gastos pendientes de pago», no autorizados. No reactiva DRAFT/REJECTED/VOID/CLOSED ni paga automáticamente. `pendingExpenses` de clientes antiguos no genera controles.
+No se eliminan históricos ni se cambian estados/importes reales. No se crean Payment, aplicaciones, movimientos o auditorías de pago para «marcar pagados» los gastos. Gastos corrientes mantiene su formulario/API y el cálculo de fondo existente.
 
-No ofrece facturas ni contador de facturas pagables, aunque un dashboard obsoleto las incluya. Selección/POST solo EXPENSE; mensaje explícito de retirada del registro de pagos de facturas. El historial de pagos no se elimina y sigue en las APIs de consulta.
+Regresiones actuales: [páginas/redirecciones](../../src/app/(dashboard)/__tests__/module-pages.test.tsx), [navegación](../../src/components/__tests__/app-header.test.tsx), [rechazo del servicio sin DB](../../src/lib/__tests__/payments-module-retirement.test.ts), [API](../../src/app/api/pagos/__tests__/workflow-routes.test.ts) y [histórico/reversión](../../src/app/api/pagos/[id]/__tests__/route.test.ts).
 
-No implementa configuración, anticipos completos, conciliación, arqueo, cierre o anulación aunque API los soporte. Funciones y segregación de anticipos deciden permisos reales; gastos solo requieren los controles de ejecución, no aprobación. No hay orden bancaria externa. Errores visibles y saving deshabilita repetición; selección obsoleta por cambio entidad debe ser rechazada en API. [Flujo](../flows/payments.md).
+Las APIs compartidas, de mantenimiento histórico y de anticipos conservan sus controles; no se hace una retirada comercial configurable ni se borran tablas. [Alcance](../flows/payments.md#retirada-del-módulo-operativo-de-pagos).
