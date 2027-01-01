@@ -2,22 +2,25 @@
 
 **Propuesta**, salvo Cupones, cuyo contrato se implementa en el piloto. APIs descritas para los demás son objetivos, **no exports ya disponibles**. Se mantiene una sola base/esquema inicialmente.
 
+Actualización documental del **31-12-2026**: incluye Personal y rectificaciones del fondo, y excluye nuevos pagos de facturas/autorización de gastos. La propiedad completa de las 66 tablas y los próximos incrementos están en la [hoja de ruta](product-roadmap-2026-12-31.md); no añade módulos/capacidades al runtime.
+
 ## Mapa de negocio y datos
 
 | ID / responsabilidad y valor | Funciones y archivos actuales | Datos propios propuestos | Dependencias / dificultad real |
 |---|---|---|---|
-| `cash-operations`: operación de caja | shifts, fund, fund-additions, cash-tracking; `fund.ts`, `shift-fund.ts`, ShiftCard/CloseModal, empleado/fondo/historial/efectivo | Shift, ShiftClose, Expense legacy, FundAddition, CashTracking, ShiftOperationalReview | Gastos actuales de pagos y producción/revisión están acoplados; extracción **alta** |
+| `cash-operations`: operación de caja | shifts, fund, fund-additions, cash-tracking; fondo/rectificaciones, ShiftCard/CloseModal, empleado/fondo/historial/efectivo | Shift, ShiftClose, Expense legacy, FundAddition, FundAdditionCorrection, CashTracking, ShiftOperationalReview | Gastos actuales de pagos y producción/revisión están acoplados; extracción **alta** |
+| `workforce`: personal y planificación, candidato aún fuera del catálogo runtime | empleados/**, employee-profile/schedule/team, componentes employees y perfil propio | EmployeeProfile, EmployeeDay, EmployeeVacation, EmployeePayslip, EmployeeScheduleWeek, EmployeeScheduleBlock | Identidad, auditoría y Storage; privacidad, pertenencias independientes del rol, locks/solapes y saldo único; **media/alta** |
 | `catalog`: catálogo comercial | `api/inventario/{productos,proveedores,catalogos}`, product-input/code/pricing/types, suppliers, formularios/asociaciones | Product, Supplier, SupplierProduct, Catalog | Sin negocio previo obligatorio; reglas fiscales/códigos/excepción nominal deben configurarse; **media** |
 | `receipts`: recepción de compras | `api/inventario/recepciones`, reception-input/receptions/receipt-amounts, ReceiptForm/Panel | Receipt, ReceiptLine, revisión | Obligatoria catálogo; vínculo factura opcional objetivo, actualmente FK directa; **media** |
 | `physical-inventory`: conteo y consumo estimado | `api/inventario/inventario-fisico`, physical-inventory-*, panel y venta-inventario | PhysicalInventory/Line | Catálogo y lectura de recepciones obligatorias para comparación actual; **media** |
 | `production`: transformación y pérdidas | recetas/produccion/mermas/existencias/operaciones; recipe-control/costing, production-control/calculations, inventory-ledger | Recipe/Version/Component, StockLocation, InventoryBalance/Transaction/Movement, ProductionEntry/Consumption, WasteReason/Entry | Catálogo obligatorio; caja opcional objetivo para turno, actual integración fuerte; **alta** |
-| `invoices`: documento operativo y conformidad | inventario/facturas, invoices.ts, InvoiceForm/Panel | Invoice, InvoiceLine, InvoiceTax | Catálogo obligatorio en modelo actual; recepción, captura y pagos opcionales objetivo pero hoy acoplados; **alta** |
+| `invoices`: documento operativo y conformidad | inventario/facturas, invoices.ts, InvoiceForm/Panel y adjuntos privados | Invoice, InvoiceLine, InvoiceTax, PaymentAttachment | Catálogo obligatorio; vínculos a recepción/captura e historia financiera conservados. No pagos nuevos de facturas; **alta** |
 | `accounting`: captura fiscal y cotejo | gestoria/facturas/proveedores/export; accounting-invoices/reconciliation, formularios/paneles | AccountingInvoice | Captura manual independiente; puente opcional a catálogo/recepciones/facturas, actualmente transacción conjunta; **media/alta** |
-| `payments`: autorización y tesorería operativa | pagos/**, payments.ts/http/storage, CurrentExpenseForm/Tracking, PaymentsPanel | Creditor, PaymentMethod, FundsAccount, ExpenseCategory, AuthorizationParameter/Rule, UserPaymentAssignment, RecurringContract, CurrentExpense, Advance, PaymentSequence, Payment/Application/Approval, FundsMovement, StatementImport/Movement, CashCount/Replenishment, CreditorAccountChange, PaymentAttachment, MonthlyClose/CloseMetric, AuditEvent | Integra facturas y caja; extracción **muy alta**, no piloto |
+| `payments`: gastos, anticipos y tesorería operativa | pagos/**, payments.ts/http, CurrentExpenseForm/Tracking, PaymentsPanel | Creditor, PaymentMethod, FundsAccount, ExpenseCategory, AuthorizationParameter/Rule, UserPaymentAssignment, RecurringContract, CurrentExpense, Advance, PaymentSequence, Payment/Application/Approval, FundsMovement, StatementImport/Movement, CashCount/Replenishment, CreditorAccountChange, MonthlyClose/CloseMetric | Gastos sin aprobación, anticipos con controles, historia de facturas y caja acopladas; extracción **muy alta**, no piloto. Reservas/consulta heredada por decidir, no borrar |
 | `orders`: agenda de encargos | encargos/**, useOrders/useOrderFilters, tipos y UI orders, orders-client | Order | Cupones opcional; identidad referenciada por ID, sin caja ni catálogo obligatorios; **baja/media** |
 | `coupons`: incentivo tras entrega | cupones/**, coupons/coupon-validation/coupon-automation, UI coupons, campana y badge | Coupon | Encargos obligatorio **en la integración Fans**; dominio puede usar un repositorio que aporte otro origen de entrega; **media**, piloto |
 
-Identidad User/Passkey/WebAuthnChallenge permanece en infraestructura de identidad del anfitrión, no en un módulo comercial vendible. Informes/dashboard/OCR compartido son composición/adaptadores, no paquetes por defecto.
+Identidad User/Passkey/WebAuthnChallenge y seguridad/auditoría AuthenticationRateLimit/AuditEvent permanecen en el núcleo técnico del anfitrión, no en un módulo comercial vendible. Informes/dashboard/OCR compartido son composición/adaptadores, no paquetes por defecto.
 
 ## Dependencias objetivo
 
@@ -32,7 +35,7 @@ flowchart TD
   Produccion -. contexto de turno .-> Caja
   Facturas -. albaranes .-> Recepciones
   Gestoria -. conciliacion .-> Facturas
-  Pagos -. documentos pagables .-> Facturas
+   Pagos -. consulta de aplicaciones históricas .-> Facturas
   Caja -. gastos corrientes .-> Pagos
 ```
 
@@ -44,18 +47,19 @@ Todos reciben contexto de cliente resuelto por el anfitrión, actor/permiso eval
 
 | Módulo | API pública propuesta / entradas → salidas | Configuración / permisos / anfitrión |
 |---|---|---|
-| Caja | `openShift`, `updateRevenue`, `closeShift`, `reopenShift`, `addFunds`, `classifyCash`; comandos monetarios/revisión → turno/fondo | Zona/franjas y política de cierre; propietario/gestor y socio al reabrir; rutas actuales y OCR siguen en anfitrión |
+| Caja | `openShift`, `updateRevenue`, `closeShift`, `reopenShift`, `addFunds`, `previewFundCorrection`, `correctFundAddition`, `classifyCash`; comandos monetarios/revisión → turno/fondo | Locks, revisión de impacto y consumo único; propietario/gestor y socio al reabrir; rutas actuales y OCR en anfitrión |
+| Personal | Consulta/cambio de perfil, planificación/publicación semanal, confirmación de festivo y documentos privados | Propiedad SQL, alta/equipos, vacaciones/compensación únicas, auditoría/Storage/RRHH; no caja ni cambios de rol implícitos |
 | Catálogo | `createProduct`, `updateProduct`, `suggestCode`, `findDuplicates`, `manageSupplier`, `assignSupplier`, consultas de producto/proveedor | Tipos, catálogos y pricing actuales; permisos de gestión/borrado explícitos; repositorio mantiene unicidad |
 | Recepciones | `registerReceipt`, `editReceipt`, `reviewReceipt`, `deleteReceipt`, `listReceipts`; líneas/proveedor/version → documento | Lector público de catálogo, estado de vínculo aportado por integración; permisos actuales; OCR es adaptador |
 | Conteos | `recordCount`, `editCount`, `compareCount`, `deleteCount` → conteo/comparación | Periodo y unidades; catálogo/recepciones por contrato de lectura; DELETE administrador |
 | Producción | `saveRecipe`, `activateRecipe`, `recordProduction`, `approveProduction`, `recordWaste`, `adjustBalance`, `reverse` | Tolerancia/ubicación, contexto operativo y costes; gestores/propietario; transacción explícita en adaptador |
-| Facturas | `saveDraft`, `compareReceipts`, `confirmInvoice`, `resolveIssue`, `deleteInvoice`, `getPayableSnapshot` | Identidad fiscal/configuración y prueba de adjunto; autorización funcional actual, no pasarla al núcleo |
+| Facturas | `saveDraft`, `compareReceipts`, `confirmInvoice`, `resolveIssue`, `deleteInvoice`, consulta documental/histórica | Identidad fiscal/configuración, versión y adjunto; no restaura pago de facturas |
 | Gestoría | `captureInvoice`, `editCapture`, `suggestMatches`, `linkReceipts`, `linkInvoice`, `unlink` | Cálculo fiscal; gestión contable; puentes transaccionales opcionales en anfitrión |
-| Pagos | `requestExpense`, `editExpense`, `authorizeExpense`, `createPayment`, `voidPayment`, `reconcile`, `countCash`, `closePeriod` | Funciones, límites/entidad y segregación; aplicaciones y balances atómicos; cobro SaaS **ajeno** |
+| Pagos | `createExpense`, `editExpense`, `voidExpense`, `authorizeAdvance`, `createPayment`, `voidPayment`, `reconcile`, `countCash`, `closePeriod` | Gastos sin aprobación; controles de anticipos, funciones, límites/entidad y segregación; aplicaciones/balances atómicos; cobro SaaS **ajeno** |
 | Encargos | `createOrder`, `editOrder`, `setPaid`, `setDelivered`, `deleteOrder`, consultas | Destinos y permisos actuales; callback transaccional de entrega opcional, sin importar implementación de cupones |
 | Cupones | `createCouponModule`, métodos `issueForOrder`, `pending`, `share`, `lookup`, `redeem`; helpers/tipos/error por `index.ts` | Repositorio explícito, reloj, generador, descuento y comprobador de capacidad; permiso de gestión para compartir y privacidad de pendientes |
 
-**Versiones:** mientras se migra, todos los módulos se integran en la versión del monolito/lockfile (Next 16.3.4, React 19.2.4, Prisma 7, TS 5). No se promete compatibilidad independiente todavía. Cupones no tiene dependencias runtime externas; se comprueba por compilación aislada con TS 5/ES2020. Su contrato inicial es interno v1, sin publicación de paquete.
+**Versiones:** mientras se migra, todos los módulos se integran en la versión del monolito/lockfile (Next 16.5.3, React 19.2.4, Prisma 7, TS 5; instantánea 31-12-2026). No se promete compatibilidad independiente todavía. Cupones no tiene dependencias runtime externas; se comprueba por compilación aislada con TS 5/ES2020. Su contrato inicial es interno v1, sin publicación de paquete.
 
 ## Datos, desactivación, instalación y pruebas
 

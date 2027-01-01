@@ -125,7 +125,7 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 | `PaymentSequence` | Contador por entidad, usado para número de pago |
 | `Payment` | Entidad/número únicos; fecha/acreedor/medio/cuenta, importe total, ejecutor, estado/conciliación/anulación y autorización excepcional |
 | `PaymentApplication` | Un destino lógico factura/gasto/anticipo e importe positivo; cascade de pago. CHECK SQL exactamente una FK no nula |
-| `PaymentApproval` | Pago/usuario/tipo y evidencia; cascade de pago |
+| `PaymentApproval` | Pago/usuario/tipo y evidencia; cascade de pago. Modelo/tabla conservados; primera fase local entrega approvals vacío sin lectura runtime, condicionada a vaciedad/consumidores antes de desplegar |
 | `FundsMovement` | Cuenta/entidad/tipo/importe firmado, creador/referencia, paymentId único opcional |
 | `StatementImport` | Cuenta, nombre/hash/rango fechas y autor; SQL único cuenta/hash |
 | `StatementMovement` | Importación/cuenta/fecha/descr./referencia/dirección/importe, estado y reconciliador; paymentId único opcional; cascade de importación |
@@ -140,6 +140,8 @@ Las seis tablas declaran RLS sin políticas cliente y revocación `anon`/`authen
 | `AuditEvent` | Actor opcional, acción/tipo/id/entidad, antes/después JSON y fecha; índices por registro y entidad |
 
 **Pagos de facturas retirados (sin cambio de esquema):** Invoice conserva fecha/importe/estado de pago y relaciones con PaymentApplication para historia; no borrar columnas, enum INVOICE ni FKs. Nuevos pagos solo de gastos/anticipos; altas documentales dejan fecha/importe nulos y editar no escribe campos históricos. P1c `null` en nuevos indicadores/cierres; CloseMetric ya admite nulos, sin reescribir métricas anteriores. [Flujo](flows/payments.md#pagos-de-facturas-retirados).
+
+**Retirada gradual, fase A1 local (01-01-2027):** solo cambia el lector de detalle de pago y su compatibilidad JSON. Se conservan **66 modelos y 47 migraciones**, sin DROP ni modificación de relaciones/columnas en Prisma. Los ceros remotos del día anterior no se han vuelto a consultar en esta fase; revalidarlos antes de desplegar o retirar. [Plan de ejecución](audits/table-retirement-rollout-2027-01-01.md).
 
 ## Precisión, JSON y traducción de esquema
 
@@ -168,7 +170,11 @@ Una validación de aplicación previa a `create` no reemplaza estos controles co
 
 Migraciones habilitan RLS para identidad, recepciones/líneas, gestoría y tablas de producción. No se encontraron políticas `CREATE POLICY` en el SQL versionado. El acceso principal es **servidor PostgreSQL con Prisma**, no Supabase Auth/Data API; no asumir que `auth.uid()` corresponde al ID de Auth.js.
 
-Pendiente: privilegios efectivos del rol de conexión, cobertura RLS de tablas legacy, exposición Data API y políticas del bucket remoto. No se consultaron servicios reales.
+**Contraste remoto de catálogo, 31-12-2026 (`4bb15ca`):** las 66 tablas de aplicación y sus 752 columnas escalares están presentes sin nombres adicionales/faltantes; `public` añade únicamente `_prisma_migrations`. 47 migraciones correctas, 129 FKs validadas y 219 índices públicos válidos/listos. Lecturas de catálogo por conexiones runtime/CLI, sin filas del negocio.
+
+La cobertura de acceso no está cerrada: **41 tablas públicas sin RLS con grants a roles cliente** (40 de aplicación + historial Prisma); otras 15 tienen RLS pero conservan grants cliente y 11 tienen RLS sin esos grants. No se probó exposición HTTP de la Data API ni se alteraron permisos. El runtime configurado conserva CRUD y acceso por propiedad/BYPASSRLS. Las comprobaciones anteriores de tablas laborales/contadores no certificaban el resto. [Auditoría y remediación propuesta](audits/database-and-product-2026-12-31.md#a-01--alta-grants-de-cliente-y-cobertura-rls).
+
+Pendiente: configuración efectiva de exposición Data API, consumidores externos y remediación de grants/RLS aprobada/ensayada; no confundir esta comprobación de catálogo con validación de seguridad de todo el servicio o del contenido de buckets.
 
 Los originales adjuntos de factura operativa van al bucket privado `payment-documents`; `PaymentAttachment` contiene metadatos/clave. Las nóminas usan un depósito privado independiente `employee-documents`, con claves solo servidor y descarga autenticada por propietario/gestor; retirada lógica retiene objetos privados. Fotos de ticket, albarán y captura contable **no** se conservan; `ocrText` contable sí. El borrado de factura intenta limpiar Storage después del commit: puede quedar un archivo huérfano.
 

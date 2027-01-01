@@ -2,6 +2,43 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Retirada gradual — PaymentApproval A1
+
+**01-01-2027, implementación local:** **1.724 pruebas en 180 archivos, 0 fallos/pendientes**, TypeScript, ESLint y build de producción correctos. GET detalle ya no incluye PaymentApproval y conserva `approvals: []`; tabla/modelo/relaciones siguen presentes y no hay migración nueva.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/table_retirement_disabled DIRECT_URL=postgresql://localhost:1/table_retirement_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+env DATABASE_URL=postgresql://localhost:1/table_retirement_disabled DIRECT_URL=postgresql://localhost:1/table_retirement_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm build
+```
+
+Contrato de detalle ampliado: ORDERED/VOID/CLOSED y respuesta JSON completa con datos históricos, consulta exacta sin approvals, sin escrituras, 401/403/404 y error de lectura 500 sin fallback engañoso. El mock rechaza el include antiguo: cuatro fallos esperados antes del cambio y éxito después. No prueba ausencia de tabla en SQL, HTTP real o despliegue. Cinco casos nuevos respecto a la suite anterior; además se retiraron mocks de creación obsoletos.
+
+La primera suite completa detectó test del dashboard con año fijo 2024, ya ausente al entrar en 2027; solo ese test se adapta al año anterior al actual. Componente y opciones del producto no cambian. Suite final completa correcta, informes privados `payment-approval-compat-red.json` y `payment-approval-compat-vitest.json`.
+
+Sin datos reales, nuevas consultas Supabase, ensayos SQL, migración, permisos/variables, seeds, commit/push o despliegue. **Revalidar vaciedad/consumidores antes de publicar**, no inferirlos de `approvals: []` ni del COUNT del día anterior. [Plan de fases y límites](audits/table-retirement-rollout-2027-01-01.md).
+
+## Auditoría de tablas y preparación como producto
+
+**Seguimiento posterior de candidatas:** 79 pruebas aprobadas en 6 archivos, 0 fallos/pendientes; servicio de pagos, detalle/anulación, rutas administrativas/flujo y lista/edición de gastos. Se ejecutaron con los mismos destinos locales inoperantes y configuración aislada del comando siguiente, seleccionando `src/lib/__tests__/payments.test.ts`, `src/app/api/pagos/[id]/__tests__/route.test.ts`, `src/app/api/pagos/__tests__/{admin-routes,workflow-routes}.test.ts`, `src/app/api/pagos/gastos/__tests__/route.test.ts` y `src/app/api/pagos/gastos/[id]/__tests__/route.test.ts`. Informe privado `priority-table-review-vitest.json`. No se repiten build/TypeScript/lint al no cambiar código.
+
+En esa revisión sí se autorizaron agregados exactos remotos: tres candidatas vacías, cero vínculos de gastos a contratos y auditorías acotadas sin coincidencias, por ambas conexiones READ ONLY/TLS. Catálogo de dependencias e historial Git contrastados; no datos individuales devueltos ni código/DDL cambiado. Son pruebas del comportamiento vigente, no de la retirada propuesta o de concurrencia SQL. [Revisión y límites](audits/priority-table-retirement-2026-12-31.md). La evidencia de la auditoría inicial siguiente no incluye esos COUNT posteriores.
+
+**31-12-2026, base de código `4bb15ca`:** cambios exclusivamente documentales. Suite completa aislada repetida: **1.719 pruebas en 180 archivos, 0 fallos/pendientes**; TypeScript y ESLint correctos. Incluye contratos/fronteras del piloto de Cupones. No se repite build ni se genera/migra Prisma para revisar documentación.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/table_audit_disabled DIRECT_URL=postgresql://localhost:1/table_audit_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Separadamente, auditoría remota de solo catálogo con TLS verificado por ambas conexiones, transacciones REPEATABLE READ READ ONLY y timeouts: 47 migraciones correctas, 66 tablas/752 columnas escalares sin nombres faltantes/adicionales, 129 FKs validadas y 219 índices públicos válidos/listos. Inventario incluye infraestructura gestionada y grants/RLS. No se leyeron filas del negocio ni se probaron endpoints públicos. No certifica uso real de las 66 funciones ni exposición HTTP/ausencia de filtraciones.
+
+AST TypeScript sobre 459 archivos propios, SQL/relaciones y revisión manual de casos especiales; alcanzabilidad por archivo desde 128 entradas Next/proxy, no por ejecución de funciones. Inventario Markdown validado contra esquema: 66 modelos únicos, sin omisiones, clasificación A=61/L=2/G=1/O=1/P=1. Estadísticas PostgreSQL agregadas no se tratan como prueba de tabla vacía o uso atribuible al runtime.
+
+Informes privados en temporal OpenCode: `table-audit-vitest.json`, `table-catalog-remote.json`, `table-access-private.json`, `table-usage-static.json` y `table-usage-classified.json`; scripts auxiliares fuera de Git. Sin modificación de código funcional, datos, esquema, políticas/grants, variables, seeds, commit/push o despliegue. [Conclusiones y límites](audits/database-and-product-2026-12-31.md).
+
 ## Rectificaciones de aportaciones al fondo
 
 **31-12-2026, verificación local:** **1.719 pruebas aprobadas en 180 archivos, 0 fallos/pendientes**; TypeScript, ESLint, Prisma y build correctos. Suite completa después de generar Prisma durante build, con DB local inoperante y Storage vacío:

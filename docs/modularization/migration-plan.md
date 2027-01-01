@@ -2,6 +2,8 @@
 
 Cada paso conserva comportamiento con el contrato predeterminado. No hay migración de datos ni retirada de rutas en el piloto.
 
+**Revisión 31-12-2026:** los pasos del piloto describen el plan original. El [estado actual y siguientes entregas](product-roadmap-2026-12-31.md) prioriza el hallazgo de permisos de base, mantiene Encargos como siguiente extracción e incorpora Personal y las decisiones financieras posteriores. No se han ejecutado nuevas extracciones en la auditoría.
+
 | Paso / objetivo | Áreas / dependencias | Riesgos | Verificación y criterio de finalización | Reversión |
 |---|---|---|---|---|
 | 0. Línea base | docs, schema, handlers, tests; Git limpio | Confundir catálogo documental con módulos extraíbles | Inventario contrastado, acoplamientos/tenant documentados; leer guías Next instaladas | Solo documentación, sin datos |
