@@ -32,6 +32,7 @@ let baselineMigrations = ""
 let backup = ""
 let stagedMigrations = ""
 let originalCatalog: unknown
+let failedAttemptId = ""
 const retirementName = "20270101000000_retire_payment_approval"
 const recoveryName = "20270101010000_restore_empty_payment_approval"
 
@@ -236,7 +237,7 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
     }, null, 2), { mode: 0o600 })
   })
 
-  it("aplica el SQL protegido como migración 48 solo en la copia local, sin tocar las 47 anteriores", async () => {
+  it("conserva un intento fallido sin habilitación y solo lo marca revertido tras verificar el rollback", async () => {
     const before = await detail()
     stagedMigrations = path.join(directory, "migrations")
     cpSync(baselineMigrations, stagedMigrations, { recursive: true })
@@ -245,19 +246,44 @@ describe("Paquete de retirada y recuperación, esquema completo en base local ai
     const versioned = readFileSync(path.join(root, "prisma/migrations", retirementName, "migration.sql"), "utf8")
     expect(versioned).toBe(retirement)
     writeFileSync(path.join(target, "migration.sql"), versioned, { mode: 0o600 })
-    const approvedUrl = new URL(childUrl)
-    approvedUrl.searchParams.set("options", "-c fans.retire_payment_approval=approved-after-a2")
-    configure(candidateFile, stagedMigrations, approvedUrl)
-    prisma(["migrate", "deploy"])
+    // Reproduce el destino que no transmite options de arranque: la marca no existe.
+    configure(candidateFile, stagedMigrations)
+    expect(() => prisma(["migrate", "deploy"])).toThrow("Falló Prisma en el ensayo local")
+    expect(await catalog()).toEqual(originalCatalog)
+    expect(await detail()).toEqual(before)
+    const failed = (await pool.query(`SELECT id,checksum,finished_at,rolled_back_at,applied_steps_count
+      FROM public."_prisma_migrations" WHERE migration_name=$1`, [retirementName])).rows
+    expect(failed).toEqual([{
+      id: expect.any(String), checksum: createHash("sha256").update(retirement).digest("hex"),
+      finished_at: null, rolled_back_at: null, applied_steps_count: 0,
+    }])
+    failedAttemptId = failed[0].id
+    prisma(["migrate", "resolve", "--rolled-back", retirementName])
+    const reverted = (await pool.query(`SELECT id,checksum,finished_at,rolled_back_at,applied_steps_count
+      FROM public."_prisma_migrations" WHERE id=$1`, [failedAttemptId])).rows
+    expect(reverted).toEqual([{ ...failed[0], rolled_back_at: expect.any(Date) }])
+    expect(await catalog()).toEqual(originalCatalog)
+    expect(await detail()).toEqual(before)
+  }, 60000)
+
+  it("aplica el mismo SQL habilitado en su sesión y registra la migración 48 sin borrar el intento revertido", async () => {
+    const before = await detail()
+    // Mantiene SQL/checksum y todos los controles; SET y DDL comparten cliente/sesión.
+    await retire()
+    configure(candidateFile, stagedMigrations)
+    prisma(["migrate", "resolve", "--applied", retirementName])
 
     expect(await catalog()).toEqual([])
     expect(await detail()).toEqual(before)
     const history = (await pool.query(`SELECT checksum,finished_at,rolled_back_at FROM public."_prisma_migrations"
-      WHERE migration_name=$1`, [retirementName])).rows
+      WHERE migration_name=$1 AND finished_at IS NOT NULL AND rolled_back_at IS NULL`, [retirementName])).rows
     expect(history).toEqual([{
       checksum: createHash("sha256").update(retirement).digest("hex"), finished_at: expect.any(Date), rolled_back_at: null,
     }])
     expect((await pool.query('SELECT COUNT(*) AS count FROM public."_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count).toBe("48")
+    expect((await pool.query(`SELECT id FROM public."_prisma_migrations"
+      WHERE id=$1 AND rolled_back_at IS NOT NULL AND finished_at IS NULL AND applied_steps_count=0`, [failedAttemptId])).rows)
+      .toEqual([{ id: failedAttemptId }])
   }, 60000)
 
   it("recupera después de la migración confirmada mediante otra migración, sin reescribir historial", async () => {

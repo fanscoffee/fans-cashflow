@@ -1,16 +1,16 @@
 # Retirada gradual de tablas — plan de ejecución
 
-**01-01-2027 · Retirada definitiva autorizada condicionalmente y preparada: 65 modelos/48 migraciones versionadas.** Supabase sigue con la tabla y 47 migraciones aplicadas; falta cerrar comprobación operativa del despliegue antes de aplicar. A1 incluida en main `8926c01`, Production/success según GitHub. Continúa la [revisión de candidatas](priority-table-retirement-2026-12-31.md); no reemplaza sus condiciones de conservación. Las secciones anteriores de «paquete inactivo» son evidencia histórica.
+**01-01-2027 · PaymentApproval retirada y verificada con autorización, 14:44:40 UTC.** 65 modelos y **48 migraciones completas, 0 pendientes/sin resolver** en Supabase. Se conserva un intento fallido como revertido; no se borra historial ni se modifican las 47 anteriores. Producción mantiene A1 compatible (`8926c01`); esquema/migración definitiva publicados en `juan` (`a10038e`), sin fusionar main. Continúa la [revisión de candidatas](priority-table-retirement-2026-12-31.md); las secciones de «paquete inactivo»/«bloqueo» describen fases anteriores.
 
 ## Alcance actual
 
-Se empieza exclusivamente por **`PaymentApproval`**, sin modificar las otras candidatas ni la base:
+Se ha retirado exclusivamente **`PaymentApproval`**, sin modificar las otras candidatas ni filas de negocio:
 
 - [GET de detalle](../../src/app/api/pagos/[id]/route.ts) deja de incluir la relación de aprobaciones y entrega **`approvals: []`** explícitamente.
 - Conserva todas las demás propiedades y relaciones consultadas, campos históricos de exceso y controles de sesión/EXECUTE por entidad.
 - No cambia PATCH de anulación, pagos, aplicaciones, movimientos, saldos, auditoría o reglas de anticipos.
-- Se retiran dos mocks de escritura de aprobaciones que ya no tenían consumidor. La fase definitiva posterior retira modelo y relaciones de Prisma; **la tabla real sigue presente hasta aplicar**.
-- La retirada protegida ya está versionada como migración 48. Build genera el cliente, no la aplica; `migrate deploy` sí intentaría hacerlo y requiere habilitación explícita.
+- Se retiran dos mocks de escritura de aprobaciones que ya no tenían consumidor. Modelo, dos relaciones Prisma y **tabla real ya retirados**.
+- La retirada protegida es la migración 48, ya completa en este destino. Build solo genera cliente. Otros destinos requieren sus propias comprobaciones/habilitación antes del DDL.
 
 **No desplegar suponiendo que la tabla sigue vacía.** El cero del 31-12-2026 es una instantánea. Antes de activar la respuesta vacía hay que confirmar de nuevo, con autorización, que no hay aprobaciones ni escritores/consumidores externos. Si aparecen registros, **detener la retirada y preservar su consulta**; no ocultarlos con la nueva respuesta.
 
@@ -21,9 +21,9 @@ Esta primera entrega no incluye nueva consulta de Supabase, autorización de des
 | Fase | Trabajo | Estado | Condición para avanzar |
 |---|---|---|---|
 | A1 | Quitar lectura runtime de PaymentApproval, respuesta compatible y regresiones | **Publicada a origin/juan en `d850dc5`** | Verificar despliegue, no deducirlo del push |
-| A2 | Revalidar vaciedad, identificar consumidores y desplegar A1 sin DDL | **Código en main y deployment Production success; sin prueba autenticada de operativa** | Confirmar destino/versión efectiva y procesos antiguos; renovar preflight y copia antes de ejecutar |
-| A3 | Preparar modelo/migración protegida y recuperación; ensayo SQL local | **Definitiva preparada con autorización expresa: 65 modelos/48 migraciones, cliente/tests/build correctos** | Publicación a juan autorizada, sin inferir main/producción ni aplicación |
-| A4 | Aplicar solo retirada de PaymentApproval y verificar | **Autorizada condicionalmente, sin ejecutar: bloqueo operativo de despliegue** | Cerrar alias/versión efectiva y procesos antiguos; revalidar backup/destino y cero bajo bloqueo |
+| A2 | Revalidar vaciedad, consumidores y despliegue compatible | **Alias/SHA confirmado por captura Current Production y usuario confirma solo dominio habitual** | Límites: no auditoría independiente de cada despliegue antiguo ni detalle con sesión real; 401 remoto verificado |
+| A3 | Preparar modelo/migración protegida y recuperación; ensayo SQL local | **Publicada en juan `a10038e`, 65 modelos/48 migraciones, cliente/tests/build correctos** | Llevar esquema/migración a main por el flujo de revisión habitual; no se fusiona implícitamente |
+| A4 | Aplicar solo retirada de PaymentApproval y verificar | **Aplicada/verificada, 48 completas y sin pendientes/sin resolver; intento fallido conservado como revertido** | No editar SQL/checksums aplicados ni ampliar autorización a otras candidatas |
 | B | AuthorizationParameter: retirar PARAMETRO conservando GET/POST REGLA y matriz de anticipos | **Pendiente** | Compatibilidad y ensayos propios antes de su DDL |
 | C | RecurringContract y contractId, conservando el justificante «Contrato» | **Pendiente de decisión funcional** | Confirmar descarte de recurrencia, compatibilidad de altas/lecturas y ausencia de vínculos |
 
@@ -39,6 +39,8 @@ Antes de tocar el despliegue:
 - [x] Publicar solo el código compatible, sin migración; mantener la tabla. Commit `d850dc5`, push y referencia remota verificados.
 - [ ] Verificar el detalle con permisos autorizados y denegación sin sesión/EXECUTE, sin registrar pagos de prueba reales.
 - [ ] Identificar servidores, trabajos y versiones antiguas; no dar por hecho que un despliegue elimina todos los procesos anteriores.
+
+**Cierre operativo posterior:** captura del detalle de Vercel confirma Ready/Latest, Production/Current, dominio habitual y fuente `main`/`8926c01`. Usuario confirma no usar Preview antiguas ni aplicaciones locales conectadas a esta base. Es evidencia visual y declaración operativa, no una inspección independiente de todas las instancias. El listado de Obrador carga vacío; el detalle autorizado no se prueba con registros reales. Tras aplicar se verifica **401 sin sesión** en el endpoint de detalle, sin ID real ni filas de negocio.
 
 La respuesta `approvals: []` **no es evidencia de vaciedad**, porque ya no consulta la tabla. El recuento debe hacerse independientemente.
 
@@ -147,6 +149,26 @@ Tras explicar el alcance, el usuario elige **«Sí, autorizar esta retirada»**:
 **Bloqueo de aplicación:** `/login` en el dominio habitual responde HTTP 200; el deployment inmutable etiquetado Production redirige a protección SSO. Sin intentar eludirla. No hay CLI, token o conexión de gestión Vercel configurados en este entorno: no se certifica alias→deployment/SHA ni drenaje/versiones antiguas con los datos públicos disponibles. La captura del listado de Obrador no verifica el detalle ni esa relación. **No se ejecuta `migrate deploy` en Supabase mientras falte esta comprobación**, aunque la retirada ya esté autorizada condicionalmente.
 
 La migración ya está en la ruta activa: un `migrate deploy` sin la marca fallará y puede dejar registro fallido en Prisma aunque la transacción DDL revierta. No usarlo como preflight, no configurar la marca permanentemente ni alterar historial para ocultar fallos. `build`/`postinstall` no aplican SQL. Revisar la evidencia de Vercel (alias actual/versiones antiguas), renovar vaciedad/copia si procede y solo entonces aplicar/verificar 48 sin SQL manual desde Studio.
+
+### Aplicación completada, incidencia y resolución conservada
+
+1. **Cierre del bloqueo:** el usuario aporta captura de Vercel con **Ready/Latest, Production/Current**, dominio `caja.fanscoffee.es`, alias main y deployment `fans-cashflow-lv5vjkg45-…`, fuente **main `8926c01`**. Confirma después **«Sí, solo el dominio habitual»**, sin Preview antiguas ni apps locales con esta base. GitHub vuelve a confirmar ese SHA y el handler compatible (`approvals: []`, sin include legacy). No se promueve `a10038e` a producción ni se audita técnicamente cada deployment antiguo.
+2. Preflight READ ONLY/TLS renovado: **0 filas exactas**, runtime/CLI coincidentes, 47 completas y únicamente retirada 48 pendiente, checksums correctos. Copia persistente disponible/huellas correctas y catálogo de la tabla todavía idéntico al respaldado.
+3. La CLI nativa de macOS falla en un **status previo** con P1011/TLS, sin DDL. Se usa Prisma **7.10.0** en contenedor Linux local con imagen/base fijadas, certificado raíz de la cadena ya verificada y validación TLS estricta, sin desactivarla ni introducir servicio/proveedor nuevo. El primer deploy Linux aborta la transacción y deja intento 48 sin finalizar, **0 pasos**; diagnóstico por ambas conexiones confirma tabla vacía/catálogo idéntico y resto del esquema/permisos/historial original intactos.
+4. La sonda READ ONLY del pooler de sesión devuelve **NULL** para la marca enviada por `options` de arranque. El error original de Prisma solo informa transacción abortada y no guarda logs SQL en ese intento; no se inventa una traza más concreta. La conexión directa estándar probada no resuelve DNS (ENOTFOUND), sin escrituras. No se quita la puerta de aprobación ni se edita el SQL para sortearla.
+5. Se pide autorización específica para corregir y conservar el intento; usuario elige **«Sí, corregir y completar»**. Ensayo local nuevo reproduce fallo → verifica rollback → `migrate resolve --rolled-back` → habilita marca y ejecuta SQL idéntico en la **misma sesión** → `migrate resolve --applied`. **33 pruebas SQL correctas** (18 retirada, 6 paquete, 9 previas), TypeScript/ESLint correctos. Contenedor/red/datos sintéticos retirados.
+6. Aplicación real con ese procedimiento, tras revalidar copia/catálogo/cero/identidad y conservar las 47 originales. Un intento de conexión con `options` vacío fue rechazado por el pooler antes de modificar historial/DDL; se omite ese parámetro vacío, sin cambiar SQL/checksums. El intento fallido anterior se **marca revertido mediante Prisma**, no se borra. Se ejecuta literalmente la migración versionada con SET previo de aprobación en el mismo cliente, BEGIN/READ COMMITTED, lock antes de vaciedad, timeouts, controles de contrato y DROP RESTRICT. Se limpia la marca de sesión y Prisma registra la aplicación con el checksum original.
+
+**Verificación final, 01-01-2027 14:44:40 UTC:** **48 migraciones completas, 0 pendientes y 0 sin resolver** por runtime/CLI con TLS verificado; `prisma migrate status` Linux correcto. Hay **49 registros de historial**, no 49 migraciones completas: 48 completas y el intento 48 previo conservado como revertido (0 pasos). Las 47 entradas originales permanecen idénticas.
+
+- PaymentApproval ausente en ambas conexiones, vacía antes del DROP y comprobada de nuevo bajo el bloqueo por el SQL.
+- Catálogo completo de las **66 tablas supervivientes de public** (65 de aplicación + `_prisma_migrations`) y enums idénticos: columnas/defaults, propietario/ACL, constraints/FKs/índices, RLS/políticas y triggers propios. No se afirma identidad fila a fila durante la operativa concurrente: **la operación no lee ni modifica filas de negocio**.
+- SELECT **LIMIT 0** correcto en 11 tablas relacionadas del detalle (Payment, aplicaciones, movimientos, acreedor/medio/cuenta, User, Invoice, CurrentExpense y Advance), sin registros individuales. GET remoto de detalle **sin cookies/sesión devuelve 401** antes de consultar el ID ficticio. No prueba detalle autorizado real, navegador o permisos EXECUTE con usuarios reales.
+- Copia real/manifest/catálogo/SQL compensatorio siguen fuera de Git en almacenamiento local persistente privado; resultado de aplicación añadido allí. Sin backup remoto nuevo ni cambios de permisos/variables/roles/contraseñas. Contenedores CLI propios retirados; imagen local de herramienta conservada, sin credenciales incorporadas.
+
+Evidencia privada: `payment-approval-authorized-completion-wqcpOu/{before,reverted,after,result}.json` y logs Prisma; diagnóstico anterior `payment-approval-real-application-dFquRw/failure-diagnostic-private.json`; `postgres-security-QFKxaF/vitest.json` (33 SQL) y `payment-approval-completed-vitest.json` (suite habitual posterior). No publicar configuraciones ni copias reales.
+
+**Pendiente de código:** producción conserva A1 compatible en `8926c01` y la retirada definitiva se publicó en `juan` `a10038e`; llevar esquema/migración a main mediante revisión habitual antes de operar futuras migraciones desde esa rama. No ejecutar la herramienta de preflight antigua que exige la existencia de PaymentApproval sobre el destino ya retirado. AuthorizationParameter y RecurringContract siguen intactas; su retirada requiere fases y autorizaciones propias.
 
 ## Reversión
 

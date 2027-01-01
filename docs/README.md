@@ -48,7 +48,7 @@ Calendario semanal añadido localmente: gestores planifican todo el equipo y pub
 | [Auditoría de tablas y producto, 31-12-2026](audits/database-and-product-2026-12-31.md) | Catálogo Supabase contrastado con código, permisos y decisiones de conservación |
 | [Inventario exhaustivo de tablas](audits/table-inventory-2026-12-31.md) | 66 modelos, uso directo/relacional/reservas y objetos gestionados de Supabase |
 | [Revisión de retirada de tablas prioritarias](audits/priority-table-retirement-2026-12-31.md) | Recuentos exactos, historial y dependencias de contratos, aprobaciones y parámetros; sin borrar |
-| [Retirada gradual: fases y puntos de parada](audits/table-retirement-rollout-2027-01-01.md) | Retirada definitiva autorizada condicionalmente, 65 modelos/48 migraciones; aplicación pendiente por bloqueo operativo del despliegue |
+| [Retirada gradual: fases y puntos de parada](audits/table-retirement-rollout-2027-01-01.md) | PaymentApproval retirada/verificada, 48 completas; intento revertido conservado y otras candidatas intactas |
 | [Hoja de ruta de producto actualizada](modularization/product-roadmap-2026-12-31.md) | Propiedad de datos, Encargos/Personal siguientes y condiciones por incremento |
 
 ## Cómo encontrar un comportamiento

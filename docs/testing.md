@@ -2,6 +2,16 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Retirada aplicada — fallo reproducido y reparación auditada
+
+**01-01-2027: 33 SQL reales en 3 archivos y 1.732 habituales en 181 archivos**, sin fallos/pendientes; TypeScript y ESLint correctos. Build anterior del mismo código de aplicación correcto; esta continuación solo cambia prueba/documentación, no repite build. Informes privados `postgres-security-QFKxaF/vitest.json` y `payment-approval-completed-vitest.json`.
+
+El paquete SQL ahora tiene **6 pruebas**: añade reproducción del intento 48 fallido sin marca, comprueba rollback de esquema/detalle y 0 pasos, usa Prisma para marcarlo revertido, ejecuta el **mismo SQL** con habilitación en la misma sesión y registra 48 aplicada mediante Prisma. Comprueba checksum, conservación del intento revertido y detalle completo, además de recuperación compensatoria 49 local y rechazo ante filas. Las 18 pruebas de retirada y 9 de seguridad anteriores siguen pasando. Solo PostgreSQL desechable local/datos sintéticos; contenedor/red/tmpfs retirados.
+
+**Aplicación remota separada autorizada, verificada 14:44:40 UTC:** tabla ausente, **48 completas/0 pendientes/sin resolver**, intento fallido conservado como revertido y 47 originales intactas. Dos conexiones TLS coinciden; catálogo de otras tablas/RLS/ACL/constraints/índices/enums preservado, SELECT LIMIT 0 en 11 relaciones y status Prisma correctos. 401 HTTP real sin sesión en detalle, sin ID real; no sesión autorizada/detalle real/navegador ni comparación fila a fila. Backup real privado persistente disponible; artefactos jamás en Git.
+
+Mac nativo P1011/TLS sin DDL, resuelto usando CLI Linux local con validación estricta. Pooler no transmite marca de arranque; corrección ensayada/aplicada usa SET en la misma sesión y conserva íntegra la puerta de aprobación. Logs e historial conservan la incidencia; no se alteran SQL/checksums para hacerla pasar. [Evidencia y límites](audits/table-retirement-rollout-2027-01-01.md#aplicación-completada-incidencia-y-resolución-conservada).
+
 ## Retirada definitiva versionada — cliente actual sin modelo
 
 **01-01-2027: 1.732 habituales en 181 archivos y 32 SQL en 3 archivos**, todas correctas; generación Prisma, TypeScript, ESLint y **build Next 16.5.3 correctos** con esquema principal de 65 modelos. Suite habitual/build con DB local inoperante, Storage vacío y controles de prueba; build carga configuración normal de Next con destinos reales anulados por variables de entorno. Sin SQL remoto aplicado.
