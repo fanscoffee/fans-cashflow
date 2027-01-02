@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react"
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react"
+import type { ReactNode } from "react"
 import { http, HttpResponse } from "msw"
 import { setupServer } from "msw/node"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
@@ -16,6 +17,18 @@ vi.mock("next-auth/react", () => ({
 vi.mock("@/lib/csv", () => ({
   downloadBlob: vi.fn(),
   downloadCSV: vi.fn(),
+}))
+
+// Comprobar datos/series sin depender de las dimensiones SVG de jsdom.
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  BarChart: ({ data, children }: { data: unknown; children: ReactNode }) =>
+    <div data-testid="bar-chart" data-chart={JSON.stringify(data)}>{children}</div>,
+  Bar: ({ dataKey, stackId, name }: { dataKey: string; stackId?: string; name: string }) =>
+    <span data-testid="bar-series" data-key={dataKey} data-stack={stackId} aria-label={name} />,
+  PieChart: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Pie: () => null, Cell: () => null, XAxis: () => null, YAxis: () => null,
+  CartesianGrid: () => null, Tooltip: () => null, Legend: () => null,
 }))
 
 const mockDashboardData = {
@@ -179,5 +192,104 @@ describe("Dashboard", () => {
     const targetYear = String(currentYear - 1)
     fireEvent.change(yearSelect, { target: { value: targetYear } })
     expect((yearSelect as HTMLSelectElement).value).toBe(targetYear)
+  })
+
+  it("shows Gestoría in monthly sources and stacks it once with other daily expenses", async () => {
+    server.use(http.get("/api/dashboard", () => HttpResponse.json({
+      ...mockDashboardData,
+      summary: { totalShifts: 0, totalRevenue: 0, totalExpenses: 450, netProfit: -450 },
+      dailyData: [{
+        day: "10 jul", revenue: 0, expenses: 450, operatingExpenses: 50, accountingExpenses: 400,
+        morning: 0, afternoon: 0,
+      }],
+      expenseSources: [
+        { name: "Caja (histórico)", total: 0 },
+        { name: "Gastos corrientes", total: 50 },
+        { name: "Facturas de Gestoría", total: 400 },
+      ],
+      exportExpenses: [{ origen: "Gestoría", factura: "JUL-01", importe: 400 }],
+    })))
+    render(<Dashboard />)
+    const breakdown = await screen.findByRole("region", { name: "Gastos del mes por origen" })
+    expect(within(breakdown).getByText("Facturas de Gestoría")).toBeInTheDocument()
+    expect(within(breakdown).getByText("400.00 €")).toBeInTheDocument()
+    expect(screen.getByText("Resultado del mes")).toBeInTheDocument()
+    expect(screen.queryByText("Beneficio Neto")).not.toBeInTheDocument()
+    expect(screen.getByText("450.00 €")).toBeInTheDocument()
+    expect(screen.getByText(/por fecha de factura/)).toBeInTheDocument()
+    const dailyChart = screen.getAllByTestId("bar-chart").find((chart) => {
+      const points = JSON.parse(chart.getAttribute("data-chart") || "[]")
+      return points[0]?.accountingExpenses === 400
+    })!
+    const series = within(dailyChart).getAllByTestId("bar-series")
+    expect(series.map((bar) => bar.getAttribute("data-key"))).toEqual(["revenue", "operatingExpenses", "accountingExpenses"])
+    expect(series[1]).toHaveAttribute("data-stack", "expenses")
+    expect(series[2]).toHaveAttribute("data-stack", "expenses")
+    expect(series[0]).toHaveAttribute("data-stack", "revenue")
+    fireEvent.click(screen.getByText("Exportar Gastos"))
+    expect(downloadCSV).toHaveBeenLastCalledWith(
+      [{ origen: "Gestoría", factura: "JUL-01", importe: 400 }],
+      expect.any(String),
+    )
+  })
+
+  it("keeps historical response aliases usable without the new breakdown", async () => {
+    server.use(http.get("/api/dashboard", () => HttpResponse.json({
+      resumen: { totalTurnos: 2, totalIngresos: 100, totalGastos: 25, beneficioNeto: 75 },
+      dailyData: [{ dia: "01 jul", ingresos: 100, gastos: 25, mañana: 100, tarde: 0 }],
+      turnoData: [{ name: "Mañana", value: 100 }],
+      expenseData: [{ proveedor: "Anterior", total: 25 }], exportData: [], exportExpenses: [],
+    })))
+    render(<Dashboard />)
+    expect(await screen.findByText("75.00 €")).toBeInTheDocument()
+    expect(screen.getByText("Anterior")).toBeInTheDocument()
+    const daily = JSON.parse(screen.getAllByTestId("bar-chart")[0].getAttribute("data-chart")!)
+    expect(daily[0]).toMatchObject({ operatingExpenses: 25, accountingExpenses: 0 })
+  })
+
+  it("does not display or export the previous month when the next month fails", async () => {
+    render(<Dashboard />)
+    expect(await screen.findByText("5000.00 €")).toBeInTheDocument()
+    server.use(http.get("/api/dashboard", () => HttpResponse.json({ error: "Fallo" }, { status: 500 })))
+    const nextMonth = String(new Date().getMonth() === 0 ? 2 : 1)
+    fireEvent.change(screen.getByRole("combobox", { name: "Mes del dashboard" }), { target: { value: nextMonth } })
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar el resumen del mes")
+    expect(screen.queryByText("5000.00 €")).not.toBeInTheDocument()
+    expect(screen.queryByText("Turnos")).not.toBeInTheDocument()
+    expect(screen.getByText("Exportar Turnos")).toBeDisabled()
+    expect(screen.getByText("Exportar Gastos")).toBeDisabled()
+    // Los filtros permanecen disponibles para recuperarse sin recargar la página.
+    server.use(http.get("/api/dashboard", () => HttpResponse.json(mockDashboardData)))
+    fireEvent.change(screen.getByRole("combobox", { name: "Mes del dashboard" }), { target: { value: String(new Date().getMonth() + 1) } })
+    expect(await screen.findByText("5000.00 €")).toBeInTheDocument()
+  })
+
+  it("ignores a slow response for a month that is no longer selected", async () => {
+    let releaseSlow!: () => void
+    const slowGate = new Promise<void>((resolve) => { releaseSlow = resolve })
+    const firstMonth = new Date().getMonth() + 1
+    const slowMonth = firstMonth % 12 + 1
+    const finalMonth = slowMonth % 12 + 1
+    let slowStarted = false
+    server.use(http.get("/api/dashboard", async ({ request }) => {
+      const month = Number(new URL(request.url).searchParams.get("month"))
+      if (month === slowMonth) {
+        slowStarted = true
+        await slowGate
+      }
+      return HttpResponse.json({
+        ...mockDashboardData,
+        summary: { ...mockDashboardData.summary, totalRevenue: month === finalMonth ? 7000 : 5000 },
+      })
+    }))
+    render(<Dashboard />)
+    await screen.findByText("5000.00 €")
+    fireEvent.change(screen.getByRole("combobox", { name: "Mes del dashboard" }), { target: { value: String(slowMonth) } })
+    await waitFor(() => expect(slowStarted).toBe(true))
+    fireEvent.change(screen.getByRole("combobox", { name: "Mes del dashboard" }), { target: { value: String(finalMonth) } })
+    await screen.findByText("7000.00 €")
+    await act(async () => { releaseSlow(); await slowGate })
+    expect(screen.getByText("7000.00 €")).toBeInTheDocument()
+    expect(screen.queryByText("5000.00 €")).not.toBeInTheDocument()
   })
 })

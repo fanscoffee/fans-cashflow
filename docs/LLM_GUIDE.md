@@ -1,6 +1,6 @@
 # Guía de contexto y continuidad para LLM
 
-Último contraste documental: **01-01-2027**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
+Último contraste documental: **02-01-2027**. Esta guía orienta el trabajo; no sustituye la implementación ni certifica despliegues. Empezar por [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) para conceptos e invariantes.
 
 ## Lectura mínima antes de cambiar código
 
@@ -16,6 +16,7 @@ Ante una contradicción, contrastar código y migraciones y corregir la document
 
 | Decisión | Estado y motivo | Fuente |
 |---|---|---|
+| Todas las capturas de Gestoría son gastos mensuales | Confirmación del 02-01-2027: adicionales a Gastos corrientes, se suman por fecha documental (no creación), vinculadas o no, sin exigir conformidad ni sumar otra vez Invoice/Payment. Corrientes con/sin turno por devengo y estados registrados/históricos pagados/cerrados. Gráficos/CSV Gastos comparten total, KPI «Resultado del mes», no beneficio fiscal. Cambio local sin migración | [Fórmulas](flows/exports.md#dashboard-operativo) |
 | Auditar antes de limpiar/modularizar | Auditoría de `4bb15ca` y catálogo remoto: 66 modelos presentes sin tablas de negocio extra, clasificación por uso directo/relacional/reservas. No autoriza eliminar tablas ni cambiar permisos. Hallazgo prioritario de 41 tablas públicas sin RLS con grants cliente, exposición HTTP no probada. Propiedad completa y plan: Encargos → Personal → resto por fases, solo Cupones desactivable hoy | [Auditoría](audits/database-and-product-2026-12-31.md), [inventario](audits/table-inventory-2026-12-31.md), [producto](modularization/product-roadmap-2026-12-31.md) |
 | Rectificar depósitos sin borrar el original | Implementación local aprobada: gestores introducen importe real/motivo, revisan impacto y confirman con versión de depósito/fondo/turno. Ledger separado, saldo del abierto o pendiente una sola vez para próxima apertura/reapertura; no recalcula cierres anteriores ni representa retirada/gasto. Nueva migración aplicada/verificada con autorización posterior, 47 al día; coordinar despliegue, no editar SQL aplicado. Ningún dato/rol real consultado o corregido | [Flujo/activación](flows/shifts-fund.md#corregir-una-aportación) |
 | Una persona puede trabajar en ambos equipos | Implementación local aprobada: pertenencias configurables en un único perfil, independientes del rol; fallback habitual si no configurado. Compartida en paletas, referencias ajenas de solo consulta sin cobertura propia, horario personal combinado. Locks de persona y solapes cruzados en publicación; vacaciones/festivos únicos. Migración aplicada/verificada con autorización posterior, 46 al día; no se consultaron/configuraron personas reales. Coordinar despliegue, no editar SQL aplicado | [Flujo/activación](flows/employee-profile.md#equipos-compartidos) |
@@ -49,6 +50,7 @@ Una **pantalla** nueva no equivale a un **módulo comercial** nuevo. Gastos corr
 
 | Necesidad | Implementación a revisar | Documentación |
 |---|---|---|
+| Resumen mensual, gráficos y gastos de Gestoría | `src/app/api/dashboard/route.ts`, `src/components/dashboard.tsx`, `src/lib/accounting-invoices.ts` | [Dashboard](components/dashboard.md), [fórmulas](flows/exports.md#dashboard-operativo) |
 | Ubicación de Gastos o Facturas | `src/app/(dashboard)/{admin,socio}/{gastos,facturas}/page.tsx`, `src/components/app-header.tsx` | [Gastos admin](pages/admin-expenses.md), [gastos socio](pages/partner-expenses.md), [cabecera](components/app-header.md) |
 | Buscar/registrar/editar/anular un gasto | `src/components/inventory/current-expenses-tracking.tsx`, `src/components/inventory/current-expense-form.tsx`, `src/app/api/pagos/gastos/**`, `src/lib/payments.ts` | [Seguimiento](components/current-expenses-tracking.md), [formulario](components/current-expense-form.md), [API pagos](api/payments.md) |
 | Gasto desde turno | `src/app/api/shifts/[shiftId]/gastos/route.ts`, `src/lib/shift-fund.ts` y formulario compartido | [Turnos/fondo](flows/shifts-fund.md), [pagos](flows/payments.md) |
@@ -92,6 +94,8 @@ Las llaves y `**` en esta tabla abrevian familias de archivos; no son URLs de la
 - El listado presenta alertas persistidas: no es una auditoría global del histórico ni una orden de borrar/fusionar. Una factura operativa coincidente por sí sola mantiene un aviso informativo, no el conflicto de captura duplicada.
 
 ## Verificar y entregar sin perder contexto
+
+**Último cambio local (02-01-2027): dashboard mensual incluye Gestoría + Gastos corrientes**, adicionales por confirmación del usuario. Capturas por date y su total recalculado igual que el listado; no filtrar por vínculo/conformidad ni sumar Invoice/Payment. Corrientes por devengo con/sin turno, una sola consulta; calendario UTC completo, desglose mensual y gastos diarios apilados. Resultado/resumen/CSV coherentes; no saldo bancario ni beneficio fiscal. AbortController/limpieza/error impiden mostrar otro mes tras fallo/respuesta tardía. **1.732 pruebas/181, TypeScript/lint/build correctos**, sin SQL/datos reales ni commit/push/despliegue nuevos. La retirada previa de Pagos sí se publicó por petición posterior en `98c9f5e` a origin/juan; no acredita despliegue. [Detalle](flows/exports.md#dashboard-operativo).
 
 **Último cambio local (01-01-2027): Pagos operativo retirado por petición explícita**, gastos anotados ya pagados, sin segunda ejecución. Menú/panel/capability payments eliminados, redirecciones a Gastos, POST/servicio 410 sin DB de negocio; dashboard/documentos sin gastos pagables. Gastos conserva datos/estados/fondo/CRUD y servicios compartidos; sin SQL, migración, consultas remotas, commit/push/despliegue de esta entrega. **1.715 pruebas/181, TypeScript/lint/build correctos**; regresiones de redirección/no-DB sustituyen las antiguas de ejecución. No confundir con retirada previa de PaymentApproval ya aplicada. [Alcance](flows/payments.md#retirada-del-módulo-operativo-de-pagos).
 

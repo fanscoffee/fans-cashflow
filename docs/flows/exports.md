@@ -2,9 +2,21 @@
 
 ## Dashboard operativo
 
-Mes/año → GET dashboard G. Suma ingresos de Shift y gastos de turno legacy/actuales no VOID, incluye abiertos. No incorpora todos los gastos extra ni facturas del circuito de pagos. «Beneficio» = ingresos declarados − esos gastos, **no resultado contable integral**.
+**Decisión del 02-01-2027:** todas las facturas incluidas en Gestoría representan gastos mensuales; el usuario confirma que son **adicionales** a Gastos corrientes. Mes/año → GET dashboard G, con límites UTC `[primer día, primer día siguiente)` para los campos de fecha documental.
 
-CSV turnos/gastos se genera con arrays del payload en navegador; no vuelve a consultar. Error de lectura puede dejar datos previos, por eso periodo de selección no prueba frescura si hubo fallo.
+- Ingresos: efectivo + Caixa + Santander de Shift por fecha del turno, incluidos abiertos.
+- Caja histórica: `Shift.cashExpense` + `Expense` de los turnos del mes, como antes.
+- Gastos corrientes: consulta independiente por **accrualDate**, con o sin turno, REGISTERED/PAID/CLOSED y estados anteriores PENDING_AUTHORIZATION/AUTHORIZED. Excluye DRAFT/REJECTED/VOID. No vuelve a sumarlos desde la relación del turno.
+- Gestoría: **todas** las AccountingInvoice por **date**, no createdAt, sin filtrar entidad/tipo/origen/estado de conciliación ni exigir vínculo o conformidad. Importe igual al listado de Gestoría: bases + IVA estándar/otros − IRPF mediante `calculateAccountingTotals`; no suma otra vez los impuestos ni usa un total histórico desactualizado.
+- No se consulta/suma además Invoice ni Payment: una captura vinculada no genera una segunda fila por su copia operativa. Facturas operativas sin captura quedan fuera de esta métrica. No se infieren duplicados por nombre/importe ni se eliminan capturas confirmadas como duplicadas.
+
+**Resultado del mes** = ingresos declarados − las tres fuentes de gastos, acumuladas en céntimos. La API conserva `netProfit`/aliases históricos, pero UI no lo llama beneficio neto: incluye IVA/retenciones documentales, no acredita fecha de pago, saldo bancario, amortizaciones ni resultado contable/fiscal.
+
+Gráficos: calendario completo y ordenado del mes, también días sin turnos; ingresos frente a gastos apilados (corrientes/caja + Gestoría), desglose mensual por tres orígenes con importes textuales y tabla de proveedor/categoría. Reparto mañana/tarde y venta-inventario conservan sus fuentes, sin asignar facturas a un turno ficticio.
+
+CSV turnos/gastos se genera con arrays del payload en navegador. **Exportar Gastos** usa el mismo detalle que suma el resumen: incluye caja histórica, gastos extra/turno y capturas, con `origen`/`factura` y orden por fecha. **Exportar Turnos** sigue siendo caja por turno; su total incluye cashExpense, legacy y gastos corrientes del periodo asociados al turno, no facturas ni gastos extra.
+
+Ante fallo de cualquier fuente, API devuelve 500 genérico, no un resumen parcial con ceros. UI limpia el periodo anterior, avisa del error y deshabilita CSV; conserva filtros y cancela/ignora respuestas de meses anteriores. Lectura privada/no-store y roles gestores conservados. No escribe datos, pagos, fondo, estados ni vínculos. **El XLSX siguiente mantiene su contrato previo**, no se presenta como réplica del nuevo resumen.
 
 ## Venta teórica frente a real
 

@@ -2,6 +2,21 @@
 
 Resultados fechados, no garantías sobre cambios posteriores. El [piloto modular de Cupones](modularization/verification.md) tiene además verificación de contratos, capacidades y extracción.
 
+## Dashboard mensual con gastos de Gestoría
+
+**02-01-2027: 1.732 pruebas en 181 archivos**, 0 fallos/pendientes; TypeScript, ESLint y build Next 16.5.3 correctos. **34 focalizadas/2 archivos**, incluidas 18 API repetidas en TZ America/Los_Angeles. Contrato primero falla en 7 casos con implementación anterior (18 casos API iniciales). Informes privados `dashboard-accounting-{red,targeted,timezone,vitest}.json`.
+
+- [API](../src/app/api/dashboard/__tests__/route.test.ts): todas las capturas por fecha documental, vinculadas/no vinculadas, sin exigir conformidad; ninguna consulta de Invoice/Payment; totales igual que Gestoría con todos los IVAs/retenciones aunque invoiceTotal guardado sea obsoleto. Gastos extra y de turno una sola vez por devengo; caja histórica/CSV coherentes, resumen diario/orígenes/exportaciones suman igual, calendarios UTC completos de febrero bisiesto y cambio de año. 401/403/400 y fallo de una fuente sin resumen parcial.
+- [UI](../src/components/__tests__/dashboard.test.tsx): desglose mensual e importes textuales, series diarias apiladas sin sumar expenses otra vez, nueva etiqueta/explicación, exportación Gastos y compatibilidad legacy. Cambio de mes fallido no muestra/exporta datos anteriores; se recupera con filtros y una respuesta lenta no reemplaza el mes seleccionado.
+
+```sh
+env DATABASE_URL=postgresql://localhost:1/dashboard_tests_disabled DIRECT_URL=postgresql://localhost:1/dashboard_tests_disabled SUPABASE_SERVICE_ROLE_KEY= NEXT_PUBLIC_SUPABASE_URL= AUTH_RATE_LIMIT_BACKEND=memory PASSKEY_BROWSER_BINDING=off pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm lint
+```
+
+Sin consultas/escrituras Supabase, SQL, datos reales, cambios de esquema/migraciones/permisos/dependencias ni commit/push/despliegue nuevos. Recharts sustituido por componentes de prueba para validar wiring/datos, no prueba visual/E2E. No cambia el XLSX contable ni sus filtros; no demuestra igualdad de ese archivo con el resumen. [Criterio confirmado y límites](flows/exports.md#dashboard-operativo).
+
 ## Retirada del módulo operativo de Pagos
 
 **01-01-2027: 1.715 pruebas en 181 archivos**, 0 fallos/pendientes; TypeScript, ESLint y build Next 16.5.3 correctos, con DB local inoperante/Storage vacío. Contrato primero falla en **24 casos/5 archivos**; después 119 focalizadas/7 archivos pasan y suite habitual completa correcta. La reducción respecto a 1.732 se debe al panel/escritor eliminados y sus pruebas obsoletas, sustituidas por contratos de retirada (sin skips).
